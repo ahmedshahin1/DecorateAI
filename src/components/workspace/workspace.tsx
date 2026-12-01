@@ -1,0 +1,470 @@
+"use client";
+/* eslint-disable @next/next/no-img-element -- private, authorised images and hot-linked merchant photos */
+/**
+ * Design workspace: canvas, assistant chat, product list, budget and
+ * versions. All state comes from GET /api/rooms/:id/state (polled while
+ * a job runs). Every edit calls the API, which returns a NEW version id.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, ExternalLink, ImageUp, Loader2, Minus, Plus, RefreshCw, Search, Send, Share2, Trash2, X } from "lucide-react";
+import type { RoomState } from "@/server/services/room-state";
+import type { Candidate } from "@/server/services/catalog";
+import { formatMoney } from "@/lib/currency";
+import type { Dict, Locale } from "@/lib/i18n";
+
+type T = Dict["ws"];
+type Item = NonNullable<RoomState["current"]>["items"][number];
+
+const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
+
+async function callJson<R>(url: string, init?: RequestInit): Promise<R> {
+  const res = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${res.status})`);
+  return data as R;
+}
+
+export function Workspace({ roomId, locale, t, initial }: { roomId: string; locale: Locale; t: T; initial: RoomState }) {
+  const [state, setState] = useState<RoomState>(initial);
+  const [versionId, setVersionId] = useState<string | null>(initial.current?.id ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"design" | "chat" | "products">("design");
+  const [alts, setAlts] = useState<{ item: Item | null; title: string; products: Candidate[] } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const cur = state.current;
+  const money = useCallback((m: number | null | undefined) => formatMoney(m ?? null, cur?.currency ?? state.room?.currency ?? "USD", locale), [cur?.currency, state.room?.currency, locale]);
+
+  const refresh = useCallback(
+    async (v?: string | null) => {
+      const target = v === undefined ? versionId : v;
+      const s = await callJson<RoomState>(`/api/rooms/${roomId}/state${target ? `?v=${target}` : ""}`);
+      setState(s);
+      setVersionId(s.current?.id ?? null);
+      return s;
+    },
+    [roomId, versionId],
+  );
+
+  // Poll while work is in progress.
+  const working = !!state.active_job || cur?.image_status === "generating";
+  const lastJob = useRef<string | null>(state.active_job?.id ?? null);
+  useEffect(() => {
+    if (!working) return;
+    const id = setInterval(async () => {
+      const s = await callJson<RoomState>(`/api/rooms/${roomId}/state${versionId ? `?v=${versionId}` : ""}`).catch(() => null);
+      if (!s) return;
+      if (lastJob.current && !s.active_job) {
+        // A job just finished: show the newest version (a design job creates one).
+        lastJob.current = null;
+        const latest = await callJson<RoomState>(`/api/rooms/${roomId}/state`).catch(() => s);
+        setState(latest);
+        setVersionId(latest.current?.id ?? null);
+        return;
+      }
+      lastJob.current = s.active_job?.id ?? null;
+      setState(s);
+    }, 2000);
+    return () => clearInterval(id);
+  }, [working, roomId, versionId]);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const edit = (body: Record<string, unknown>) =>
+    run(async () => {
+      if (!cur) return;
+      const r = await callJson<{ versionId: string; jobId?: string }>(`/api/designs/${cur.id}`, { method: "POST", body: JSON.stringify(body) });
+      if (r.jobId) lastJob.current = r.jobId;
+      await refresh(r.versionId);
+    });
+
+  const showAlternatives = (item: Item, direction: "cheaper" | "premium" | "any") =>
+    run(async () => {
+      if (!cur) return;
+      const r = await callJson<{ alternatives: Candidate[] }>(`/api/designs/${cur.id}?itemId=${item.id}&direction=${direction}`);
+      setAlts({ item, title: `${direction === "cheaper" ? t.cheaper : direction === "premium" ? t.premium : t.alternatives}: ${item.name_snapshot}`, products: r.alternatives });
+    });
+
+  const upload = (file: File) =>
+    run(async () => {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`/api/rooms/${roomId}/images`, { method: "POST", body: fd });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Upload failed");
+      await refresh();
+    });
+
+  const send = (text: string) =>
+    run(async () => {
+      const r = await callJson<{ jobId?: string; versionId?: string; alternatives?: { itemId: string; products: Candidate[] } }>(`/api/rooms/${roomId}/chat`, {
+        method: "POST",
+        body: JSON.stringify({ text, idempotencyKey: newKey() }),
+      });
+      if (r.jobId) lastJob.current = r.jobId;
+      const s = await refresh(r.versionId ?? undefined);
+      if (r.alternatives?.products.length && r.alternatives.itemId) {
+        const item = s.current?.items.find((i) => i.id === r.alternatives!.itemId) ?? null;
+        setAlts({ item, title: t.alternatives, products: r.alternatives.products });
+      }
+    });
+
+  const share = () =>
+    run(async () => {
+      if (!cur) return;
+      const r = await callJson<{ token: string }>(`/api/designs/${cur.id}`, { method: "POST", body: JSON.stringify({ action: "share" }) });
+      const url = `${window.location.origin}/${locale}/s/${r.token}`;
+      await navigator.clipboard?.writeText(url).catch(() => {});
+      setToast(`${t.shareCopied}: ${url}`);
+      await refresh();
+    });
+
+  const hasImage = state.images.length > 0;
+  const tabs = (
+    <div className="flex border-b border-line lg:hidden" role="tablist">
+      {(["design", "chat", "products"] as const).map((k) => (
+        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`flex-1 py-3 text-sm ${tab === k ? "border-b-2 border-ink font-medium" : "text-muted"}`}>
+          {k === "design" ? t.design : k === "chat" ? t.chat : `${t.products} (${cur?.items.length ?? 0})`}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1600px]">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs text-muted">{state.room?.project_name}</div>
+          <h1 className="truncate text-xl">{state.room?.name}</h1>
+        </div>
+        <span className="text-xs text-muted" data-testid="credits">{state.usage.available} {t.credits}</span>
+        <label className="btn btn-ghost btn-sm cursor-pointer">
+          <ImageUp size={16} aria-hidden /> {hasImage ? t.replacePhoto : t.upload}
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="sr-only" data-testid="upload-input" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+        </label>
+        {cur && (
+          <button className="btn btn-ghost btn-sm" onClick={share} disabled={busy}>
+            <Share2 size={16} aria-hidden /> {t.share}
+          </button>
+        )}
+      </div>
+      {tabs}
+      {error && (
+        <div role="alert" className="mx-4 mt-3 flex items-center justify-between rounded border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">
+          {error}
+          <button aria-label={t.close} onClick={() => setError(null)}><X size={14} /></button>
+        </div>
+      )}
+      {toast && (
+        <div role="status" className="mx-4 mt-3 flex items-center justify-between gap-3 rounded border border-sage/40 bg-sage/10 px-3 py-2 text-sm break-all">
+          {toast}
+          <button aria-label={t.close} onClick={() => setToast(null)}><X size={14} /></button>
+        </div>
+      )}
+
+      <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className={`space-y-4 ${tab === "design" ? "" : "hidden lg:block"}`}>
+          <Canvas state={state} t={t} busy={busy} onRender={() => edit({ action: "render", idempotencyKey: newKey() })} />
+          {cur && <BudgetSummary cur={cur} t={t} money={money} />}
+          <Versions state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
+        </div>
+
+        <div className="space-y-4">
+          <div className={tab === "chat" ? "" : "hidden lg:block"}>
+            <Chat state={state} t={t} busy={busy} onSend={send} hasImage={hasImage} />
+          </div>
+          <div className={tab === "products" ? "" : "hidden lg:block"}>
+            {cur && (
+              <Products
+                cur={cur}
+                t={t}
+                money={money}
+                busy={busy}
+                onAlt={showAlternatives}
+                onRemove={(i) => edit({ action: "remove", itemId: i.id })}
+                onVariant={(i, v) => edit({ action: "variant", itemId: i.id, variantId: v })}
+                onQty={(i, n) => edit({ action: "quantity", itemId: i.id, quantity: n })}
+                onAdd={() => setAlts({ item: null, title: t.addProduct, products: [] })}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {alts && (
+        <AlternativesDialog
+          t={t}
+          money={money}
+          currency={cur?.currency ?? state.room?.currency ?? "USD"}
+          title={alts.title}
+          initial={alts.products}
+          searchable={!alts.item}
+          onClose={() => setAlts(null)}
+          onPick={(p, variantId) => {
+            const item = alts.item;
+            setAlts(null);
+            if (item) edit({ action: "replace", itemId: item.id, productId: p.id, variantId });
+            else edit({ action: "add", productId: p.id, variantId });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: boolean; onRender: () => void }) {
+  const cur = state.current;
+  const [compare, setCompare] = useState(false);
+  const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
+  const after = cur?.image_url ?? null;
+  const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string } | null;
+  const job = state.active_job;
+  return (
+    <section className="panel overflow-hidden">
+      <div className="relative bg-[#ece6db]">
+        {!before && !after && <div className="flex aspect-[4/3] items-center justify-center p-8 text-center text-muted">{t.start}</div>}
+        {compare && before && after ? (
+          <div className="grid grid-cols-2 gap-px">
+            <figure className="relative"><img src={before} alt={t.before} className="w-full object-contain" /><figcaption className="absolute start-2 top-2 rounded bg-ink/80 px-2 py-0.5 text-xs text-paper">{t.before}</figcaption></figure>
+            <figure className="relative"><img src={after} alt={t.after} className="w-full object-contain" /><figcaption className="absolute start-2 top-2 rounded bg-ink/80 px-2 py-0.5 text-xs text-paper">{t.after}</figcaption></figure>
+          </div>
+        ) : (
+          (after || before) && <img src={(after ?? before)!} alt={after ? t.after : t.before} className="max-h-[70vh] w-full object-contain" data-testid="design-image" />
+        )}
+        {job && (
+          <div className="absolute inset-x-0 bottom-0 bg-ink/85 px-4 py-3 text-sm text-paper" role="status" data-testid="job-status">
+            <div className="flex items-center gap-2"><Loader2 className="animate-spin" size={16} aria-hidden /> {job.progress_message ?? t.job} · {job.progress}%</div>
+            <div className="mt-2 h-1 rounded bg-paper/20"><div className="h-1 rounded bg-clay transition-all" style={{ width: `${job.progress}%` }} /></div>
+          </div>
+        )}
+      </div>
+      <div className="space-y-2 p-3 text-xs">
+        {cur?.image_status === "stale" && <Banner tone="warn">{t.staleImage}</Banner>}
+        {cur?.image_status === "failed" && <Banner tone="danger">{t.failedImage}</Banner>}
+        {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
+        {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
+        {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
+        {after && <p className="text-muted">{t.conceptNote}{meta?.model ? ` · ${meta.provider}/${meta.model}` : ""}</p>}
+        <div className="flex flex-wrap gap-2">
+          {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
+            <button className="btn btn-primary btn-sm" onClick={onRender} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
+          )}
+          {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
+          <span className="ms-auto text-muted">{t.planner}: {state.ai.planner} · {t.image}: {state.ai.image}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Banner({ tone, children }: { tone: "warn" | "danger"; children: React.ReactNode }) {
+  return <p className={`rounded px-3 py-2 ${tone === "warn" ? "bg-warn/10 text-warn" : "bg-danger/10 text-danger"}`}>{children}</p>;
+}
+
+function BudgetSummary({ cur, t, money }: { cur: NonNullable<RoomState["current"]>; t: T; money: (m: number | null) => string }) {
+  const b = cur.budget;
+  const warnings = (cur.warnings ?? []) as string[];
+  return (
+    <section className="panel p-4" data-testid="budget">
+      <h2 className="mb-3 text-lg">{t.budget}</h2>
+      <dl className="grid grid-cols-2 gap-y-1 text-sm">
+        <dt className="text-muted">{t.subtotal}</dt><dd className="text-end font-medium" data-testid="subtotal">{money(b.subtotal_minor)}</dd>
+        <dt className="text-muted">{t.budgetLabel}</dt><dd className="text-end">{b.budget_minor === null ? t.noBudget : money(b.budget_minor)}</dd>
+        {b.remaining_minor !== null && (b.overrun_minor > 0 ? (
+          <><dt className="text-danger">{t.overBudget}</dt><dd className="text-end text-danger">{money(b.overrun_minor)}</dd></>
+        ) : (
+          <><dt className="text-muted">{t.remaining}</dt><dd className="text-end">{money(b.remaining_minor)}</dd></>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs text-muted">{t.deliveryUnknown} · {t.taxesUnknown}{b.unknown_price_items ? ` · ${b.unknown_price_items} × ${t.unknownPrice}` : ""}</p>
+      {warnings.length > 0 && (
+        <details className="mt-3 text-xs text-muted"><summary className="cursor-pointer">{t.warnings} ({warnings.length})</summary><ul className="mt-2 list-disc space-y-1 ps-4">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>
+      )}
+    </section>
+  );
+}
+
+function Versions({ state, t, selected, onSelect, money, onRevoke }: { state: RoomState; t: T; selected: string | null; onSelect: (id: string) => void; money: (m: number | null) => string; onRevoke: (id: string) => void }) {
+  if (!state.versions.length) return null;
+  return (
+    <section className="panel p-4">
+      <h2 className="mb-3 text-lg">{t.versions}</h2>
+      <ol className="divide-y divide-line text-sm" data-testid="versions">
+        {state.versions.map((v) => (
+          <li key={v.id} className="flex items-center gap-3 py-2">
+            <span className="w-10 font-medium">v{v.version_number}</span>
+            <span className="min-w-0 flex-1 truncate text-muted">{v.change_summary}</span>
+            <span className="text-xs">{money(v.subtotal_minor)}</span>
+            {v.id === selected ? <span className="text-xs text-clay">{t.current}</span> : <button className="btn btn-ghost btn-sm" onClick={() => onSelect(v.id)}>{t.restore}</button>}
+          </li>
+        ))}
+      </ol>
+      {state.shares.length > 0 && (
+        <div className="mt-3 text-xs text-muted">
+          {state.shares.map((s) => (
+            <div key={s.id} className="flex items-center justify-between">{t.share} · {new Date(s.created_at).toLocaleDateString()}<button className="underline" onClick={() => onRevoke(s.id)}>{t.revoke}</button></div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Chat({ state, t, busy, onSend, hasImage }: { state: RoomState; t: T; busy: boolean; onSend: (s: string) => void; hasImage: boolean }) {
+  const [text, setText] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "nearest" });
+  }, [state.messages.length]);
+  const suggestions = state.current
+    ? ["Replace the side table with a cheaper one", "Add a floor lamp", "Show me alternatives for the coffee table", "Keep the same design but reduce the total budget to 900"]
+    : ["Modern minimalist living room with natural stone and warm wood, budget 1500", "Japandi style with planters and soft lighting under 1000", "صالة مودرن بألوان بيج وخشب بميزانية 2000"];
+  const submit = (v: string) => {
+    const s = v.trim();
+    if (!s || busy) return;
+    onSend(s);
+    setText("");
+  };
+  return (
+    <section className="panel flex h-[460px] flex-col">
+      <h2 className="border-b border-line px-4 py-3 text-lg">{t.chat}</h2>
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm" data-testid="messages">
+        {state.messages.length === 0 && <p className="text-muted">{t.start}</p>}
+        {state.messages.map((m) => (
+          <div key={m.id} className={m.role === "user" ? "ms-8 rounded-md bg-ink px-3 py-2 text-paper" : "me-8 whitespace-pre-line rounded-md bg-paper px-3 py-2"}>{m.content}</div>
+        ))}
+        <div ref={end} />
+      </div>
+      {hasImage && (
+        <div className="flex gap-2 overflow-x-auto px-4 pb-2">
+          {suggestions.map((s) => <button key={s} className="shrink-0 rounded-full border border-line px-3 py-1 text-xs hover:bg-paper" onClick={() => submit(s)} disabled={busy}>{s}</button>)}
+        </div>
+      )}
+      <form className="flex gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
+        <textarea className="input min-h-[44px] flex-1 resize-none" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.chatPlaceholder} aria-label={t.chatPlaceholder} data-testid="chat-input"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); } }} />
+        <button className="btn btn-primary" disabled={busy || !text.trim()} aria-label={t.send} data-testid="chat-send">{busy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}</button>
+      </form>
+    </section>
+  );
+}
+
+function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAdd }: {
+  cur: NonNullable<RoomState["current"]>; t: T; money: (m: number | null) => string; busy: boolean;
+  onAlt: (i: Item, d: "cheaper" | "premium" | "any") => void; onRemove: (i: Item) => void; onVariant: (i: Item, v: string) => void; onQty: (i: Item, n: number) => void; onAdd: () => void;
+}) {
+  return (
+    <section className="panel" data-testid="products">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <h2 className="text-lg">{t.products} <span className="text-sm text-muted">({cur.items.length})</span></h2>
+        <button className="btn btn-ghost btn-sm" onClick={onAdd} disabled={busy}><Plus size={14} aria-hidden /> {t.addProduct}</button>
+      </div>
+      <ul className="divide-y divide-line">
+        {cur.items.map((i) => (
+          <li key={i.id} className="flex gap-3 p-3" data-testid="product-item">
+            {i.image_url_snapshot ? <img src={i.image_url_snapshot} alt={i.name_snapshot} className="h-20 w-20 shrink-0 rounded object-cover" loading="lazy" /> : <div className="h-20 w-20 shrink-0 rounded bg-line" />}
+            <div className="min-w-0 flex-1 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{i.name_snapshot}</div>
+                  <div className="truncate text-xs text-muted">{i.merchant} · {i.design_role?.replace(/_/g, " ")}</div>
+                </div>
+                <div className="shrink-0 text-end font-medium" data-testid="item-price">{money(i.unit_price_minor === null ? null : i.unit_price_minor * i.quantity)}</div>
+              </div>
+              {i.variants.length > 1 && (
+                <select className="input mt-2 py-1 text-xs" value={i.variant_id ?? ""} disabled={busy} aria-label={t.variant} onChange={(e) => onVariant(i, e.target.value)}>
+                  {i.variants.map((v) => <option key={v.id} value={v.id}>{v.label} — {money(v.price_minor)}</option>)}
+                </select>
+              )}
+              {i.variants.length <= 1 && i.variant_label_snapshot && <div className="mt-1 truncate text-xs text-muted">{i.variant_label_snapshot}</div>}
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                <div className="flex items-center rounded border border-line">
+                  <button className="px-1.5 py-1 disabled:opacity-40" aria-label="-" disabled={busy || i.quantity <= 1} onClick={() => onQty(i, i.quantity - 1)}><Minus size={12} /></button>
+                  <span className="px-1 text-xs">{i.quantity}</span>
+                  <button className="px-1.5 py-1" aria-label="+" disabled={busy} onClick={() => onQty(i, i.quantity + 1)}><Plus size={12} /></button>
+                </div>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onAlt(i, "cheaper")} data-testid="cheaper-btn">{t.cheaper}</button>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onAlt(i, "premium")}>{t.premium}</button>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onAlt(i, "any")}>{t.replace}</button>
+                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onRemove(i)} aria-label={t.remove}><Trash2 size={13} /></button>
+                {i.out_url && <a className="btn btn-ghost btn-sm" href={i.out_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden /> {t.view}</a>}
+              </div>
+              {i.rationale && <p className="mt-1 text-xs text-muted">{i.rationale}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AlternativesDialog({ t, money, currency, title, initial, searchable, onClose, onPick }: {
+  t: T; money: (m: number | null) => string; currency: string; title: string; initial: Candidate[]; searchable: boolean; onClose: () => void; onPick: (p: Candidate, variantId: string | null) => void;
+}) {
+  const [products, setProducts] = useState(initial);
+  const [qText, setQ] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [variantSel, setVariantSel] = useState<Record<string, string>>({});
+  const search = useMemo(
+    () => async (s: string) => {
+      setLoading(true);
+      const r = await callJson<{ products: Candidate[] }>(`/api/products?currency=${currency}&q=${encodeURIComponent(s)}`).catch(() => ({ products: [] }));
+      setProducts(r.products);
+      setLoading(false);
+    },
+    [currency],
+  );
+  useEffect(() => {
+    if (searchable && !initial.length) void search("");
+  }, [searchable, initial.length, search]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-t-lg bg-surface sm:rounded-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <h2 className="truncate text-lg">{title}</h2>
+          <button onClick={onClose} aria-label={t.close}><X size={18} /></button>
+        </div>
+        {searchable && (
+          <form className="flex gap-2 border-b border-line p-3" onSubmit={(e) => { e.preventDefault(); void search(qText); }}>
+            <input className="input" value={qText} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} />
+            <button className="btn btn-ghost"><Search size={16} aria-label={t.search} /></button>
+          </form>
+        )}
+        <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto" data-testid="alternatives">
+          {loading && <li className="p-4 text-sm text-muted">…</li>}
+          {!loading && products.length === 0 && <li className="p-4 text-sm text-muted">—</li>}
+          {products.map((p) => (
+            <li key={p.id} className="flex gap-3 p-3 text-sm">
+              {p.image_url && <img src={p.image_url} alt={p.name} className="h-16 w-16 shrink-0 rounded object-cover" loading="lazy" />}
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{p.name}</div>
+                <div className="text-xs text-muted">{p.merchant_name} · {p.role?.replace(/_/g, " ")} · {money(p.min_price_minor)}{p.max_price_minor && p.max_price_minor !== p.min_price_minor ? ` – ${money(p.max_price_minor)}` : ""}</div>
+                {p.variants.length > 1 && (
+                  <select className="input mt-1 py-1 text-xs" value={variantSel[p.id] ?? ""} onChange={(e) => setVariantSel((s) => ({ ...s, [p.id]: e.target.value }))} aria-label={t.variant}>
+                    <option value="">{t.variant}…</option>
+                    {p.variants.map((v) => <option key={v.id} value={v.id}>{v.label} — {money(v.price_minor)}</option>)}
+                  </select>
+                )}
+              </div>
+              <button className="btn btn-primary btn-sm self-center" onClick={() => onPick(p, variantSel[p.id] ?? null)} data-testid="pick-alternative">{t.select}</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

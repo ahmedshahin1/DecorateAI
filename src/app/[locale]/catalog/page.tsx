@@ -1,0 +1,74 @@
+/* eslint-disable @next/next/no-img-element -- merchant images are hot-linked as published */
+import Link from "next/link";
+import { formatMoney } from "@/lib/currency";
+import { dict } from "@/lib/i18n";
+import { q } from "@/server/db";
+import { localeFrom } from "@/server/page-helpers";
+
+export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string }> }) {
+  const locale = await localeFrom(params);
+  const t = dict(locale).catalog;
+  const sp = await searchParams;
+  const text = (sp.q ?? "").trim().slice(0, 80);
+  const role = (sp.role ?? "").replace(/[^a-z_]/g, "");
+  const page = Math.max(1, Number(sp.page) || 1);
+  const roles = await q<{ design_role: string; n: number }>("select design_role, count(*)::int as n from products where moderation_status='approved' and design_role is not null group by 1 order by 2 desc");
+  const where = ["p.moderation_status='approved'", "p.is_demo=false", "p.min_price_minor > 0"];
+  const args: unknown[] = [];
+  if (text) {
+    args.push(text, `%${text.replace(/[%_]/g, "")}%`);
+    where.push(`(p.search @@ plainto_tsquery('simple', $${args.length - 1}) or p.name_en ilike $${args.length})`);
+  }
+  if (role) {
+    args.push(role);
+    where.push(`p.design_role = $${args.length}`);
+  }
+  const rows = await q<{ id: string; name_en: string; min_price_minor: number; max_price_minor: number; currency: string; image: string | null; merchant: string; variants: number; official_url: string | null; availability: string }>(
+    `select p.id, p.name_en, p.min_price_minor, p.max_price_minor, p.currency, o.name as merchant, p.official_url, p.availability,
+            (select url from product_images i where i.product_id=p.id order by position limit 1) as image,
+            (select count(*)::int from product_variants v where v.product_id=p.id) as variants, count(*) over() as total
+       from products p join organizations o on o.id=p.merchant_org_id
+      where ${where.join(" and ")} order by p.name_en limit 48 offset ${(page - 1) * 48}`,
+    args,
+  );
+  const total = Number((rows[0] as unknown as { total?: number })?.total ?? 0);
+  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl">{t.title}</h1>
+          <p className="text-sm text-muted">{total} {t.results} · {t.source}</p>
+        </div>
+        <form className="flex gap-2">
+          <input className="input w-64" name="q" defaultValue={text} placeholder={t.search} aria-label={t.search} />
+          <select className="input w-44" name="role" defaultValue={role} aria-label={t.all}>
+            <option value="">{t.all}</option>
+            {roles.map((r) => <option key={r.design_role} value={r.design_role}>{r.design_role.replace(/_/g, " ")} ({r.n})</option>)}
+          </select>
+          <button className="btn btn-primary">{t.search}</button>
+        </form>
+      </div>
+      <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {rows.map((p) => (
+          <li key={p.id} className="panel overflow-hidden">
+            {p.image && <img src={p.image} alt={p.name_en} className="aspect-square w-full object-cover" loading="lazy" />}
+            <div className="p-3 text-sm">
+              <div className="truncate font-medium">{p.name_en}</div>
+              <div className="text-muted">{t.from} {formatMoney(p.min_price_minor, p.currency, locale)}{p.variants > 1 ? ` · ${p.variants} ${t.variants}` : ""}</div>
+              <div className="mt-1 flex items-center justify-between text-xs text-muted">
+                <span className="truncate">{p.merchant}</span>
+                {p.official_url && <a className="underline" href={`/api/out/${p.id}`} target="_blank" rel="noopener noreferrer">↗</a>}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-8 flex justify-center gap-3">
+        {page > 1 && <Link className="btn btn-ghost btn-sm" href={qs({ page: page - 1 })}>←</Link>}
+        {page * 48 < total && <Link className="btn btn-ghost btn-sm" href={qs({ page: page + 1 })}>→</Link>}
+      </div>
+    </div>
+  );
+}

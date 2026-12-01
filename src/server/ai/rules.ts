@@ -1,0 +1,155 @@
+/**
+ * Deterministic, keyword-based language understanding (English + Arabic).
+ *
+ * Used when no LLM is configured (zero-key mode) and as a safety net when
+ * an LLM call fails. It is real logic, not a mock: it parses budgets,
+ * styles, colours, materials, product roles and edit commands from text.
+ */
+import type { DesignBrief, DesignRole, Intent } from "./schemas";
+
+const ROLE_WORDS: [DesignRole, RegExp][] = [
+  ["coffee_table", /coffee\s*table|centre\s*table|center\s*table|طاولة\s*(?:قهوة|وسط)|ترابيزة\s*(?:قهوة|وسط)/i],
+  ["side_table", /side\s*table|end\s*table|طاولة\s*جانبية|ترابيزة\s*جانبية|كومود/i],
+  ["dining_table", /dining\s*table|سفرة|طاولة\s*طعام/i],
+  ["console", /console|كونسول/i],
+  ["counter", /counter|كاونتر/i],
+  ["pendant_light", /pendant|chandelier|ceiling\s*light|نجفة|ثريا|معلق/i],
+  ["wall_light", /wall\s*light|sconce|أبليك|ابليك|إضاءة\s*حائط/i],
+  ["floor_lamp", /floor\s*lamp|stand(?:ing)?\s*lamp|أباجورة\s*أرضية|لمبدير/i],
+  ["table_lamp", /table\s*lamp|desk\s*lamp|\blamp\b|أباجورة|اباجورة/i],
+  ["lighting", /lighting|lights?\b|إضاءة|اضاءة/i],
+  ["planter", /plant(?:er)?s?|pots?\b|greenery|زرع|نبات|أصيص|اصيص|قصرية|بلانتر/i],
+  ["fountain", /fountain|نافورة/i],
+  ["sink", /sink|basin|vanity|حوض|مغسلة/i],
+  ["mirror", /mirror|مرآة|مراية|مرايا/i],
+  ["wall_art", /wall\s*art|painting|artwork|لوحة|لوحات/i],
+  ["seating", /sofa|couch|chair|bench|stool|seat(?:ing)?|كنبة|كرسي|كراسي|بنش|مقعد/i],
+  ["fireplace", /fireplace|مدفأة|دفاية/i],
+  ["decor", /decor|accessor|vase|accent|ديكور|إكسسوار|اكسسوار|فازة/i],
+];
+
+const STYLE_WORDS: [string, RegExp][] = [
+  ["modern", /modern|مودرن|حديث/i],
+  ["minimalist", /minimal|بسيط|مينيمال/i],
+  ["contemporary", /contemporary|معاصر/i],
+  ["organic", /organic|natural\s*style|عضوي/i],
+  ["japandi", /japandi|جابندي/i],
+  ["industrial", /industrial|صناعي/i],
+  ["classic", /classic|كلاسيك/i],
+  ["luxury", /luxur|premium|فخم|فاخر/i],
+  ["scandinavian", /scandi|اسكندنافي/i],
+  ["boho", /boho|بوهو/i],
+  ["mediterranean", /mediterranean|متوسطي/i],
+  ["rustic", /rustic|ريفي/i],
+  ["architectural", /architectural|sculptural|معماري/i],
+];
+
+const COLOR_WORDS: [string, RegExp][] = [
+  ["black", /black|أسود|اسود/i], ["white", /white|أبيض|ابيض/i], ["grey", /gr[ae]y|رمادي/i], ["beige", /beige|بيج/i],
+  ["brown", /brown|بني/i], ["gold", /gold|ذهبي/i], ["green", /green|olive|أخضر|اخضر|زيتي/i], ["terracotta", /terracotta|تيراكوتا/i],
+  ["natural", /natural|طبيعي/i], ["blue", /blue|أزرق|ازرق/i], ["cream", /cream|ivory|كريمي/i], ["walnut", /walnut|جوزي/i],
+];
+
+const MATERIAL_WORDS: [string, RegExp][] = [
+  ["wood", /wood|wooden|خشب/i], ["walnut", /walnut|جوز/i], ["oak", /\boak\b|بلوط/i], ["marble", /marble|رخام/i],
+  ["travertine", /travertine|ترافرتين/i], ["stone", /stone|حجر/i], ["concrete", /concrete|cement|خرسان|أسمنت|اسمنت/i],
+  ["metal", /metal|steel|iron|معدن|حديد/i], ["brass", /brass|نحاس/i], ["glass", /glass|زجاج/i], ["ceramic", /ceramic|سيراميك|فخار/i],
+  ["fiberglass", /fib(?:er|re)\s*glass|فايبر/i], ["terrazzo", /terrazzo|تيرازو/i], ["rattan", /rattan|خيزران|راتان/i],
+];
+
+const ROOM_WORDS: [DesignBrief["room_type"], RegExp][] = [
+  ["bathroom", /bath(?:room)?|toilet|حمام/i], ["bedroom", /bed\s*room|bedroom|غرفة\s*نوم|اوضة\s*نوم|أوضة\s*نوم/i],
+  ["kitchen", /kitchen|مطبخ/i], ["dining_room", /dining\s*room|غرفة\s*طعام|سفرة/i], ["office", /office|study|مكتب/i],
+  ["outdoor", /outdoor|garden|terrace|balcony|roof|patio|حديقة|جنينة|تراس|بلكونة|سطح|روف/i],
+  ["entrance", /entrance|entry|foyer|hall|مدخل|ريسبشن/i], ["living_room", /living|lounge|salon|reception|معيشة|صالة|صالون|ليفينج/i],
+];
+
+const toWestern = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+
+/** Extracts a budget like "under 5,000", "budget 3k", "حدود 20 ألف". Returns MAJOR units. */
+export function parseBudget(text: string): number | null {
+  const t = toWestern(text).replace(/,(?=\d{3})/g, "").replace(/٬/g, "");
+  const re = /(?:budget|under|below|max(?:imum)?|less than|up to|within|ميزانية|ميزانيه|حدود|أقل من|اقل من|تحت|لحد|بحد أقصى)\s*(?:of|is|to|:|=)?\s*(?:\$|usd|egp|e£|جنيه|دولار)?\s*(\d+(?:\.\d+)?)\s*(k|thousand|ألف|الف|آلاف|m|million|مليون)?/i;
+  const m = t.match(re) ?? t.match(/(\d+(?:\.\d+)?)\s*(k|thousand|ألف|الف|آلاف)?\s*(?:\$|usd|egp|e£|جنيه|دولار|dollars?|pounds?)/i);
+  if (!m) return null;
+  let n = Number(m[1]);
+  const mult = (m[2] ?? "").toLowerCase();
+  if (/^(k|thousand|ألف|الف|آلاف)$/.test(mult)) n *= 1000;
+  if (/^(m|million|مليون)$/.test(mult)) n *= 1_000_000;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Drops the Arabic definite article so "الترابيزة الجانبية" matches "ترابيزة جانبية". */
+const normAr = (text: string) => text.replace(/(^|[\s\u060C,.])ال(?=[\u0621-\u064A]{2})/g, "$1");
+const pick = <T,>(text: string, list: [T, RegExp][]) => {
+  const n = normAr(text);
+  return list.filter(([, re]) => re.test(text) || re.test(n)).map(([v]) => v);
+};
+
+export function rulesBrief(text: string, defaults: { room_type?: string | null }): DesignBrief {
+  const roles = pick(text, ROLE_WORDS);
+  const negated = new Set<DesignRole>();
+  for (const [role, re] of ROLE_WORDS) {
+    const m = text.match(new RegExp(`(?:no|without|except|exclude|remove|بدون|من غير|ماعدا|ما عدا)\\s+(?:the\\s+|a\\s+|any\\s+)?(?:${re.source})`, "i"));
+    if (m) negated.add(role);
+  }
+  const room = pick(text, ROOM_WORDS)[0] ?? (defaults.room_type as DesignBrief["room_type"]) ?? "living_room";
+  return {
+    room_type: room,
+    styles: pick(text, STYLE_WORDS),
+    colors: pick(text, COLOR_WORDS),
+    materials: pick(text, MATERIAL_WORDS),
+    include_roles: roles.filter((r) => !negated.has(r)),
+    exclude_roles: [...negated],
+    budget_max: parseBudget(text),
+    budget_min: null,
+    preserve_architecture: true,
+    notes: "",
+    clarification_questions: [],
+  };
+}
+
+export function rulesIntent(text: string, hasDesign: boolean): Intent {
+  const t = text.trim();
+  const role = pick(t, ROLE_WORDS)[0] ?? null;
+  const cheaper = /cheap|less expensive|lower price|budget|أرخص|ارخص|أقل سعر|اقل سعر|سعر أقل/i.test(t);
+  const premium = /premium|expensive|luxur|high[- ]end|better quality|أغلى|اغلى|أفخم|افخم|فاخر/i.test(t);
+  const base: Intent = { action: "GENERATE_DESIGN", target_role: role, target_text: null, price_direction: cheaper ? "cheaper" : premium ? "premium" : "any", budget_max: parseBudget(t), variant_hint: null, style: pick(t, STYLE_WORDS)[0] ?? null };
+  if (!hasDesign) return base;
+  const colorOrMaterial = pick(t, COLOR_WORDS)[0] ?? pick(t, MATERIAL_WORDS)[0] ?? null;
+  const sizeHint = t.match(/\b(?:size|H|height|bigger|smaller|larger|taller)\b.*$/i)?.[0] ?? null;
+
+  if (/regenerate|re-?render|update (?:the )?(?:image|visual)|redo|أعد التوليد|اعد التوليد|حدث الصورة|حدّث الصورة/i.test(t) && !role)
+    return { ...base, action: "REGENERATE_DESIGN" };
+  if (/only (?:the )?(?:area|corner|region|part)|just (?:that|this) (?:area|corner|part)|هذا الجزء|الركن ده/i.test(t)) return { ...base, action: "REGENERATE_REGION" };
+  if (/(?:how much|price|cost|dimensions?|size of|what is|tell me about|material of|بكام|سعر|مقاس|أبعاد|ابعاد|خامة)/i.test(t) && /\?|؟|how|what|بكام|ايه|إيه/i.test(t) && role)
+    return { ...base, action: "ASK_PRODUCT_QUESTION" };
+  if (/remove|delete|get rid|without the|شيل|احذف|إحذف|امسح|بدون ال/i.test(t) && role) return { ...base, action: "REMOVE_PRODUCT" };
+  if (/(?:add|include|put|i want a|i need a|ضيف|أضف|اضف|حط|عايز|محتاج)/i.test(t) && role && !/replace|change|swap|غير|بدل|استبدل/i.test(t))
+    return { ...base, action: "ADD_PRODUCT" };
+  if (/variant|colou?r|finish|size|black|white|بلون|اللون|مقاس|لون/i.test(t) && role && !cheaper && !premium && !/another brand|different (?:product|one)/i.test(t))
+    return { ...base, action: "CHANGE_VARIANT", variant_hint: colorOrMaterial ?? sizeHint };
+  if (/alternative|options|show me|other choices|بدائل|اختيارات|وريني|ورّيني/i.test(t)) return { ...base, action: "REQUEST_ALTERNATIVES" };
+  if (/replace|swap|change|another|different|instead|غير|غيّر|بدل|استبدل|تاني|غيره/i.test(t) && role) return { ...base, action: "REPLACE_PRODUCT" };
+  if ((cheaper || premium) && role) return { ...base, action: "REPLACE_PRODUCT" };
+  if (base.budget_max !== null || /reduce (?:the )?(?:total|budget)|lower (?:the )?(?:total|budget)|قلل الميزانية|قلل التكلفة/i.test(t))
+    return { ...base, action: "CHANGE_BUDGET" };
+  if (base.style || /more (?:modern|cozy|warm|luxur|minimal)|style|ستايل|طابع/i.test(t)) return { ...base, action: "CHANGE_STYLE" };
+  return { ...base, action: "REGENERATE_DESIGN" };
+}
+
+/** Default roles per room type, in priority order, when the user does not name products. */
+export const DEFAULT_ROLES: Record<string, DesignRole[]> = {
+  living_room: ["coffee_table", "side_table", "pendant_light", "floor_lamp", "planter", "wall_art", "decor"],
+  bedroom: ["side_table", "table_lamp", "pendant_light", "planter", "wall_art", "mirror"],
+  bathroom: ["sink", "mirror", "wall_light", "planter", "decor"],
+  kitchen: ["pendant_light", "counter", "planter", "decor"],
+  dining_room: ["dining_table", "pendant_light", "console", "planter", "wall_art"],
+  office: ["side_table", "table_lamp", "pendant_light", "planter", "wall_art"],
+  entrance: ["console", "mirror", "wall_light", "planter", "decor"],
+  outdoor: ["planter", "fountain", "seating", "side_table", "wall_light"],
+  commercial: ["planter", "pendant_light", "seating", "coffee_table", "wall_art"],
+  hotel: ["planter", "pendant_light", "coffee_table", "seating", "fountain"],
+  retail: ["planter", "pendant_light", "console", "wall_art"],
+  other: ["planter", "coffee_table", "pendant_light", "decor"],
+};

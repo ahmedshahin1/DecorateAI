@@ -1,0 +1,48 @@
+/**
+ * Server-side environment configuration, validated once at startup.
+ *
+ * Everything is optional for local zero-cost mode. In production
+ * (NODE_ENV=production) a missing AUTH_SECRET or AI_MODE=mock fails loudly.
+ * Change provider choices here via .env.local — never in code.
+ */
+import { z } from "zod";
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.string().default("postgres://postgres:postgres@127.0.0.1:54329/postgres"),
+  AUTH_SECRET: z.string().default("dev-only-insecure-secret-change-me"),
+  STORAGE_DIR: z.string().default("./storage"),
+  AI_MODE: z.enum(["auto", "mock"]).default("auto"),
+  LLM_BASE_URL: z.string().optional().default(""),
+  LLM_API_KEY: z.string().optional().default(""),
+  LLM_MODEL: z.string().optional().default(""),
+  LLM_VISION: z.string().optional().default("true"),
+  IMAGE_PROVIDER: z.enum(["pollinations-anon", "pollinations", "mock", "none"]).default("pollinations-anon"),
+  POLLINATIONS_API_KEY: z.string().optional().default(""),
+  POLLINATIONS_IMAGE_MODEL: z.string().default("black-forest-labs/flux.2-klein-4b"),
+  GENERATION_CREDIT_COST: z.coerce.number().int().min(0).default(1),
+  FREE_PLAN_MONTHLY_CREDITS: z.coerce.number().int().min(0).default(30),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  AI_TIMEOUT_MS: z.coerce.number().int().default(180000),
+  /** Comma-separated emails that become platform admins when they sign up. */
+  ADMIN_EMAILS: z.string().optional().default(""),
+});
+
+export type ServerEnv = z.infer<typeof schema>;
+
+let cached: ServerEnv | null = null;
+
+export function env(): ServerEnv {
+  if (cached) return cached;
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    throw new Error("Invalid environment configuration: " + parsed.error.message);
+  }
+  const e = parsed.data;
+  if (e.NODE_ENV === "production") {
+    if (e.AUTH_SECRET.startsWith("dev-only")) throw new Error("AUTH_SECRET must be set in production");
+    if (e.AI_MODE === "mock" || e.IMAGE_PROVIDER === "mock") throw new Error("Mock AI providers are not allowed in production");
+  }
+  cached = e;
+  return e;
+}

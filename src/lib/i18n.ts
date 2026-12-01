@@ -1,0 +1,122 @@
+/**
+ * Arabic + English UI strings. Add a key to `en` first; `ar` must match
+ * (enforced by the type). Product data is localised separately (name_ar).
+ */
+export const LOCALES = ["en", "ar"] as const;
+export type Locale = (typeof LOCALES)[number];
+export const isLocale = (x: string): x is Locale => (LOCALES as readonly string[]).includes(x);
+export const dirOf = (l: Locale) => (l === "ar" ? "rtl" : "ltr");
+
+const en = {
+  nav: { projects: "Projects", catalog: "Catalog", merchant: "Merchant", admin: "Admin", signIn: "Sign in", signUp: "Get started", signOut: "Sign out", language: "العربية" },
+  landing: {
+    eyebrow: "AI interior design · real products",
+    title: "Design your space with pieces you can actually buy.",
+    subtitle: "Upload a photo of your room, describe what you want, and get a design built only from real catalog products — with real prices and a live total.",
+    cta: "Start a design",
+    secondary: "Browse the catalog",
+    howTitle: "How it works",
+    how: [
+      ["Upload your room", "A photo from your phone is enough. Your photos stay private."],
+      ["Describe the look", "Style, colours, budget — in Arabic or English, in your own words."],
+      ["Get a shoppable design", "Every recommended piece is a real product with a real price and link."],
+      ["Refine by chatting", "“Cheaper side table”, “black planter”, “remove the lamp” — every change is saved as a version."],
+    ],
+    forTitle: "Built for",
+    for: [
+      ["Homeowners", "See ideas in your own room and know the cost before you buy."],
+      ["Interior designers", "Organise client projects, compare versions and share proposals."],
+      ["Furniture brands", "Put your catalog in front of people who are actively furnishing."],
+    ],
+    pricingTitle: "Pricing",
+    pricingBody: "The pilot is free while we validate with our first merchants. Paid plans for customers, designers and merchants will be announced later.",
+    faqTitle: "Questions",
+    faq: [
+      ["Are the products real?", "Yes. Recommendations only come from products in the platform catalog, imported from the merchant's official store, with their published prices."],
+      ["Is the picture exact?", "No. The visualization is a concept. Products are approximated by AI; sizes, colours and placement are indicative, not engineering-accurate."],
+      ["Who can see my photos?", "Only you, unless you create a share link. You can revoke links and delete images at any time."],
+    ],
+  },
+  auth: { email: "Email", password: "Password", name: "Your name", accountType: "I am a", customer: "Homeowner", designer: "Interior designer", merchant: "Furniture brand", signInTitle: "Welcome back", signUpTitle: "Create your account", submitIn: "Sign in", submitUp: "Create account", noAccount: "No account yet?", haveAccount: "Already have an account?", invalid: "Email or password is incorrect.", exists: "An account with this email already exists.", weak: "Use at least 8 characters for your password." },
+  projects: { title: "Your projects", new: "New design project", name: "Project name", client: "Client name (optional)", room: "First room name", roomType: "Room type", budget: "Budget (optional)", currency: "Currency", create: "Create and open", empty: "No projects yet. Create your first one.", rooms: "Rooms", addRoom: "Add room", open: "Open", currencyNote: "Prices are shown in the currency the merchant publishes. No automatic conversion." },
+  roomTypes: { living_room: "Living room", bedroom: "Bedroom", bathroom: "Bathroom", kitchen: "Kitchen", dining_room: "Dining room", office: "Office", entrance: "Entrance", outdoor: "Outdoor / terrace", commercial: "Commercial", hotel: "Hotel", retail: "Retail", other: "Other" },
+  ws: {
+    upload: "Upload room photo", replacePhoto: "Change photo", uploading: "Uploading…", chatPlaceholder: "Describe your design, or ask for a change…", send: "Send",
+    products: "Products", budget: "Budget", versions: "Versions", design: "Design", chat: "Assistant", subtotal: "Products subtotal", total: "Estimated total",
+    deliveryUnknown: "Delivery: not published", taxesUnknown: "Taxes: not published", remaining: "Remaining", overBudget: "Over budget by", budgetLabel: "Your budget",
+    noBudget: "No budget set", replace: "Replace", cheaper: "Cheaper", premium: "Premium", remove: "Remove", variant: "Option", view: "View in store", qty: "Qty",
+    before: "Before", after: "After", compare: "Compare", updateVisual: "Update visualization", staleImage: "The picture shows the previous product selection. Update the visualization to see the changes.",
+    generatingImage: "Rendering the visualization…", failedImage: "The visualization failed. Your products are saved; you can try again.", noImage: "No visualization yet.",
+    conceptNote: "Concept visualization — products are approximated by AI; sizes, colours and placement are indicative.",
+    textOnly: "Keyless preview mode: this image was generated from text only — your room photo was NOT used. Add a free Pollinations key to render inside your real room.",
+    demo: "DEMO output — not an AI render.", share: "Share", shareCopied: "Share link copied", revoke: "Revoke", alternatives: "Alternatives", addProduct: "Add product", search: "Search catalog",
+    credits: "credits left this month", start: "Upload a photo of your room, then tell me the style and budget you have in mind.", empty: "Your design will appear here.", unknownPrice: "Price unknown",
+    warnings: "Notes", planner: "Planner", image: "Image", job: "Working", close: "Close", select: "Select", current: "current", restore: "Open",
+  },
+  catalog: { title: "Catalog", search: "Search products", all: "All categories", from: "from", variants: "options", results: "products", source: "Imported from the merchant's official store." },
+  merchant: { title: "Merchant dashboard", products: "Products", imports: "Catalog imports", analytics: "Analytics (last 30 days)", sync: "Sync from store now", none: "You are not a member of any merchant organization.", status: "Status" },
+  admin: { title: "Platform admin", jobs: "Generation jobs", users: "Users", merchants: "Merchants", usage: "Credits used this month", assign: "Assign plan", approve: "Approve", suspend: "Suspend" },
+  share: { title: "Shared design", revoked: "This link is no longer available." },
+  common: { save: "Save", cancel: "Cancel", back: "Back", error: "Something went wrong.", loading: "Loading…" },
+};
+
+type Dict = typeof en;
+type DeepString<T> = { [K in keyof T]: T[K] extends string ? string : T[K] extends readonly (readonly string[])[] ? string[][] : DeepString<T[K]> };
+
+const ar: DeepString<Dict> = {
+  nav: { projects: "مشاريعي", catalog: "المنتجات", merchant: "التاجر", admin: "الإدارة", signIn: "تسجيل الدخول", signUp: "ابدأ الآن", signOut: "تسجيل الخروج", language: "English" },
+  landing: {
+    eyebrow: "تصميم داخلي بالذكاء الاصطناعي · منتجات حقيقية",
+    title: "صمّم مساحتك بقطع يمكنك شراؤها فعلاً.",
+    subtitle: "ارفع صورة غرفتك، صِف ما تريده، واحصل على تصميم مبني فقط من منتجات حقيقية — بأسعار حقيقية وإجمالي مباشر.",
+    cta: "ابدأ التصميم",
+    secondary: "تصفح المنتجات",
+    howTitle: "كيف يعمل",
+    how: [
+      ["ارفع صورة الغرفة", "صورة من هاتفك تكفي. صورك تبقى خاصة."],
+      ["صِف الشكل المطلوب", "الطابع والألوان والميزانية — بالعربية أو الإنجليزية وبكلماتك."],
+      ["احصل على تصميم قابل للشراء", "كل قطعة مقترحة منتج حقيقي بسعر ورابط حقيقي."],
+      ["عدّل بالمحادثة", "«طاولة جانبية أرخص»، «أصيص أسود»، «احذف الأباجورة» — كل تعديل يُحفظ كنسخة."],
+    ],
+    forTitle: "مصمم لـ",
+    for: [
+      ["أصحاب المنازل", "شاهد الأفكار في غرفتك واعرف التكلفة قبل الشراء."],
+      ["مصممي الديكور", "نظّم مشاريع العملاء وقارن النسخ وشارك المقترحات."],
+      ["علامات الأثاث", "اعرض منتجاتك لمن يفرش منزله الآن."],
+    ],
+    pricingTitle: "الأسعار",
+    pricingBody: "النسخة التجريبية مجانية أثناء التحقق مع أول التجار. سيتم الإعلان عن الباقات المدفوعة لاحقاً.",
+    faqTitle: "أسئلة",
+    faq: [
+      ["هل المنتجات حقيقية؟", "نعم. الاقتراحات تأتي فقط من منتجات كتالوج المنصة المستوردة من المتجر الرسمي للتاجر بأسعارها المنشورة."],
+      ["هل الصورة دقيقة؟", "لا. الصورة تصور مبدئي. المنتجات تقريبية، والمقاسات والألوان والأماكن استرشادية وليست هندسية."],
+      ["من يرى صوري؟", "أنت فقط، إلا إذا أنشأت رابط مشاركة. يمكنك إلغاء الروابط وحذف الصور في أي وقت."],
+    ],
+  },
+  auth: { email: "البريد الإلكتروني", password: "كلمة المرور", name: "الاسم", accountType: "أنا", customer: "صاحب منزل", designer: "مصمم ديكور", merchant: "علامة أثاث", signInTitle: "مرحباً بعودتك", signUpTitle: "أنشئ حسابك", submitIn: "دخول", submitUp: "إنشاء الحساب", noAccount: "ليس لديك حساب؟", haveAccount: "لديك حساب بالفعل؟", invalid: "البريد أو كلمة المرور غير صحيحة.", exists: "يوجد حساب بهذا البريد بالفعل.", weak: "استخدم ٨ أحرف على الأقل لكلمة المرور." },
+  projects: { title: "مشاريعك", new: "مشروع تصميم جديد", name: "اسم المشروع", client: "اسم العميل (اختياري)", room: "اسم أول غرفة", roomType: "نوع الغرفة", budget: "الميزانية (اختياري)", currency: "العملة", create: "إنشاء وفتح", empty: "لا توجد مشاريع بعد. أنشئ أول مشروع.", rooms: "الغرف", addRoom: "إضافة غرفة", open: "فتح", currencyNote: "الأسعار تظهر بالعملة التي ينشرها التاجر، بدون تحويل تلقائي." },
+  roomTypes: { living_room: "غرفة معيشة", bedroom: "غرفة نوم", bathroom: "حمام", kitchen: "مطبخ", dining_room: "غرفة طعام", office: "مكتب", entrance: "مدخل", outdoor: "خارجي / تراس", commercial: "تجاري", hotel: "فندق", retail: "محل", other: "أخرى" },
+  ws: {
+    upload: "ارفع صورة الغرفة", replacePhoto: "تغيير الصورة", uploading: "جارٍ الرفع…", chatPlaceholder: "صِف التصميم أو اطلب تعديلاً…", send: "إرسال",
+    products: "المنتجات", budget: "الميزانية", versions: "النسخ", design: "التصميم", chat: "المساعد", subtotal: "إجمالي المنتجات", total: "الإجمالي التقديري",
+    deliveryUnknown: "التوصيل: غير منشور", taxesUnknown: "الضرائب: غير منشورة", remaining: "المتبقي", overBudget: "تجاوز الميزانية بـ", budgetLabel: "ميزانيتك",
+    noBudget: "لم تُحدد ميزانية", replace: "استبدال", cheaper: "أرخص", premium: "أفخم", remove: "حذف", variant: "الاختيار", view: "عرض في المتجر", qty: "الكمية",
+    before: "قبل", after: "بعد", compare: "مقارنة", updateVisual: "تحديث الصورة", staleImage: "الصورة تعرض الاختيار السابق للمنتجات. حدّث الصورة لرؤية التغييرات.",
+    generatingImage: "جارٍ إنشاء الصورة…", failedImage: "فشل إنشاء الصورة. منتجاتك محفوظة ويمكنك المحاولة مجدداً.", noImage: "لا توجد صورة بعد.",
+    conceptNote: "تصور مبدئي — المنتجات تقريبية، والمقاسات والألوان والأماكن استرشادية.",
+    textOnly: "وضع المعاينة بدون مفتاح: هذه الصورة مولّدة من النص فقط ولم تُستخدم صورة غرفتك. أضف مفتاح Pollinations المجاني للتصميم داخل غرفتك الحقيقية.",
+    demo: "مخرجات تجريبية — ليست صورة بالذكاء الاصطناعي.", share: "مشاركة", shareCopied: "تم نسخ رابط المشاركة", revoke: "إلغاء", alternatives: "بدائل", addProduct: "إضافة منتج", search: "ابحث في المنتجات",
+    credits: "رصيد متبقٍ هذا الشهر", start: "ارفع صورة غرفتك، ثم أخبرني بالطابع والميزانية التي تريدها.", empty: "سيظهر تصميمك هنا.", unknownPrice: "السعر غير معروف",
+    warnings: "ملاحظات", planner: "المخطِّط", image: "الصورة", job: "جارٍ العمل", close: "إغلاق", select: "اختيار", current: "الحالية", restore: "فتح",
+  },
+  catalog: { title: "المنتجات", search: "ابحث عن منتج", all: "كل الفئات", from: "من", variants: "اختيارات", results: "منتج", source: "مستوردة من المتجر الرسمي للتاجر." },
+  merchant: { title: "لوحة التاجر", products: "المنتجات", imports: "عمليات الاستيراد", analytics: "الإحصاءات (آخر ٣٠ يوماً)", sync: "مزامنة من المتجر الآن", none: "لست عضواً في أي منظمة تاجر.", status: "الحالة" },
+  admin: { title: "إدارة المنصة", jobs: "مهام التوليد", users: "المستخدمون", merchants: "التجار", usage: "الرصيد المستخدم هذا الشهر", assign: "تعيين باقة", approve: "موافقة", suspend: "إيقاف" },
+  share: { title: "تصميم مُشارك", revoked: "هذا الرابط لم يعد متاحاً." },
+  common: { save: "حفظ", cancel: "إلغاء", back: "رجوع", error: "حدث خطأ ما.", loading: "جارٍ التحميل…" },
+};
+
+export function dict(locale: Locale): Dict {
+  return (locale === "ar" ? ar : en) as Dict;
+}
+export type { Dict };

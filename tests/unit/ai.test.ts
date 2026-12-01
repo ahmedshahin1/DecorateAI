@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { parseBudget, rulesBrief, rulesIntent } from "@/server/ai/rules";
+import { DesignPlanSchema, IntentSchema } from "@/server/ai/schemas";
+import { extractJson } from "@/server/ai/providers/openai-compatible";
+import { chooseVariant, enforceBudget, planDeterministic, type Selection } from "@/server/ai/orchestration/planner";
+import type { Candidate } from "@/server/services/catalog";
+import { parseDimensions, stripHtml, wooPriceToMinor } from "@/server/services/catalog-import";
+import { isPrivateAddress } from "@/lib/safe-fetch";
+
+const cand = (id: string, role: string, price: number, variants: { id: string; label: string; price: number }[] = []): Candidate => ({
+  id, name: `Product ${id}`, role, merchant_name: "M", merchant_org_id: "o", min_price_minor: price, max_price_minor: price, currency: "USD", availability: "in_stock",
+  image_url: null, official_url: null, materials: ["stone"], colors: ["black"], style_tags: ["modern"], width_cm: null, height_cm: null, depth_cm: null, description: null, score: 0,
+  variants: variants.map((v) => ({ id: v.id, label: v.label, price_minor: v.price, availability: "in_stock", color: null, size: null, image_url: null, purchase_url: null, width_cm: null, height_cm: null, depth_cm: null })),
+});
+
+describe("rules engine", () => {
+  it("parses budgets in English and Arabic", () => {
+    expect(parseBudget("budget 1500")).toBe(1500);
+    expect(parseBudget("show me products under 5,000 EGP")).toBe(5000);
+    expect(parseBudget("budget 3k")).toBe(3000);
+    expect(parseBudget("ميزانية ٢٠ ألف")).toBe(20000);
+    expect(parseBudget("make it modern")).toBeNull();
+  });
+  it("extracts a brief", () => {
+    const b = rulesBrief("Modern living room with walnut wood and black accents, no planters, budget 2000", {});
+    expect(b.room_type).toBe("living_room");
+    expect(b.styles).toContain("modern");
+    expect(b.materials).toContain("walnut");
+    expect(b.colors).toContain("black");
+    expect(b.exclude_roles).toContain("planter");
+    expect(b.budget_max).toBe(2000);
+  });
+  it("classifies edit commands", () => {
+    expect(rulesIntent("Replace the side table with a cheaper one", true)).toMatchObject({ action: "REPLACE_PRODUCT", target_role: "side_table", price_direction: "cheaper" });
+    expect(rulesIntent("remove the floor lamp", true).action).toBe("REMOVE_PRODUCT");
+    expect(rulesIntent("add a pendant light", true).action).toBe("ADD_PRODUCT");
+    expect(rulesIntent("change the planter to its black variant", true).action).toBe("CHANGE_VARIANT");
+    expect(rulesIntent("Keep the same design but reduce the total budget to 900", true)).toMatchObject({ action: "CHANGE_BUDGET", budget_max: 900 });
+    expect(rulesIntent("make the room more modern", true).action).toBe("CHANGE_STYLE");
+    expect(rulesIntent("show me alternatives for the coffee table", true).action).toBe("REQUEST_ALTERNATIVES");
+    expect(rulesIntent("غير الترابيزة الجانبية بواحدة أرخص", true)).toMatchObject({ action: "REPLACE_PRODUCT", target_role: "side_table", price_direction: "cheaper" });
+    expect(rulesIntent("anything", false).action).toBe("GENERATE_DESIGN");
+  });
+});
+
+describe("AI output validation", () => {
+  it("extracts JSON from fenced model output and validates it", () => {
+    const raw = 'Sure!\n```json\n{"concept":"x","palette":[],"selections":[{"ref":"P1"}],"layout_constraints":[]}\n```';
+    const plan = DesignPlanSchema.parse(extractJson(raw));
+    expect(plan.selections[0]).toMatchObject({ ref: "P1", quantity: 1 });
+  });
+  it("rejects invalid actions", () => {
+    expect(() => IntentSchema.parse({ action: "DROP_TABLE" })).toThrow();
+  });
+});
+
+describe("planner", () => {
+  const byRole = new Map<string, Candidate[]>([
+    ["coffee_table", [cand("a", "coffee_table", 90000), cand("b", "coffee_table", 30000)]],
+    ["planter", [cand("c", "planter", 5000, [{ id: "c1", label: "Size: L", price: 9000 }, { id: "c2", label: "Size: S", price: 5000 }])]],
+  ]);
+  const brief = rulesBrief("modern", {});
+  it("respects the budget deterministically", () => {
+    const plan = planDeterministic(brief, ["coffee_table", "planter"], byRole, 40000);
+    const total = plan.selections.reduce((s, x) => s + (x.variant?.price_minor ?? x.product.min_price_minor!) * x.quantity, 0);
+    expect(total).toBeLessThanOrEqual(40000);
+    expect(plan.selections.map((s) => s.product.id)).toEqual(["b", "c"]);
+  });
+  it("warns for roles with no catalog products", () => {
+    expect(planDeterministic(brief, ["sink"], byRole, null).warnings[0]).toMatch(/No approved catalog products/);
+  });
+  it("chooses variants within the cap and by hint", () => {
+    const c = byRole.get("planter")![0]!;
+    expect(chooseVariant(c, [], 6000)?.id).toBe("c2");
+    expect(chooseVariant(c, [], 1000)).toBeUndefined();
+  });
+  it("enforceBudget swaps to cheaper options", () => {
+    const sel: Selection[] = [{ product: byRole.get("coffee_table")![0]!, variant: null, quantity: 1, placement: "", rationale: "" }];
+    const out = enforceBudget(sel, byRole, 35000, []);
+    expect(out[0]!.product.id).toBe("b");
+  });
+});
+
+describe("catalog import helpers", () => {
+  it("converts Woo prices with integer math", () => {
+    expect(wooPriceToMinor("160", 0)).toBe(16000);
+    expect(wooPriceToMinor("16050", 2)).toBe(16050);
+    expect(wooPriceToMinor("", 0)).toBeNull();
+    expect(wooPriceToMinor("1.5", 0)).toBeNull();
+  });
+  it("parses dimensions; unknown stays null", () => {
+    expect(parseDimensions("D 30cm W 30cm H 100cm")).toEqual({ width_cm: 30, height_cm: 100, depth_cm: 30 });
+    expect(parseDimensions("all set")).toEqual({ width_cm: null, height_cm: null, depth_cm: null });
+  });
+  it("strips HTML from untrusted merchant text", () => {
+    expect(stripHtml('<p>Hi <b>there</b><script>alert(1)</script></p>')).toBe("Hi there");
+  });
+});
+
+describe("SSRF guard", () => {
+  it("detects private addresses", () => {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.1", "169.254.169.254", "::1", "fd00::1"]) expect(isPrivateAddress(ip)).toBe(true);
+    expect(isPrivateAddress("8.8.8.8")).toBe(false);
+  });
+});
