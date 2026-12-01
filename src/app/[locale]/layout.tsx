@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "../globals.css";
 import { BRAND_NAME } from "@/config/brand";
-import { dict, dirOf, LOCALES } from "@/lib/i18n";
+import { dict, dirOf } from "@/lib/i18n";
 import { getCurrentUser } from "@/server/auth/session";
 import { q1 } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
@@ -11,10 +11,6 @@ import { signOutAction } from "./(auth)/actions";
 export const metadata: Metadata = { title: BRAND_NAME, description: "AI interior design with real, shoppable products." };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f4ee" };
 export const dynamic = "force-dynamic";
-
-export function generateStaticParams() {
-  return LOCALES.map((locale) => ({ locale }));
-}
 
 export default async function LocaleLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const locale = await localeFrom(params);
