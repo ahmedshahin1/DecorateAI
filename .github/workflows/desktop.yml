@@ -4,6 +4,17 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["claude/**", "main"]
+    paths:
+      - "src/**"
+      - "desktop/**"
+      - "local-ai/**"
+      - "supabase/**"
+      - "scripts/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "electron-builder.yml"
+      - ".github/workflows/desktop.yml"
 permissions:
   contents: write
 jobs:
@@ -48,7 +59,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('desktop-build-{0}', github.run_number) }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.2.0-build.{0}', github.run_number) }}
           name: Decorate AI desktop ${{ github.ref_type == 'tag' && github.ref_name || format('build {0}', github.run_number) }}
           make_latest: true
           body: |
