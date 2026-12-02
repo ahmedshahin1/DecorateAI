@@ -1,7 +1,8 @@
-# Status — 2026-12-01
+# Status — 2026-12-02
 
-**Stage:** working development prototype (Milestones 0–5 core paths done; 6 partial; 7 partial).
-A *fully integrated AI MVP* additionally needs a free provider key configured and verified (see Blockers).
+**Stage:** working AI prototype with REAL free AI end-to-end (verified 2026-12-02):
+free LLM planner (Pollinations keyless) + AI render of the uploaded room photo (local LCM-Dreamshaper +
+ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when quota allows). $0 spent.
 
 ## Works now (verified)
 - Sign up / sign in (local auth), customer / designer / merchant account types, admin via `ADMIN_EMAILS`.
@@ -21,11 +22,16 @@ A *fully integrated AI MVP* additionally needs a free provider key configured an
 - `pnpm test:e2e` ✔ 1/1 full customer flow (image provider = mock, labelled DEMO)
 - `pnpm build` ✔
 
-## Blockers / limits
-- **Live image generation not verified here**: the keyless Pollinations endpoint returned 402/503
-  (1 image / 45 s per IP, shared cloud IP). Code path implemented with wait-and-retry. Room-preserving
-  renders need a **free** Pollinations account key (`IMAGE_PROVIDER=pollinations`) — not yet tested with a key.
-- **LLM planner/vision not verified with a key** (none available, $0 rule). Rules planner is used meanwhile.
-- No GPU on the build machine; the founder's Windows PC was not reachable, so local SDXL/FLUX was not evaluated.
-- Supabase RLS policies are written (`supabase/rls/`) but not yet applied/tested on a Supabase project.
-- Catalog prices are USD as published; no EGP conversion (by rule).
+## Real-AI verification (2026-12-02)
+- Chat request → free LLM brief + plan (`plan.planner = llm:openai-fast`) in ~3–7 s → 3–7 real products in budget.
+- Render via the failover chain: HF Spaces answered "ZeroGPU quota exceeded" for this shared cloud IP →
+  local engine rendered the room photo (door/window/floor kept) in ~65–110 s on a 4-core CPU.
+- Chat "replace … cheaper" → new version, total recalculated → "Update visualization" → new AI render.
+
+## Limits
+- HF free GPU quota is per IP/day (more with a free HF token); the chain falls through to the local engine.
+- Keyless Pollinations text: 16k-char requests, spacing between calls (client waits/retries), no vision.
+- Local engine quality is good for concepts but product look is approximated from catalog text
+  (materials/colours), not copied from product photos. Unlisted items (e.g. a sofa) may appear and are labelled.
+- GitHub push blocked: the Claude GitHub App has no access to `ahmedshahin1/DecorateAI` (owner action needed).
+- Supabase RLS policies written but untested on Supabase. Prices are USD as published (no conversion).

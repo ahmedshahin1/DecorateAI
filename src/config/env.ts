@@ -17,13 +17,20 @@ const schema = z.object({
   LLM_API_KEY: z.string().optional().default(""),
   LLM_MODEL: z.string().optional().default(""),
   LLM_VISION: z.string().optional().default("true"),
-  IMAGE_PROVIDER: z.enum(["pollinations-anon", "pollinations", "mock", "none"]).default("pollinations-anon"),
+  /** LLM_MODE=auto uses LLM_* if set, else the free keyless Pollinations text API, else rules. */
+  LLM_MODE: z.enum(["auto", "rules"]).default("auto"),
+  /** auto = free failover chain (see registry.ts). Or pin one provider. */
+  IMAGE_PROVIDER: z.enum(["auto", "hf-space", "local", "pollinations-anon", "pollinations", "mock", "none"]).default("auto"),
+  /** Optional FREE Hugging Face token (huggingface.co/settings/tokens, "read") — more free GPU quota. */
+  HF_TOKEN: z.string().optional().default(""),
+  /** Local image engine started by `pnpm ai:local` (local-ai/server.py). */
+  LOCAL_AI_URL: z.string().default("http://127.0.0.1:7861"),
   POLLINATIONS_API_KEY: z.string().optional().default(""),
   POLLINATIONS_IMAGE_MODEL: z.string().default("black-forest-labs/flux.2-klein-4b"),
   GENERATION_CREDIT_COST: z.coerce.number().int().min(0).default(1),
   FREE_PLAN_MONTHLY_CREDITS: z.coerce.number().int().min(0).default(30),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
-  AI_TIMEOUT_MS: z.coerce.number().int().default(180000),
+  AI_TIMEOUT_MS: z.coerce.number().int().default(300000),
   /** Comma-separated emails that become platform admins when they sign up. */
   ADMIN_EMAILS: z.string().optional().default(""),
 });

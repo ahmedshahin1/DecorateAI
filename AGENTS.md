@@ -8,6 +8,8 @@ Product spec: `docs/PRODUCT.md`. Architecture: `docs/ARCHITECTURE.md`.
 1. **Zero additional spending ($0.00)** until the founder approves otherwise.
    - No paid AI API calls, subscriptions, credit purchases, paid hosting/DBs, or auto top-ups.
    - No automatic fallback to a paid provider. Only free tiers / local models / keyless services.
+   - Free providers fail often (quotas, rate limits): keep the failover chain in `src/server/ai/registry.ts`
+     and add more FREE providers rather than giving up. Never present a failure as success.
    - Never extract consumer subscription tokens (ChatGPT Plus / Claude Pro) or bypass usage limits.
 2. **Real catalog data only.** Products come from the merchant's official store (Shaheen Farouk
    Designs via its public WooCommerce Store API). Never invent products, prices, dimensions, stock or URLs.

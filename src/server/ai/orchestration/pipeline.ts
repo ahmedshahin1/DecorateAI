@@ -66,29 +66,40 @@ export function renderSize(w?: number, h?: number) {
   return { width: r16(w), height: r16(h) };
 }
 
-/** Builds the image prompt from the validated plan. Product names are truncated merchant data. */
-export function buildRenderPrompt(opts: { concept: string; palette: string[]; roomType: string; items: ItemRow[]; withReferences: boolean; styles: string[] }) {
-  const items = opts.items.slice(0, 9).map((it, i) => {
-    const desc = `${it.name_snapshot.slice(0, 60)}${it.variant_label_snapshot ? ` (${it.variant_label_snapshot.slice(0, 50)})` : ""}, ${it.design_role?.replace(/_/g, " ") ?? "item"}${it.placement ? `, ${it.placement}` : ""}`;
-    return opts.withReferences ? `reference image ${i + 2}: ${desc}` : desc;
-  });
-  if (opts.withReferences) {
-    return [
-      "Photorealistic interior design visualization.",
-      "Edit image 1, the client's real room photo: keep exactly the same walls, windows, doors, floor, ceiling, architectural features, camera angle and perspective.",
-      `Restyle it: ${opts.concept}`,
-      `Palette: ${opts.palette.join(", ")}.`,
-      `Place these exact products, matching their shape, colour and material from the reference photos: ${items.join("; ")}.`,
-      "Natural daylight, realistic scale and shadows, no text, no watermark.",
-    ].join(" ");
-  }
-  return [
-    `Photorealistic ${opts.styles.join(" ") || "modern"} ${opts.roomType.replace(/_/g, " ")} interior photograph, wide angle.`,
-    opts.concept,
-    `Palette: ${opts.palette.join(", ")}.`,
-    `Featuring: ${items.join("; ")}.`,
-    "Natural light, editorial interior photography, no text.",
+/** Visual description of one catalog item, built from its real catalog attributes. */
+export type ItemVisual = { role: string; name: string; materials: string[]; colors: string[]; size: string | null; placement: string | null };
+
+/** "round travertine coffee table (natural, sand)" — models understand materials/colours, not product names. */
+export function describeItem(v: ItemVisual): string {
+  const mats = v.materials.slice(0, 2).join(" and ");
+  const cols = v.colors.filter((c) => !v.materials.includes(c)).slice(0, 2).join(", ");
+  const role = v.role.replace(/_/g, " ");
+  return `${mats ? `${mats} ` : ""}${role}${cols ? ` in ${cols}` : ""}${v.size ? ` (${v.size.slice(0, 40)})` : ""}`.trim();
+}
+
+/**
+ * Builds both prompt styles from the validated plan:
+ *  - instruction: for editing models (FLUX Kontext, Qwen-Image-Edit, Pollinations edit)
+ *  - descriptive: for diffusion models (local engine, keyless text-to-image)
+ * Merchant text is truncated and used only as description.
+ */
+export function buildRenderPrompts(opts: { concept: string; palette: string[]; roomType: string; items: ItemVisual[]; styles: string[]; withReferences: boolean }) {
+  const room = opts.roomType.replace(/_/g, " ");
+  const style = opts.styles.join(", ") || "modern";
+  const things = opts.items.slice(0, 8).map((v, i) => `${opts.withReferences ? `(reference image ${i + 2}) ` : ""}${describeItem(v)}${v.placement ? ` — ${v.placement.toLowerCase()}` : ""}`);
+  const instruction = [
+    `Furnish and style this ${room} as a photorealistic ${style} interior.`,
+    `Add: ${things.join("; ")}.`,
+    `Colour palette: ${opts.palette.slice(0, 5).join(", ")}.`,
+    "Keep the exact same walls, windows, doors, floor, ceiling, architecture, camera angle and perspective. Realistic scale, soft natural light, no text.",
   ].join(" ");
+  const descriptive = [
+    `furnished ${style} ${room} interior photo`,
+    ...opts.items.slice(0, 6).map((v) => `${describeItem(v)}${v.placement ? ` ${v.placement.toLowerCase().replace(/^(?!on |in |at |near |above |beside |against |along |facing |styled )/, "in the ")}` : ""}`),
+    `${opts.palette.slice(0, 4).join(", ")} palette`,
+    "natural daylight, realistic, high detail",
+  ].join(", ");
+  return { instruction: instruction.slice(0, 1800), descriptive: descriptive.slice(0, 900) };
 }
 
 async function analyzeRoom(room: RoomCtx, image: { id: string; storage_path: string } | null): Promise<RoomAnalysis | null> {
@@ -174,6 +185,7 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
       market: room.market_code,
       maxUnitPriceMinor: budgetMinor,
       limitPerRole: 6,
+      indoor: brief.room_type !== "outdoor",
     });
     const byRole = new Map<string, Candidate[]>();
     for (const c of candidates) byRole.set(c.role ?? "", [...(byRole.get(c.role ?? "") ?? []), c]);
@@ -257,13 +269,20 @@ export async function renderVersion(job: JobRow, versionId: string): Promise<Rec
     : await latestRoomImage(version.room_id);
   const plan = (version.plan ?? {}) as { concept?: string; palette?: string[] };
   const brief = (version.brief ?? {}) as { styles?: string[]; room_type?: string };
-  const withRefs = provider.info.capabilities.imageEditing && !!image;
+  // Real catalog attributes for each item (materials, colours) → better visual descriptions.
+  const attrs = await q<{ id: string; materials: string[]; colors: string[] }>("select id, materials, colors from products where id = any($1::uuid[])", [items.map((i) => i.product_id).filter(Boolean)]);
+  const visuals: ItemVisual[] = items.map((it) => {
+    const a = attrs.find((x) => x.id === it.product_id);
+    return { role: it.design_role ?? "decor item", name: it.name_snapshot, materials: a?.materials ?? [], colors: a?.colors ?? [], size: it.variant_label_snapshot, placement: it.placement };
+  });
+  const withRefs = provider.info.capabilities.multipleReferenceImages > 0 && !!image;
   const size = renderSize(image?.width, image?.height);
-  const prompt = buildRenderPrompt({ concept: plan.concept ?? "", palette: plan.palette ?? [], roomType: brief.room_type ?? "room", items, withReferences: withRefs, styles: brief.styles ?? [] });
+  const prompts = buildRenderPrompts({ concept: plan.concept ?? "", palette: plan.palette ?? [], roomType: brief.room_type ?? "room", items: visuals, withReferences: withRefs, styles: brief.styles ?? [] });
   const started = Date.now();
   try {
     const result = await provider.render({
-      prompt,
+      prompt: prompts.instruction,
+      descriptivePrompt: prompts.descriptive,
       roomImageDataUri: image ? await toDataUri(image.storage_path, 1024) : undefined,
       referenceImageUrls: withRefs ? items.map((i) => i.image_url_snapshot).filter((u): u is string => !!u) : [],
       ...size,
@@ -271,7 +290,7 @@ export async function renderVersion(job: JobRow, versionId: string): Promise<Rec
     });
     const ext = result.mime.includes("png") ? "png" : "jpg";
     const path = await putFile("renders", result.bytes, ext);
-    const meta = { provider: result.provider, model: result.model, fidelity: result.fidelity, references_used: result.referencesUsed, ms: Date.now() - started, prompt };
+    const meta = { provider: result.provider, model: result.model, fidelity: result.fidelity, references_used: result.referencesUsed, ms: Date.now() - started, prompt: result.fidelity === "room_edit" && result.provider === "local" ? prompts.descriptive : prompts.instruction, tried: (result as { tried?: string[] }).tried ?? [] };
     await q("update design_versions set image_status='current', image_path=$2, image_meta=$3 where id=$1", [versionId, path, JSON.stringify(meta)]);
     return meta;
   } catch (e) {

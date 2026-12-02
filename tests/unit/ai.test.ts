@@ -103,3 +103,18 @@ describe("SSRF guard", () => {
     expect(isPrivateAddress("8.8.8.8")).toBe(false);
   });
 });
+
+import { findTarget } from "@/server/services/editing";
+describe("edit target resolution", () => {
+  const items = [
+    { id: "1", name_snapshot: "Caleta Coffee Table", design_role: "coffee_table" },
+    { id: "2", name_snapshot: "Torché Lamp", design_role: "floor_lamp" },
+  ];
+  it("never edits a different kind of item when the named role is absent", () => {
+    expect(findTarget(items, { target_role: "side_table", target_text: null }, "Replace the side table with a cheaper one")).toBeNull();
+  });
+  it("matches by role or by product name", () => {
+    expect(findTarget(items, { target_role: "floor_lamp", target_text: null }, "cheaper floor lamp")?.id).toBe("2");
+    expect(findTarget(items, { target_role: null, target_text: null }, "swap the caleta for something else")?.id).toBe("1");
+  });
+});

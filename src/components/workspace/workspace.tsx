@@ -106,13 +106,14 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
 
   const send = (text: string) =>
     run(async () => {
-      const r = await callJson<{ jobId?: string; versionId?: string; alternatives?: { itemId: string; products: Candidate[] } }>(`/api/rooms/${roomId}/chat`, {
+      const r = await callJson<{ intent?: string; jobId?: string; versionId?: string; alternatives?: { itemId: string; products: Candidate[] } }>(`/api/rooms/${roomId}/chat`, {
         method: "POST",
         body: JSON.stringify({ text, idempotencyKey: newKey() }),
       });
       if (r.jobId) lastJob.current = r.jobId;
       const s = await refresh(r.versionId ?? undefined);
-      if (r.alternatives?.products.length && r.alternatives.itemId) {
+      // Only open the picker when the user asked to see options; an applied swap stays quiet.
+      if (r.intent === "REQUEST_ALTERNATIVES" && r.alternatives?.products.length && r.alternatives.itemId) {
         const item = s.current?.items.find((i) => i.id === r.alternatives!.itemId) ?? null;
         setAlts({ item, title: t.alternatives, products: r.alternatives.products });
       }
@@ -253,7 +254,8 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
         {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
-        {after && <p className="text-muted">{t.conceptNote}{meta?.model ? ` · ${meta.provider}/${meta.model}` : ""}</p>}
+        {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
+        {after && <p className="text-muted">{t.conceptNote}</p>}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
             <button className="btn btn-primary btn-sm" onClick={onRender} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>

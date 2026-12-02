@@ -28,23 +28,23 @@ pnpm dev
 Open http://localhost:3000. The first run creates the local database and imports the real catalog
 (~1 minute). Sign up, create a project, upload a room photo, and describe your design.
 
-### Turn on real AI for free (recommended)
+### Real AI — free, already on
 
-Without keys the app uses its rules-based planner and a keyless text-to-image preview that does **not**
-use your room photo (and is limited to ~1 image / 45 s per IP). For room-preserving renders with the real
-product photos, create a **free** account key at https://enter.pollinations.ai and set in `.env.local`:
+Out of the box (`IMAGE_PROVIDER=auto`, `LLM_MODE=auto`) the app uses only free services, in this order:
 
-```
-IMAGE_PROVIDER=pollinations
-POLLINATIONS_API_KEY=your_key
-LLM_BASE_URL=https://gen.pollinations.ai/v1
-LLM_API_KEY=your_key
-LLM_MODEL=openai
-```
+| Step | Free provider | Needs |
+| --- | --- | --- |
+| Planner / chat | Pollinations text API | nothing (keyless) — rules engine as backup |
+| Image 1 | FLUX.1 Kontext on Hugging Face (edits your room photo) | nothing; a free HF token adds daily quota |
+| Image 2 | Qwen-Image-Edit on Hugging Face | same |
+| Image 3 | **Local engine on your PC** (LCM-Dreamshaper + ControlNet, keeps walls/windows/doors) | one-time `pnpm ai:setup` (Python 3.10–3.13, ~5 GB) |
+| Image 4 | Pollinations keyless text-to-image (room photo not used; labelled) | nothing |
 
-Or use a free Gemini key (https://aistudio.google.com) for the planner/vision:
-`LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `LLM_MODEL=gemini-2.5-flash`.
-Never enable billing on these accounts — the app has no paid fallback.
+If one service is busy or out of free quota, the next one is used automatically. **Recommended:** run
+`pnpm ai:setup` once — the local engine has no limits and works offline (≈1 min per image on CPU,
+a few seconds on an NVIDIA GPU). Optional free keys (never enable billing): `HF_TOKEN`
+(huggingface.co/settings/tokens, "read"), `POLLINATIONS_API_KEY` (enter.pollinations.ai), or a Gemini
+key as `LLM_*` (aistudio.google.com) — see `.env.example`.
 
 ## Commands
 
@@ -53,6 +53,7 @@ Never enable billing on these accounts — the app has no paid fallback.
 | `pnpm dev` | DB + migrations + first-run import + web (3000) + worker |
 | `pnpm db:start` / `pnpm db:migrate` / `pnpm db:reset` | Local Postgres (PGlite) control |
 | `pnpm worker:dev` | Generation worker only |
+| `pnpm ai:setup` / `pnpm ai:local` | One-time install / start of the free local image engine |
 | `pnpm catalog:import:sfd` | Re-sync the Shaheen Farouk Designs catalog |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | Checks and unit + integration tests |
 | `pnpm test:e2e` | Browser test of the full customer flow (mock image provider) |

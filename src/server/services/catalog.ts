@@ -57,6 +57,8 @@ export type RetrievalInput = {
   limitPerRole?: number;
   limit?: number;
   text?: string | null;
+  /** Indoor rooms: skip products the merchant names as outdoor pieces. */
+  indoor?: boolean;
 };
 
 /** Turns words into a safe `simple` tsquery: "modern | wood | black". */
@@ -86,6 +88,7 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   if (input.minUnitPriceMinor != null) where.push(`coalesce(p.max_price_minor, p.min_price_minor) >= ${add(input.minUnitPriceMinor)}`);
   if (input.excludeProductIds?.length) where.push(`not (p.id = any(${add(input.excludeProductIds)}::uuid[]))`);
   if (input.productIds?.length) where.push(`p.id = any(${add(input.productIds)}::uuid[])`);
+  if (input.indoor) where.push(`p.name_en not ilike '%outdoor%'`);
   if (input.text) where.push(`(p.search @@ plainto_tsquery('simple', ${add(input.text)}) or p.name_en ilike ${add(`%${input.text.replace(/[%_]/g, "")}%`)})`);
   const tsq = toTsQuery(input.terms ?? []);
   const rank = tsq ? `ts_rank(p.search, to_tsquery('simple', ${add(tsq)}))` : "0";

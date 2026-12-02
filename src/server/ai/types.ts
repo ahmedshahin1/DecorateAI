@@ -15,7 +15,15 @@ export type ProviderCapabilities = {
   maxInputImagePx: number;
 };
 
-export type ProviderInfo = { id: string; label: string; model: string; isMock: boolean; capabilities: ProviderCapabilities };
+export type ProviderInfo = {
+  id: string;
+  label: string;
+  model: string;
+  isMock: boolean;
+  capabilities: ProviderCapabilities;
+  /** Hard request-size limit of the service (e.g. keyless tiers); prompts are trimmed to fit. */
+  maxInputChars?: number;
+};
 
 export type JsonRequest<T> = {
   system: string;
@@ -35,7 +43,10 @@ export interface TextAIProvider {
 }
 
 export type ImageRequest = {
+  /** Instruction-style prompt for editing models ("Furnish this room with ..."). */
   prompt: string;
+  /** Caption-style prompt for diffusion models ("interior photo of a ... with ..."). */
+  descriptivePrompt?: string;
   /** First image = the room photo (data URI). Following = product reference images (URLs). */
   roomImageDataUri?: string;
   referenceImageUrls?: string[];
@@ -50,10 +61,11 @@ export type ImageResult = {
   /**
    * Honest fidelity label shown to users:
    * - reference_edit: the room photo + product photos were sent to an editing model
+   * - room_edit: the room photo was edited/used for structure; products described in text
    * - text_only_concept: generated from text only; the room photo was NOT used
    * - demo_composite: deterministic local demo (tests); not AI
    */
-  fidelity: "reference_edit" | "text_only_concept" | "demo_composite";
+  fidelity: "reference_edit" | "room_edit" | "text_only_concept" | "demo_composite";
   provider: string;
   model: string;
   referencesUsed: number;

@@ -14,3 +14,10 @@
 7. **Render failure keeps the plan** (image_status=failed) and refunds credits; edits mark images `stale` instead of pretending.
 8. **Postgres job queue** (SKIP LOCKED claim, leases, idempotency keys) + separate worker process; no Redis.
 9. **Next.js 15.5** (maintained backport line) over 16.x to stay on well-known APIs; TypeScript 5.9 (not the 7.x native port).
+10. **Free failover chain instead of one provider** (2026-12-02): keyless/free services rate-limit per IP, so images
+    go Pollinations-edit(key) → HF FLUX Kontext → HF Qwen-Edit → local engine → keyless text-to-image, with
+    per-provider cooldowns. Text: configured LLM → keyless Pollinations → rules.
+11. **Local engine = LCM-Dreamshaper v7 (MIT) + ControlNet Canny v1.1 (OpenRAIL)** in a small FastAPI server:
+    runs on CPU with no account; canny edges of the room photo keep architecture. Tuned: strength 0.95,
+    control 0.6 until 60% of steps, 6 LCM steps, guidance 1.8. Rejected: SDXL-Turbo (licence/size), FLUX locally (VRAM).
+12. **Model output is clipped, not rejected** (Zod transforms): free models return long strings; dropping a valid plan for that was wrong.

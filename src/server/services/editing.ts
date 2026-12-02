@@ -40,13 +40,17 @@ async function classify(text: string, hasDesign: boolean, items: Item[]): Promis
   }
 }
 
-function findTarget(items: Item[], intent: Intent, text: string): Item | null {
-  if (intent.target_role) {
-    const byRole = items.filter((i) => i.design_role === intent.target_role);
-    if (byRole.length) return byRole[0]!;
-  }
+/**
+ * Finds the design item the user means. A product NAME mention wins; otherwise the
+ * named role must exist in the design — we never silently edit a different kind of item.
+ */
+export function findTarget<T extends { id: string; name_snapshot: string; design_role: string | null }>(items: T[], intent: Pick<Intent, "target_role" | "target_text">, text: string): T | null {
   const words = `${intent.target_text ?? ""} ${text}`.toLowerCase();
-  return items.find((i) => i.name_snapshot.toLowerCase().split(/\s+/).some((w) => w.length > 3 && words.includes(w))) ?? null;
+  const STOP = new Set(["table", "lamp", "light", "pendant", "planter", "set", "with", "the", "and"]);
+  const byName = items.find((i) => i.name_snapshot.toLowerCase().split(/\s+/).some((w) => w.length > 3 && !STOP.has(w) && words.includes(w)));
+  if (byName) return byName;
+  if (intent.target_role) return items.find((i) => i.design_role === intent.target_role) ?? null;
+  return null;
 }
 
 /** Same-role alternatives for an item, ordered for the requested direction. */
@@ -69,6 +73,7 @@ export async function alternativesFor(user: CurrentUser, versionId: string, item
     minUnitPriceMinor: direction === "premium" && price !== null ? price + 1 : null,
     limitPerRole: 40,
     limit: 40,
+    indoor: ((version.brief ?? {}) as { room_type?: string }).room_type !== "outdoor",
   });
   if (direction === "cheaper") cands.sort((a, b) => (b.min_price_minor ?? 0) - (a.min_price_minor ?? 0)); // closest cheaper first
   if (direction === "premium") cands.sort((a, b) => (a.min_price_minor ?? 0) - (b.min_price_minor ?? 0));
@@ -201,7 +206,7 @@ export async function handleChat(user: CurrentUser, roomId: string, text: string
       });
     }
     case "REMOVE_PRODUCT": {
-      if (!target) return respond({ reply: "I couldn't tell which product to remove. Try naming it, e.g. “remove the coffee table”.", intent: intent.action });
+      if (!target) return respond({ reply: intent.target_role ? `There is no ${intent.target_role.replace(/_/g, " ")} in this design.` : "I couldn't tell which product to remove. Try naming it, e.g. “remove the coffee table”.", intent: intent.action });
       const v = await removeItem(user, current.id, target.id);
       return respond({ reply: `Removed ${target.name_snapshot}.${staleNote}`, intent: intent.action, versionId: v.id });
     }
@@ -232,7 +237,10 @@ export async function handleChat(user: CurrentUser, roomId: string, text: string
     }
     case "REPLACE_PRODUCT":
     case "REQUEST_ALTERNATIVES": {
-      if (!target) return respond({ reply: "Which product should I change? Name it, e.g. “replace the side table with a cheaper one”.", intent: intent.action });
+      if (!target) {
+        const role = intent.target_role?.replace(/_/g, " ");
+        return respond({ reply: role ? `There is no ${role} in this design yet. Say “add a ${role}” and I'll pick one from the catalog.` : "Which product should I change? Name it, e.g. “replace the side table with a cheaper one”.", intent: intent.action });
+      }
       const alts = await alternativesFor(user, current.id, target.id, intent.price_direction);
       if (!alts.length) return respond({ reply: `I couldn't find ${intent.price_direction === "cheaper" ? "a cheaper" : intent.price_direction === "premium" ? "a more premium" : "another"} ${target.design_role?.replace(/_/g, " ") ?? "option"} in the catalog.`, intent: intent.action });
       if (intent.action === "REQUEST_ALTERNATIVES") {

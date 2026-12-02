@@ -56,3 +56,18 @@ if ((check.stdout || "").trim() === "0") {
 
 run("web", "pnpm dev:web");
 run("worker", "pnpm worker:dev");
+
+// Free local image engine: start it if `pnpm ai:setup` was done (or LOCAL_AI_PYTHON is set).
+import("node:fs").then(({ existsSync }) => {
+  const py = process.env.LOCAL_AI_PYTHON || [".data/ai-venv/Scripts/python.exe", ".data/ai-venv/bin/python"].find((p) => existsSync(p));
+  if (py) {
+    const p = spawn(`"${py}" local-ai/server.py`, { shell: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HF_HUB_OFFLINE: "1" } });
+    const tag = (d) => d.toString().split(/\r?\n/).filter(Boolean).forEach((l) => console.log(`[local-ai] ${l}`));
+    p.stdout.on("data", tag);
+    p.stderr.on("data", tag);
+    procs.push(p);
+    console.log("[dev] local image engine starting on http://127.0.0.1:7861 (first load takes ~1 minute)");
+  } else {
+    console.log("[dev] tip: run `pnpm ai:setup` once to enable the free, unlimited local image engine");
+  }
+});
