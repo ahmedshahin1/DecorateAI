@@ -159,6 +159,12 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
   if (!versionId) {
     await reportProgress(job.id, 5, "Reading your room");
     const room = await loadRoom(job.room_id);
+    // Account-level taste (optional onboarding) fills gaps the room has not set yet.
+    const prof = await q1<{ preferences: Record<string, unknown> }>("select preferences from profiles where id=$1", [job.owner_user_id]);
+    for (const [k, v] of Object.entries(prof?.preferences ?? {})) {
+      const cur = (room.preferences as Record<string, unknown>)[k];
+      if (Array.isArray(v) && v.length && !(Array.isArray(cur) && cur.length)) (room.preferences as Record<string, unknown>)[k] = v;
+    }
     const image = await latestRoomImage(job.room_id);
 
     await reportProgress(job.id, 15, "Analysing the photo");

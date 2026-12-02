@@ -2,7 +2,7 @@
 
 **Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
 
-**Exact next task:** product-photo fidelity — feed real product cut-outs to the renderer (e.g. paste
+**Exact next task (still open):** product-photo fidelity — feed real product cut-outs to the renderer (e.g. paste
 product images into a reference strip for FLUX Kontext, or IP-Adapter in local-ai/server.py), then CSV
 catalog import and merchant product editing. Founder: run `pnpm ai:setup` once on the PC.
 
@@ -19,3 +19,8 @@ catalog import and merchant product editing. Founder: run `pnpm ai:setup` once o
 `src/runtime/*` (bundled by `scripts/build-runtime.mjs`), `scripts/stage-app.mjs`, `Dockerfile`, `deploy/hf-space/`.
 
 **New files:** `local-ai/` (Python engine), `scripts/local-ai.mjs`, `src/server/ai/providers/free-image.ts`.
+
+**Open items (not done, by decision or blocker):** Supabase hosting (needs founder account + approval), product-photo
+fidelity in renders (needs an image model that takes product references — Pollinations key or IP-Adapter locally),
+pgvector semantic ranking (full-text ranking used today), Arabic product names (not provided by the store or price list),
+payments (post-MVP, needs approval). Price-list rows with price 0 need the merchant to supply prices.

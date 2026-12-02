@@ -37,6 +37,7 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
           [productIds, v.currency],
         )
       : [];
+    const saved = productIds.length ? new Set((await q<{ product_id: string }>("select product_id from saved_products where user_id=$1 and product_id = any($2::uuid[])", [user.id, productIds])).map((r) => r.product_id)) : new Set<string>();
     const merchants = productIds.length ? await q<{ id: string; merchant: string }>("select p.id, o.name as merchant from products p join organizations o on o.id=p.merchant_org_id where p.id = any($1::uuid[])", [productIds]) : [];
     current = {
       id: v.id,
@@ -54,6 +55,7 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
       items: items.map((i) => ({
         ...i,
         merchant: merchants.find((m) => m.id === i.product_id)?.merchant ?? null,
+        saved: !!i.product_id && saved.has(i.product_id),
         variants: variants.filter((x) => x.product_id === i.product_id).map(({ product_id: _p, ...rest }) => rest),
         out_url: i.product_id ? `/api/out/${i.product_id}${i.variant_id ? `?v=${i.variant_id}` : ""}` : null,
       })),

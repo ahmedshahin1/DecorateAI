@@ -1,4 +1,4 @@
-# Status — 2026-12-02
+# Status — 2026-12-02 (update 3)
 
 **Stage:** working AI prototype with REAL free AI end-to-end (verified 2026-12-02):
 free LLM planner (Pollinations keyless) + AI render of the uploaded room photo (local LCM-Dreamshaper +
@@ -27,6 +27,21 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
 - Render via the failover chain: HF Spaces answered "ZeroGPU quota exceeded" for this shared cloud IP →
   local engine rendered the room photo (door/window/floor kept) in ~65–110 s on a 4-core CPU.
 - Chat "replace … cheaper" → new version, total recalculated → "Update visualization" → new AI render.
+
+## Added in update 3
+- **EGP pricing:** official Shaheen Farouk Designs price list imported — 779 EGP prices on 391 products, kept side by
+  side with the 875 USD store prices (`product_prices`; never converted). Projects/catalog default to EGP for Egypt.
+  Rows not imported (reported in the merchant dashboard): 144 with price 0 (mostly dining tables — likely "price on
+  request"), 16 without price, 6 placeholder/test rows, 8 with conflicting prices for the same item (Lunara Sink,
+  Rift Coffee Table), 107 identical repeats.
+- **Merchant CSV price-list import** (spec §14): template, header mapping, SKU / name+size matching, new sizes and
+  products, validation, duplicate/conflict detection, error report, preview → apply; CLI `pnpm catalog:import:prices`.
+- **Merchant product management**: create/edit products, sizes, EGP/USD prices, images, availability; moderation
+  (merchant changes → pending; admin approves/rejects; admin review queue).
+- **Account page**: profile, language, currency, optional style/colour preferences (used by the AI brief), saved
+  products (heart in the workspace), plan usage, permanent account deletion. Room photo deletion in the workspace.
+- Rate limiting (sign-in/up per IP, chat/upload/edits per user), installable PWA manifest, projects grouped by client.
+- Tests: 31 unit/integration (incl. CSV import + EGP retrieval), e2e flow green; production build green.
 
 ## Delivery (2026-12-02)
 - Desktop app: packaged Linux build launched here under a virtual display → full flow inside the app window

@@ -8,7 +8,7 @@ export const isLocale = (x: string): x is Locale => (LOCALES as readonly string[
 export const dirOf = (l: Locale) => (l === "ar" ? "rtl" : "ltr");
 
 const en = {
-  nav: { projects: "Projects", catalog: "Catalog", merchant: "Merchant", admin: "Admin", signIn: "Sign in", signUp: "Get started", signOut: "Sign out", language: "العربية" },
+  nav: { projects: "Projects", account: "Account", catalog: "Catalog", merchant: "Merchant", admin: "Admin", signIn: "Sign in", signUp: "Get started", signOut: "Sign out", language: "العربية" },
   landing: {
     eyebrow: "AI interior design · real products",
     title: "Design your space with pieces you can actually buy.",
@@ -49,7 +49,7 @@ const en = {
     generatingImage: "Rendering the visualization…", failedImage: "The visualization failed. Your products are saved; you can try again.", noImage: "No visualization yet.",
     conceptNote: "Concept visualization — products are approximated by AI; sizes, colours and placement are indicative. Anything not in your product list (e.g. a sofa) is illustration only and not for sale.",
     textOnly: "Keyless preview mode: this image was generated from text only — your room photo was NOT used. Add a free Pollinations key to render inside your real room.",
-    demo: "DEMO output — not an AI render.", roomEdit: "AI render of your room photo", share: "Share", shareCopied: "Share link copied", revoke: "Revoke", alternatives: "Alternatives", addProduct: "Add product", search: "Search catalog",
+    demo: "DEMO output — not an AI render.", roomEdit: "AI render of your room photo", save: "Save product", unsave: "Remove from saved", deletePhoto: "Delete photo", deletePhotoConfirm: "Delete this room photo permanently? Designs keep their product lists.", share: "Share", shareCopied: "Share link copied", revoke: "Revoke", alternatives: "Alternatives", addProduct: "Add product", search: "Search catalog",
     credits: "credits left this month", start: "Upload a photo of your room, then tell me the style and budget you have in mind.", empty: "Your design will appear here.", unknownPrice: "Price unknown",
     warnings: "Notes", planner: "Planner", image: "Image", job: "Working", close: "Close", select: "Select", current: "current", restore: "Open",
   },
@@ -64,7 +64,7 @@ type Dict = typeof en;
 type DeepString<T> = { [K in keyof T]: T[K] extends string ? string : T[K] extends readonly (readonly string[])[] ? string[][] : DeepString<T[K]> };
 
 const ar: DeepString<Dict> = {
-  nav: { projects: "مشاريعي", catalog: "المنتجات", merchant: "التاجر", admin: "الإدارة", signIn: "تسجيل الدخول", signUp: "ابدأ الآن", signOut: "تسجيل الخروج", language: "English" },
+  nav: { projects: "مشاريعي", account: "حسابي", catalog: "المنتجات", merchant: "التاجر", admin: "الإدارة", signIn: "تسجيل الدخول", signUp: "ابدأ الآن", signOut: "تسجيل الخروج", language: "English" },
   landing: {
     eyebrow: "تصميم داخلي بالذكاء الاصطناعي · منتجات حقيقية",
     title: "صمّم مساحتك بقطع يمكنك شراؤها فعلاً.",
@@ -105,7 +105,7 @@ const ar: DeepString<Dict> = {
     generatingImage: "جارٍ إنشاء الصورة…", failedImage: "فشل إنشاء الصورة. منتجاتك محفوظة ويمكنك المحاولة مجدداً.", noImage: "لا توجد صورة بعد.",
     conceptNote: "تصور مبدئي — المنتجات تقريبية، والمقاسات والألوان والأماكن استرشادية. أي قطعة غير موجودة في قائمة منتجاتك (مثل الكنبة) للتوضيح فقط وليست للبيع.",
     textOnly: "وضع المعاينة بدون مفتاح: هذه الصورة مولّدة من النص فقط ولم تُستخدم صورة غرفتك. أضف مفتاح Pollinations المجاني للتصميم داخل غرفتك الحقيقية.",
-    demo: "مخرجات تجريبية — ليست صورة بالذكاء الاصطناعي.", roomEdit: "صورة بالذكاء الاصطناعي من صورة غرفتك", share: "مشاركة", shareCopied: "تم نسخ رابط المشاركة", revoke: "إلغاء", alternatives: "بدائل", addProduct: "إضافة منتج", search: "ابحث في المنتجات",
+    demo: "مخرجات تجريبية — ليست صورة بالذكاء الاصطناعي.", roomEdit: "صورة بالذكاء الاصطناعي من صورة غرفتك", save: "حفظ المنتج", unsave: "إزالة من المحفوظات", deletePhoto: "حذف الصورة", deletePhotoConfirm: "حذف صورة الغرفة نهائياً؟ التصميمات تحتفظ بقوائم منتجاتها.", share: "مشاركة", shareCopied: "تم نسخ رابط المشاركة", revoke: "إلغاء", alternatives: "بدائل", addProduct: "إضافة منتج", search: "ابحث في المنتجات",
     credits: "رصيد متبقٍ هذا الشهر", start: "ارفع صورة غرفتك، ثم أخبرني بالطابع والميزانية التي تريدها.", empty: "سيظهر تصميمك هنا.", unknownPrice: "السعر غير معروف",
     warnings: "ملاحظات", planner: "المخطِّط", image: "الصورة", job: "جارٍ العمل", close: "إغلاق", select: "اختيار", current: "الحالية", restore: "فتح",
   },

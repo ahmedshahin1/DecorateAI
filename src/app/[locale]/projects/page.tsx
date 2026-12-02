@@ -35,8 +35,12 @@ export default async function Projects({ params }: { params: Promise<{ locale: s
           <span className="text-sm text-muted" data-testid="credits">{usage.available} {t.ws.credits}</span>
         </div>
         {projects.length === 0 && <p className="text-muted">{t.projects.empty}</p>}
+        {/* Designers: projects are grouped by client. */}
+        {[...new Set(projects.map((p) => p.client_name ?? ""))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b))).map((client) => (
+        <div key={client || "_own"} className="mb-6">
+        {projects.some((p) => p.client_name) && <h2 className="mb-2 text-sm uppercase tracking-wider text-muted">{client || (locale === "ar" ? "مشاريعي" : "My own projects")}</h2>}
         <ul className="space-y-4">
-          {projects.map((p) => (
+          {projects.filter((p) => (p.client_name ?? "") === client).map((p) => (
             <li key={p.id} className="panel p-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -73,6 +77,8 @@ export default async function Projects({ params }: { params: Promise<{ locale: s
             </li>
           ))}
         </ul>
+        </div>
+        ))}
       </section>
 
       <aside className="panel h-fit p-6">

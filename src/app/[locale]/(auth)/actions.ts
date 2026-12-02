@@ -7,6 +7,17 @@ import { isLocale } from "@/lib/i18n";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { createSession, destroySession } from "@/server/auth/session";
 import { q, q1, tx } from "@/server/db";
+import { headers } from "next/headers";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+
+async function limitAuth(): Promise<boolean> {
+  try {
+    rateLimit(`auth:${clientIp(await headers())}`, 10, 10 * 60_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type AuthState = { error?: "invalid" | "exists" | "weak" } | undefined;
 
@@ -19,6 +30,7 @@ const SignUp = z.object({
 });
 
 export async function signUpAction(_: AuthState, form: FormData): Promise<AuthState> {
+  if (!(await limitAuth())) return { error: "invalid" };
   const parsed = SignUp.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues.some((i) => i.path[0] === "password") ? "weak" : "invalid" };
   const d = parsed.data;
@@ -48,6 +60,7 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
 }
 
 export async function signInAction(_: AuthState, form: FormData): Promise<AuthState> {
+  if (!(await limitAuth())) return { error: "invalid" };
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
   const localeRaw = String(form.get("locale") ?? "en");

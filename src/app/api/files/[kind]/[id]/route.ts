@@ -5,7 +5,8 @@
 import { HttpError } from "@/server/auth/session";
 import { assertRoomAccess, assertUuid, assertVersionAccess } from "@/server/authorization";
 import { q1 } from "@/server/db";
-import { getFile, mimeFor } from "@/lib/storage";
+import { deleteFile, getFile, mimeFor } from "@/lib/storage";
+import { q } from "@/server/db";
 import { api } from "@/server/page-helpers";
 
 export const GET = api<{ params: Promise<{ kind: string; id: string }> }>(async (req, user, ctx) => {
@@ -24,4 +25,19 @@ export const GET = api<{ params: Promise<{ kind: string; id: string }> }>(async 
   if (!path) throw new HttpError(404, "Not found");
   const bytes = await getFile(path);
   return new Response(new Uint8Array(bytes), { headers: { "content-type": mimeFor(path), "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
+});
+
+/** Deletes one of the user's room photos (privacy: photos can be removed at any time). */
+export const DELETE = api<{ params: Promise<{ kind: string; id: string }> }>(async (_req, user, ctx) => {
+  const { kind, id } = await ctx.params;
+  assertUuid(id, "File");
+  if (kind !== "room") throw new HttpError(404, "Not found");
+  const img = await q1<{ room_id: string; storage_path: string; thumb_path: string }>("select room_id, storage_path, thumb_path from room_images where id=$1", [id]);
+  if (!img) throw new HttpError(404, "Not found");
+  await assertRoomAccess(user, img.room_id);
+  await q("delete from room_images where id=$1", [id]);
+  await deleteFile(img.storage_path).catch(() => {});
+  await deleteFile(img.thumb_path).catch(() => {});
+  await q("insert into audit_logs(actor_user_id, action, target_type, target_id) values ($1,'room_image.delete','room_image',$2)", [user.id, id]);
+  return { deleted: true };
 });

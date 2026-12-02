@@ -1,9 +1,10 @@
 # Roadmap
 
-Next (MVP completion): verify free Pollinations/Gemini keys end-to-end · CSV import (template, preview, mapping,
-row validation, duplicates) · merchant product/variant/image editing + moderation queue · pgvector semantic ranking
-· designer client folders UI · Supabase migration (Auth, Storage signed URLs, RLS tests) · PWA manifest · rate limiting per IP
-· account/image deletion UI · retention settings.
+Done: free AI chain, CSV price lists, product management + moderation, EGP pricing, account/photo deletion, saved
+products, PWA manifest, rate limiting, client grouping.
+
+Next: product-photo fidelity in renders · pgvector semantic ranking · Supabase migration (Auth, Storage signed URLs,
+RLS tests) · retention settings · Arabic product names (from the merchant).
 
 Post-MVP (do not build yet): native apps, checkout/orders/payments (Paymob/Fawry after founder approval),
 shipping, merchant conversion webhooks, automated ecommerce sync, PDF proposals, collaboration, 3D/AR/floor plans,

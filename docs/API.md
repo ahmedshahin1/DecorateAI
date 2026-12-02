@@ -12,4 +12,8 @@
 | GET | `/api/out/:productId[?v=variantId]` | | 302 to the stored official URL + click event |
 | GET | `/api/share/:token/image` | | shared render (valid, unrevoked links only) |
 
+| GET/POST | `/api/merchant/:orgId/price-list` | GET template · POST multipart `{file, currency, mode: preview|apply}` | plan summary, problems / written |
+| POST | `/api/saved/:productId` | | `{saved}` toggle |
+| DELETE | `/api/files/room/:imageId` | | `{deleted}` (owner only) |
+
 Errors: `{error}` with 401/402 (credits)/404 (not found or not allowed)/409/413/415/422/429/500.

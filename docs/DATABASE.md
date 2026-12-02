@@ -16,3 +16,8 @@ Relationships (main):
 for the planner (`ROLE_BY_CATEGORY` in `services/catalog-import.ts`).
 Supabase-only RLS policies: `supabase/rls/policies.sql` (apply after linking profiles to `auth.users`).
 Types: hand-written row types in services for now; generate with `supabase gen types` after the Supabase move.
+
+**Prices (migration 0002):** `product_prices(product_id, variant_id?, currency, price_minor, source, external_ref)` holds
+every official price; `product_price_ranges` (view) gives per-currency min/max. Retrieval and all UI read prices for the
+project's currency only. `products.min_price_minor/currency` and `product_variants.price_minor` keep the store's base
+(USD) values for reference. `product_variants.source` protects price-list-only sizes from store re-syncs.

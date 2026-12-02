@@ -66,7 +66,9 @@ key as `LLM_*` (aistudio.google.com) — see `.env.example`.
 | `pnpm db:start` / `pnpm db:migrate` / `pnpm db:reset` | Local Postgres (PGlite) control |
 | `pnpm worker:dev` | Generation worker only |
 | `pnpm ai:setup` / `pnpm ai:local` | One-time install / start of the free local image engine |
-| `pnpm catalog:import:sfd` | Re-sync the Shaheen Farouk Designs catalog |
+| `pnpm catalog:import:sfd` | Re-sync the Shaheen Farouk Designs catalog (USD, from the store) |
+| `pnpm catalog:import:sfd-egp` | Apply the official EGP price list (`catalog-data/…/price-list-egp.csv`) |
+| `pnpm catalog:import:prices <file.csv> --currency EGP` | Import any merchant price-list CSV |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | Checks and unit + integration tests |
 | `pnpm test:e2e` | Browser test of the full customer flow (mock image provider) |
 | `pnpm build` / `pnpm start` | Production build / serve |

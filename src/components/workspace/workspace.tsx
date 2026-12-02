@@ -6,7 +6,7 @@
  * a job runs). Every edit calls the API, which returns a NEW version id.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, ExternalLink, ImageUp, Loader2, Minus, Plus, RefreshCw, Search, Send, Share2, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, ExternalLink, Heart, ImageUp, Loader2, Minus, Plus, RefreshCw, Search, Send, Share2, Trash2, X } from "lucide-react";
 import type { RoomState } from "@/server/services/room-state";
 import type { Candidate } from "@/server/services/catalog";
 import { formatMoney } from "@/lib/currency";
@@ -152,6 +152,21 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
           <ImageUp size={16} aria-hidden /> {hasImage ? t.replacePhoto : t.upload}
           <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="sr-only" data-testid="upload-input" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         </label>
+        {hasImage && (
+          <button
+            className="btn btn-ghost btn-sm"
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm(t.deletePhotoConfirm)) return;
+              void run(async () => {
+                await callJson(`/api/files/room/${state.images[0]!.id}`, { method: "DELETE" });
+                await refresh();
+              });
+            }}
+          >
+            <Trash2 size={16} aria-hidden /> {t.deletePhoto}
+          </button>
+        )}
         {cur && (
           <button className="btn btn-ghost btn-sm" onClick={share} disabled={busy}>
             <Share2 size={16} aria-hidden /> {t.share}
@@ -194,6 +209,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
                 onRemove={(i) => edit({ action: "remove", itemId: i.id })}
                 onVariant={(i, v) => edit({ action: "variant", itemId: i.id, variantId: v })}
                 onQty={(i, n) => edit({ action: "quantity", itemId: i.id, quantity: n })}
+                onSave={(i) => run(async () => { await callJson(`/api/saved/${i.product_id}`, { method: "POST" }); await refresh(); })}
                 onAdd={() => setAlts({ item: null, title: t.addProduct, products: [] })}
               />
             )}
@@ -360,9 +376,9 @@ function Chat({ state, t, busy, onSend, hasImage }: { state: RoomState; t: T; bu
   );
 }
 
-function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAdd }: {
+function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAdd, onSave }: {
   cur: NonNullable<RoomState["current"]>; t: T; money: (m: number | null) => string; busy: boolean;
-  onAlt: (i: Item, d: "cheaper" | "premium" | "any") => void; onRemove: (i: Item) => void; onVariant: (i: Item, v: string) => void; onQty: (i: Item, n: number) => void; onAdd: () => void;
+  onAlt: (i: Item, d: "cheaper" | "premium" | "any") => void; onRemove: (i: Item) => void; onVariant: (i: Item, v: string) => void; onQty: (i: Item, n: number) => void; onAdd: () => void; onSave: (i: Item) => void;
 }) {
   return (
     <section className="panel" data-testid="products">
@@ -398,6 +414,11 @@ function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAd
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onAlt(i, "premium")}>{t.premium}</button>
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onAlt(i, "any")}>{t.replace}</button>
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onRemove(i)} aria-label={t.remove}><Trash2 size={13} /></button>
+                {i.product_id && (
+                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onSave(i)} aria-pressed={i.saved} aria-label={i.saved ? t.unsave : t.save}>
+                    <Heart size={13} className={i.saved ? "fill-clay text-clay" : ""} />
+                  </button>
+                )}
                 {i.out_url && <a className="btn btn-ghost btn-sm" href={i.out_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden /> {t.view}</a>}
               </div>
               {i.rationale && <p className="mt-1 text-xs text-muted">{i.rationale}</p>}

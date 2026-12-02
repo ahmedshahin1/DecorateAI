@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -39,7 +40,7 @@ export default async function Admin({ params }: { params: Promise<{ locale: stri
   const user = await requirePageUser(locale);
   if (!user.is_platform_admin) notFound();
   const t = dict(locale).admin;
-  const [jobStats, failures, users, merchants, plans] = await Promise.all([
+  const [jobStats, failures, users, merchants, plans, pending] = await Promise.all([
     q<{ status: string; n: number }>("select status, count(*)::int n from generation_jobs where created_at > now() - interval '30 days' group by 1"),
     q<{ id: string; kind: string; error: string | null; finished_at: string }>("select id, kind, error, finished_at from generation_jobs where status='FAILED' order by finished_at desc nulls last limit 10"),
     q<{ id: string; email: string; user_type: string; plan: string | null; used: number }>(
@@ -50,6 +51,7 @@ export default async function Admin({ params }: { params: Promise<{ locale: stri
     ),
     q<{ id: string; name: string; status: string; products: number }>("select o.id, o.name, o.status, (select count(*)::int from products p where p.merchant_org_id=o.id) products from organizations o where kind='merchant' order by o.created_at desc"),
     q<{ code: string; name: string }>("select code, name from plans where active order by audience, code"),
+    q<{ id: string; name_en: string; merchant: string; source: string }>("select p.id, p.name_en, o.name as merchant, p.source from products p join organizations o on o.id=p.merchant_org_id where p.moderation_status='pending' order by p.updated_at limit 100"),
   ]);
   const ai = describeAIMode();
   return (
@@ -60,6 +62,18 @@ export default async function Admin({ params }: { params: Promise<{ locale: stri
         <h2 className="mb-2 mt-4 text-xl">{t.jobs} (30d)</h2>
         <p>{jobStats.map((j) => `${j.status}: ${j.n}`).join(" · ") || "—"}</p>
         <ul className="mt-2 text-xs text-muted">{failures.map((f) => <li key={f.id}>{f.kind} · {f.error}</li>)}</ul>
+      </section>
+      <section className="panel p-5">
+        <h2 className="mb-3 text-xl">Products awaiting review ({pending.length})</h2>
+        {pending.length === 0 && <p className="text-sm text-muted">Nothing to review.</p>}
+        <ul className="divide-y divide-line text-sm">
+          {pending.map((p) => (
+            <li key={p.id} className="flex items-center justify-between py-2">
+              <span>{p.name_en} · <span className="text-muted">{p.merchant} · {p.source.replace(/_/g, " ")}</span></span>
+              <Link className="btn btn-ghost btn-sm" href={`/${locale}/merchant/products/${p.id}`}>Review</Link>
+            </li>
+          ))}
+        </ul>
       </section>
       <section className="panel p-5">
         <h2 className="mb-3 text-xl">{t.merchants}</h2>

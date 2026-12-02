@@ -8,7 +8,7 @@ import { q1 } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
 import { signOutAction } from "./(auth)/actions";
 
-export const metadata: Metadata = { title: BRAND_NAME, description: "AI interior design with real, shoppable products." };
+export const metadata: Metadata = { title: BRAND_NAME, description: "AI interior design with real, shoppable products.", icons: { icon: "/icon-192.png", apple: "/icon-192.png" } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f4ee" };
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
             <Link href={`/${locale}`} className="font-display text-xl">{BRAND_NAME}</Link>
             <nav className="flex flex-1 items-center gap-1 overflow-x-auto text-sm">
               {user && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/projects`}>{t.nav.projects}</Link>}
+              {user && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/account`}>{t.nav.account}</Link>}
               <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/catalog`}>{t.nav.catalog}</Link>
               {(isMerchant || user?.is_platform_admin) && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/merchant`}>{t.nav.merchant}</Link>}
               {user?.is_platform_admin && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/admin`}>{t.nav.admin}</Link>}

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { assertVersionAccess } from "@/server/authorization";
 import { q, q1 } from "@/server/db";
 import { api } from "@/server/page-helpers";
+import { rateLimit } from "@/lib/rate-limit";
 import { addProduct, alternativesFor, changeQuantity, changeVariant, removeItem, replaceItem, requestRender } from "@/server/services/editing";
 
 const uuid = z.string().uuid();
@@ -33,6 +34,7 @@ export const GET = api<Ctx>(async (req, user, ctx) => {
 
 export const POST = api<Ctx>(async (req, user, ctx) => {
   const { versionId } = await ctx.params;
+  rateLimit(`edit:${user.id}`, 60, 60_000);
   const a = Action.parse(await req.json());
   switch (a.action) {
     case "replace":
