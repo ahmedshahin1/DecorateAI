@@ -11,7 +11,9 @@ runtime bundle + PGlite/sharp/pg in `runtime/`, SQL, local-AI sources). User dat
 
 ## Website (Docker / Hugging Face Space)
 `Dockerfile` = app bundle + Python CPU engine + models (~6 GB image). Runs `runtime/server-entry.cjs` on port 7860.
-- Hugging Face Space (free CPU): `HF_TOKEN=<write token> python deploy/hf-space/deploy.py [name]` → builds remotely.
+- Hugging Face Space (free CPU), automatic: add the GitHub repository secret `HF_TOKEN` (Hugging Face token with
+  "write" access). `.github/workflows/website.yml` then publishes on every push; the Space builds the Dockerfile.
+  Manual alternative: `HF_TOKEN=<write token> python deploy/hf-space/deploy.py [name]`.
   Free Spaces have no persistent disk: data resets on restart (use a persistent volume or Supabase for production).
 - Any Docker host: `docker build -t decorate-ai . && docker run -p 7860:7860 -v decorate-data:/data decorate-ai`.
 

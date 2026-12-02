@@ -1,0 +1,39 @@
+name: Website (Hugging Face Space)
+# Publishes the website to a FREE Hugging Face Space, which builds the Dockerfile on free CPU hardware.
+# One-time setup: GitHub repo → Settings → Secrets and variables → Actions → New repository secret
+#   HF_TOKEN = a Hugging Face token with "write" access (huggingface.co → Settings → Access Tokens)
+# Optional repository variable HF_SPACE_NAME (default: decorate-ai).
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**", "main"]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the Hugging Face token
+        id: check
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::notice::Add the HF_TOKEN repository secret to publish the website (see this workflow file)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+      - name: Publish to the Space
+        if: steps.check.outputs.ready == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          pip install "huggingface_hub>=0.26,<1.0"
+          python deploy/hf-space/deploy.py "${{ vars.HF_SPACE_NAME || 'decorate-ai' }}"

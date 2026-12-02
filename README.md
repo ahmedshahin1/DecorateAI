@@ -14,8 +14,9 @@ Shaheen Farouk Designs.
   `.github/workflows/desktop.yml`. Double-click, sign up, design. Everything runs on your computer.
   Optional: menu **AI → Install free local AI engine** (needs Python 3.10–3.13) for unlimited offline renders.
   The app is not code-signed yet: Windows SmartScreen → "More info" → "Run anyway"; macOS → right-click → Open.
-- **Website:** `Dockerfile` runs the full app (including the local AI engine) on any Docker host; one command
-  publishes it to a free Hugging Face Space: `HF_TOKEN=hf_… python deploy/hf-space/deploy.py`.
+- **Website:** published automatically to a free Hugging Face Space once the repository secret `HF_TOKEN`
+  (a Hugging Face "write" token) is added under GitHub → Settings → Secrets and variables → Actions.
+  The address will be `https://<your-hf-username>-decorate-ai.hf.space`. The `Dockerfile` also runs on any Docker host.
 - **From source** (developers): below.
 
 ## Run from source (Windows, macOS, Linux) — no Docker, no paid services
