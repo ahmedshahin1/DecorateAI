@@ -1,0 +1,15 @@
+node_modules
+.next
+.data
+data
+storage
+dist
+desktop/stage
+desktop/shell-stage
+desktop/release
+test-results
+playwright-report
+.env
+.env.*
+!.env.example
+.git

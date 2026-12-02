@@ -28,6 +28,12 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
   local engine rendered the room photo (door/window/floor kept) in ~65–110 s on a 4-core CPU.
 - Chat "replace … cheaper" → new version, total recalculated → "Update visualization" → new AI render.
 
+## Delivery (2026-12-02)
+- Desktop app: packaged Linux build launched here under a virtual display → full flow inside the app window
+  (sign-up → upload → free LLM plan, 5 products → AI room render). Windows/macOS installers are built by GitHub Actions.
+- Website: the staged production bundle runs as a server (`runtime/server-entry.cjs`) and passed the full flow on a
+  fresh data folder (catalog auto-import, LLM plan, chat swap, re-render). Dockerfile + HF Space deploy script added.
+
 ## Limits
 - HF free GPU quota is per IP/day (more with a free HF token); the chain falls through to the local engine.
 - Keyless Pollinations text: 16k-char requests, spacing between calls (client waits/retries), no vision.

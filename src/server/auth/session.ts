@@ -8,7 +8,7 @@
  *
  * The cookie holds a random token; the DB stores only its sha256.
  */
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
 import { q, q1 } from "@/server/db";
 
@@ -29,10 +29,13 @@ const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 export async function createSession(userId: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   await q("insert into sessions(id, user_id, expires_at) values ($1,$2, now() + ($3 || ' days')::interval)", [hash(token), userId, String(TTL_DAYS)]);
+  // Secure when served over HTTPS (website behind a proxy); plain http only on the desktop/localhost.
+  const h = await headers();
+  const https = h.get("x-forwarded-proto") === "https" || (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://");
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: https,
     path: "/",
     maxAge: TTL_DAYS * 86400,
   });
@@ -56,11 +59,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   );
 }
 
-export class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+export { HttpError } from "@/server/http-error";
+import { HttpError } from "@/server/http-error";
 
 export async function requireUser(): Promise<CurrentUser> {
   const u = await getCurrentUser();

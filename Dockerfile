@@ -1,0 +1,37 @@
+# Decorate AI — website container (Hugging Face Space, or any Docker host). $0: no paid services.
+# Includes the free local AI image engine (CPU) so renders never depend on a third party.
+
+# ---------- build the app bundle ----------
+FROM node:22-bookworm-slim AS build
+WORKDIR /src
+RUN corepack enable
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --config.node-linker=hoisted
+COPY . .
+RUN pnpm build && node scripts/build-runtime.mjs && node scripts/stage-app.mjs
+
+# ---------- runtime ----------
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+# Local AI engine: PyTorch CPU + diffusers + models baked into the image (~5 GB).
+COPY local-ai/requirements.txt local-ai/download_models.py /opt/local-ai/
+RUN python3 -m venv /opt/ai \
+    && /opt/ai/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 \
+    && /opt/ai/bin/pip install --no-cache-dir -r /opt/local-ai/requirements.txt \
+    && LOCAL_AI_MODELS_DIR=/opt/models HF_HUB_DISABLE_XET=1 /opt/ai/bin/python /opt/local-ai/download_models.py
+WORKDIR /app
+COPY --from=build /src/desktop/stage /app
+# Hugging Face runs containers as uid 1000 (the "node" user in this image).
+RUN mkdir -p /data && chown -R node:node /data /app
+USER node
+ENV NODE_ENV=production \
+    PORT=7860 \
+    DATA_DIR=/data \
+    APP_DIR=/app \
+    LOCAL_AI_PYTHON=/opt/ai/bin/python \
+    LOCAL_AI_MODELS_DIR=/opt/models \
+    IMAGE_PROVIDER=auto \
+    LLM_MODE=auto
+EXPOSE 7860
+CMD ["node", "runtime/server-entry.cjs"]

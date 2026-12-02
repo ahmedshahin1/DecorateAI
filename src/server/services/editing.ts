@@ -7,7 +7,8 @@
  * functions. Every change creates a new version; the previous one is kept.
  */
 import { formatMoney, parseMajorToMinor } from "@/lib/currency";
-import { HttpError, type CurrentUser } from "@/server/auth/session";
+import { HttpError } from "@/server/http-error";
+import type { CurrentUser } from "@/server/auth/session";
 import { assertRoomAccess, assertUuid, assertVersionAccess } from "@/server/authorization";
 import { q, q1 } from "@/server/db";
 import { getTextProvider } from "@/server/ai/registry";

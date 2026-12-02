@@ -5,6 +5,8 @@ import { FlatCompat } from "@eslint/eslintrc";
 const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta.url)) });
 
 export default [
-  { ignores: [".next/**", "node_modules/**", ".data/**", "storage/**", "playwright-report/**", "test-results/**", "next-env.d.ts"] },
+  { ignores: [".next/**", "node_modules/**", ".data/**", "storage/**", "playwright-report/**", "test-results/**", "next-env.d.ts", "dist/**", "desktop/stage/**", "desktop/shell-stage/**", "desktop/release/**", "data/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  // Electron entry is CommonJS by design.
+  { files: ["**/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
 ];

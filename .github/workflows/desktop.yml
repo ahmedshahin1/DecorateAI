@@ -1,0 +1,60 @@
+name: Desktop apps
+# Builds the desktop installers on GitHub's free runners and publishes them as a GitHub Release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install (flat node_modules so the standalone server has no symlinks)
+        run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - run: pnpm build
+      - run: node scripts/build-runtime.mjs
+      - run: node scripts/stage-app.mjs
+      - name: Package
+        run: pnpm exec electron-builder --config electron-builder.yml --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.zip
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('desktop-build-{0}', github.run_number) }}
+          name: Decorate AI desktop ${{ github.ref_type == 'tag' && github.ref_name || format('build {0}', github.run_number) }}
+          make_latest: true
+          body: |
+            Desktop app for Windows, macOS and Linux. Everything runs on your computer; no account, $0.
+            - Windows: download DecorateAI-Windows-*.exe and run it (SmartScreen: "More info" → "Run anyway"; the app is not code-signed yet).
+            - macOS: open the .dmg, drag to Applications, then right-click → Open the first time (unsigned).
+            - Linux: chmod +x the .AppImage and run it.
+            Optional: menu AI → "Install free local AI engine" (needs Python 3.10–3.13, ~5 GB) for unlimited offline room renders.
+          files: out/*

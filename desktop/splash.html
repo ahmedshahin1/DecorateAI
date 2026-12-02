@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Decorate AI</title>
+    <style>
+      :root { --paper: #f7f4ee; --ink: #1f1d1a; --muted: #6f675c; --clay: #a4643e; }
+      html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; }
+      main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; }
+      h1 { font-family: Georgia, "Palatino Linotype", serif; font-weight: 400; font-size: 40px; margin: 0; }
+      p { color: var(--muted); margin: 0; text-align: center; }
+      .bar { width: 260px; height: 3px; background: #e4ddd1; overflow: hidden; border-radius: 2px; }
+      .bar div { width: 40%; height: 100%; background: var(--clay); animation: slide 1.4s ease-in-out infinite; }
+      @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+      @media (prefers-reduced-motion: reduce) { .bar div { animation: none; width: 100%; } }
+      pre { width: min(720px, 100%); max-height: 180px; overflow: auto; font-size: 11px; color: var(--muted); white-space: pre-wrap; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Decorate AI</h1>
+      <p>Starting your design studio… the first start imports the real product catalog (about a minute).</p>
+      <p dir="rtl">جارٍ التشغيل… أول تشغيل يستورد كتالوج المنتجات الحقيقي (حوالي دقيقة).</p>
+      <div class="bar"><div></div></div>
+      <pre id="log"></pre>
+    </main>
+    <script>
+      window.addLog = (line) => {
+        const el = document.getElementById("log");
+        el.textContent = (el.textContent + line + "\n").split("\n").slice(-12).join("\n");
+      };
+    </script>
+  </body>
+</html>

@@ -7,7 +7,7 @@
  */
 import sharp from "sharp";
 import { createHash } from "node:crypto";
-import { HttpError } from "@/server/auth/session";
+import { HttpError } from "@/server/http-error";
 import { putFile } from "@/lib/storage";
 import { q1 } from "@/server/db";
 

@@ -1,6 +1,6 @@
 {
   "name": "decorate-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
@@ -22,7 +22,11 @@
     "build": "next build",
     "start": "next start -p 3000",
     "ai:setup": "node scripts/local-ai.mjs setup",
-    "ai:local": "node scripts/local-ai.mjs start"
+    "ai:local": "node scripts/local-ai.mjs start",
+    "build:runtime": "node scripts/build-runtime.mjs",
+    "stage": "node scripts/stage-app.mjs",
+    "desktop:dist": "pnpm build && node scripts/build-runtime.mjs && node scripts/stage-app.mjs && electron-builder --config electron-builder.yml --publish never",
+    "start:site": "node desktop/stage/runtime/server-entry.cjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -49,6 +53,8 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "15.5.29",
     "postcss": "^8.5.34",

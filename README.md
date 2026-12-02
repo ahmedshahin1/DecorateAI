@@ -7,7 +7,18 @@ Shaheen Farouk Designs.
 
 **Status:** working development prototype — see [docs/STATUS.md](docs/STATUS.md).
 
-## Run it (Windows, macOS, Linux) — no Docker, no paid services
+## Get the app
+
+- **Desktop app (Windows / macOS / Linux):** download the installer from the latest
+  [GitHub Release](https://github.com/ahmedshahin1/DecorateAI/releases/latest) — built automatically by
+  `.github/workflows/desktop.yml`. Double-click, sign up, design. Everything runs on your computer.
+  Optional: menu **AI → Install free local AI engine** (needs Python 3.10–3.13) for unlimited offline renders.
+  The app is not code-signed yet: Windows SmartScreen → "More info" → "Run anyway"; macOS → right-click → Open.
+- **Website:** `Dockerfile` runs the full app (including the local AI engine) on any Docker host; one command
+  publishes it to a free Hugging Face Space: `HF_TOKEN=hf_… python deploy/hf-space/deploy.py`.
+- **From source** (developers): below.
+
+## Run from source (Windows, macOS, Linux) — no Docker, no paid services
 
 Requirements: Node.js 20.18+ (22 LTS recommended) and pnpm (`npm i -g pnpm` or `corepack enable`).
 
@@ -58,6 +69,8 @@ key as `LLM_*` (aistudio.google.com) — see `.env.example`.
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` | Checks and unit + integration tests |
 | `pnpm test:e2e` | Browser test of the full customer flow (mock image provider) |
 | `pnpm build` / `pnpm start` | Production build / serve |
+| `pnpm desktop:dist` | Build the desktop installer for this OS into `desktop/release/` |
+| `pnpm start:site` | Run the staged production bundle as a website (after `pnpm stage`) |
 
 Docs: [setup](docs/SETUP.md) · [architecture](docs/ARCHITECTURE.md) · [AI pipeline](docs/AI_PIPELINE.md) ·
 [database](docs/DATABASE.md) · [API](docs/API.md) · [testing](docs/TESTING.md) · [deployment](docs/DEPLOYMENT.md) ·

@@ -15,4 +15,7 @@ catalog import and merchant product editing. Founder: run `pnpm ai:setup` once o
 
 **Credentials needed:** none. Optional free: HF_TOKEN, Pollinations key, Gemini key. Nothing paid.
 
+**Delivery files:** `desktop/main.cjs`, `desktop/splash.html`, `electron-builder.yml`, `.github/workflows/desktop.yml`,
+`src/runtime/*` (bundled by `scripts/build-runtime.mjs`), `scripts/stage-app.mjs`, `Dockerfile`, `deploy/hf-space/`.
+
 **New files:** `local-ai/` (Python engine), `scripts/local-ai.mjs`, `src/server/ai/providers/free-image.ts`.

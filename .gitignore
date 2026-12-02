@@ -12,3 +12,8 @@ playwright-report/
 test-results/
 coverage/
 .DS_Store
+dist/
+desktop/stage/
+desktop/release/
+data/
+desktop/shell-stage/

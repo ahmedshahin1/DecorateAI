@@ -4,7 +4,8 @@
  * missing resources both return 404 so ids cannot be probed.
  */
 import { q1 } from "@/server/db";
-import { HttpError, type CurrentUser } from "@/server/auth/session";
+import { HttpError } from "@/server/http-error";
+import type { CurrentUser } from "@/server/auth/session";
 
 /** Projects: owner, or a member of the studio organization that owns it. */
 const PROJECT_ACCESS = `(p.owner_user_id = $2 or exists (

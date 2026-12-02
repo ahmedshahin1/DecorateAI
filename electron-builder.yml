@@ -1,0 +1,41 @@
+# Desktop installers. Built on GitHub Actions (.github/workflows/desktop.yml) for free:
+#   Windows: installer (.exe) + portable .zip · macOS: .dmg (unsigned) · Linux: AppImage
+appId: ai.decorate.desktop
+productName: Decorate AI
+copyright: X Tech Agency
+electronVersion: 38.8.6
+directories:
+  app: desktop/shell-stage      # tiny Electron shell (main.cjs, splash.html)
+  output: desktop/release
+  buildResources: desktop/build
+asar: true
+npmRebuild: false
+files:
+  - "**/*"
+# The full app (web server, runtime, database engine, SQL, local-AI sources) is copied verbatim,
+# including node_modules and .next, which electron-builder would otherwise filter out of app files.
+extraResources:
+  - from: desktop/stage
+    to: app-bundle
+    filter: ["**/*", "**/.next/**", "**/node_modules/**"]
+win:
+  target: [nsis, zip]
+  icon: desktop/build/icon.png
+  artifactName: DecorateAI-Windows-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Decorate AI
+mac:
+  target: [dmg]
+  icon: desktop/build/icon.png
+  category: public.app-category.lifestyle
+  identity: null
+  artifactName: DecorateAI-macOS-${version}-${arch}.${ext}
+linux:
+  target: [AppImage]
+  icon: desktop/build/icon.png
+  category: Graphics
+  artifactName: DecorateAI-Linux-${version}.${ext}

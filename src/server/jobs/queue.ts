@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { env } from "@/config/env";
 import { q, q1, tx } from "@/server/db";
-import { HttpError } from "@/server/auth/session";
+import { HttpError } from "@/server/http-error";
 import { InsufficientCreditsError, finalizeCredits, releaseCredits, reserveCredits } from "@/server/services/usage";
 
 export type JobKind = "design" | "render";

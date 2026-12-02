@@ -1,8 +1,21 @@
-# Deployment (not done — requires founder approval; $0 rule)
+# Deployment
 
-Target (later): Vercel (web) + Supabase (Postgres/Auth/Storage) + an always-on Node host for the worker
-(Vercel functions cannot host the long-running worker). Steps when approved:
-1. Create Supabase project; apply `supabase/migrations/*`, `supabase/seed.sql`, then `supabase/rls/policies.sql`.
-2. Replace local auth in `src/server/auth/session.ts` with Supabase SSR auth; move `lib/storage.ts` to Supabase Storage signed URLs.
-3. Set env vars (see `.env.example`); `NODE_ENV=production` refuses mock AI and the default `AUTH_SECRET`.
-4. Run `pnpm worker:dev` (or `tsx workers/generation/index.ts`) on the worker host with the same `DATABASE_URL`.
+All options are free. Nothing here enables billing.
+
+## Desktop app (built by GitHub Actions)
+`.github/workflows/desktop.yml` builds Windows (.exe installer + .zip), macOS (.dmg) and Linux (.AppImage) on GitHub's
+free runners and attaches them to a GitHub Release. Trigger: push a tag `v*` or run the workflow manually.
+Layout: `desktop/main.cjs` (Electron shell) + `resources/app-bundle` = `desktop/stage` (Next standalone server in `web/`,
+runtime bundle + PGlite/sharp/pg in `runtime/`, SQL, local-AI sources). User data: the OS app-data folder
+(`%APPDATA%/Decorate AI/data` on Windows). Local build: `pnpm desktop:dist`.
+
+## Website (Docker / Hugging Face Space)
+`Dockerfile` = app bundle + Python CPU engine + models (~6 GB image). Runs `runtime/server-entry.cjs` on port 7860.
+- Hugging Face Space (free CPU): `HF_TOKEN=<write token> python deploy/hf-space/deploy.py [name]` → builds remotely.
+  Free Spaces have no persistent disk: data resets on restart (use a persistent volume or Supabase for production).
+- Any Docker host: `docker build -t decorate-ai . && docker run -p 7860:7860 -v decorate-data:/data decorate-ai`.
+
+## Production later (requires founder approval)
+Vercel (web) + Supabase (Postgres/Auth/Storage) + an always-on worker host. Apply `supabase/migrations/*`, `seed.sql`,
+then `supabase/rls/policies.sql`; swap `src/server/auth/session.ts` for Supabase SSR auth and `lib/storage.ts` for
+Supabase Storage signed URLs. `NODE_ENV=production` refuses mock AI and requires a real `AUTH_SECRET`.

@@ -1,0 +1,52 @@
+/**
+ * Assembles desktop/stage/ — the complete, self-contained app used by:
+ *   - the desktop installer (electron-builder packages this folder)
+ *   - the website container (Dockerfile copies this folder)
+ * Run after `next build` and `node scripts/build-runtime.mjs`:
+ *   node scripts/stage-app.mjs [--no-install]
+ */
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { join } from "node:path";
+
+const root = process.cwd();
+const stage = join(root, "desktop", "stage");
+const rootPkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const need = (p) => {
+  if (!existsSync(p)) throw new Error(`missing ${p} — run pnpm build and node scripts/build-runtime.mjs first`);
+  return p;
+};
+
+rmSync(stage, { recursive: true, force: true });
+mkdirSync(stage, { recursive: true });
+const copy = (from, to) => cpSync(need(join(root, from)), join(stage, to), { recursive: true, dereference: true });
+
+// Next.js standalone server + its static assets
+copy(".next/standalone", "web");
+copy(".next/static", "web/.next/static");
+if (existsSync(join(root, "public"))) copy("public", "web/public");
+// Runtime bundles, SQL, local AI engine sources, desktop shell
+copy("dist/runtime.cjs", "runtime/runtime.cjs");
+copy("dist/server-entry.cjs", "runtime/server-entry.cjs");
+copy("supabase/migrations", "supabase/migrations");
+copy("supabase/seed.sql", "supabase/seed.sql");
+for (const f of ["server.py", "requirements.txt", "download_models.py"]) copy(`local-ai/${f}`, `local-ai/${f}`);
+
+// Minimal package.json: only the native/WASM packages the runtime keeps external.
+const deps = Object.fromEntries(["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg"].map((d) => [d, rootPkg.dependencies[d]]));
+// (in runtime/ — installers drop a node_modules folder at the bundle root, nested ones are kept)
+writeFileSync(
+  join(stage, "runtime", "package.json"),
+  JSON.stringify({ name: "decorate-ai-bundle", private: true, version: rootPkg.version, dependencies: deps }, null, 2),
+);
+if (!process.argv.includes("--no-install")) {
+  execSync("npm install --omit=dev --no-audit --no-fund", { cwd: join(stage, "runtime"), stdio: "inherit" });
+}
+// Electron shell (tiny, no dependencies); the bundle above ships next to it as an extra resource.
+const shell = join(root, "desktop", "shell-stage");
+rmSync(shell, { recursive: true, force: true });
+mkdirSync(shell, { recursive: true });
+cpSync(join(root, "desktop", "main.cjs"), join(shell, "main.cjs"));
+cpSync(join(root, "desktop", "splash.html"), join(shell, "splash.html"));
+writeFileSync(join(shell, "package.json"), JSON.stringify({ name: "decorate-ai", productName: "Decorate AI", version: rootPkg.version, description: "AI interior design with real, shoppable products", author: "X Tech Agency", main: "main.cjs" }, null, 2));
+console.log(`[stage] ready: ${stage} (+ desktop shell ${shell})`);

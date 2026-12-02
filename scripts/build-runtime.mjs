@@ -1,0 +1,22 @@
+/**
+ * Bundles the self-contained runtime (src/runtime/*) into dist/*.cjs so the
+ * desktop app and the website container can run it with plain Node/Electron
+ * (no TypeScript, no tsx). Native/WASM packages stay external.
+ */
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+
+const src = fileURLToPath(new URL("../src", import.meta.url));
+const common = {
+  bundle: true,
+  platform: "node",
+  target: "node20",
+  format: "cjs",
+  sourcemap: false,
+  logLevel: "warning",
+  alias: { "@": src },
+  external: ["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg", "pg-native"],
+};
+await build({ ...common, entryPoints: ["src/runtime/start.ts"], outfile: "dist/runtime.cjs" });
+await build({ ...common, entryPoints: ["src/runtime/server-entry.ts"], outfile: "dist/server-entry.cjs" });
+console.log("[build-runtime] dist/runtime.cjs, dist/server-entry.cjs");
