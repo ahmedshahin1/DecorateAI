@@ -34,6 +34,10 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
 - Website: the staged production bundle runs as a server (`runtime/server-entry.cjs`) and passed the full flow on a
   fresh data folder (catalog auto-import, LLM plan, chat swap, re-render). Dockerfile + HF Space deploy script added.
 
+- Installers published: https://github.com/ahmedshahin1/DecorateAI/releases (Windows .exe/.zip, macOS arm64 .dmg,
+  Linux .AppImage), built by `.github/workflows/desktop.yml`, which smoke-tests the bundle on each OS before packaging.
+- Website: `.github/workflows/website.yml` publishes to a free Hugging Face Space once the `HF_TOKEN` repo secret exists.
+
 ## Limits
 - HF free GPU quota is per IP/day (more with a free HF token); the chain falls through to the local engine.
 - Keyless Pollinations text: 16k-char requests, spacing between calls (client waits/retries), no vision.
