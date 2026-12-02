@@ -52,6 +52,7 @@ const check = spawnSync(`node -e "const pg=require('pg');const c=new pg.Client({
 if ((check.stdout || "").trim() === "0") {
   console.log("[dev] first run: importing the real Shaheen Farouk Designs catalog (about a minute)…");
   spawnSync("pnpm catalog:import:sfd", { shell: true, stdio: "inherit", env: process.env });
+  spawnSync("pnpm catalog:import:sfd-egp", { shell: true, stdio: "inherit", env: process.env });
 }
 
 run("web", "pnpm dev:web");

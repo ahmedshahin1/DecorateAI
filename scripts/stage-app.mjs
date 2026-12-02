@@ -30,6 +30,7 @@ copy("dist/runtime.cjs", "runtime/runtime.cjs");
 copy("dist/server-entry.cjs", "runtime/server-entry.cjs");
 copy("supabase/migrations", "supabase/migrations");
 copy("supabase/seed.sql", "supabase/seed.sql");
+copy("catalog-data", "catalog-data");
 for (const f of ["server.py", "requirements.txt", "download_models.py"]) copy(`local-ai/${f}`, `local-ai/${f}`);
 
 // Minimal package.json: only the native/WASM packages the runtime keeps external.

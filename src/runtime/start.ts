@@ -120,6 +120,7 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       .then(({ importWooCommerceCatalog }) =>
         importWooCommerceCatalog({ merchantSlug: "shaheen-farouk-designs", merchantName: "Shaheen Farouk Designs", baseUrl: "https://shaheenfaroukdesigns.com", market: "EG", log: (m) => log(`[import] ${m}`) }),
       )
+      .then(() => applyBundledPriceLists(opts.appDir, log))
       .catch((e) => log(`[import] failed: ${(e as Error).message} — it will retry on next start`));
   }
 
@@ -161,4 +162,17 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       await db.close().catch(() => {});
     },
   };
+}
+
+/** Applies the merchant's official price lists shipped with the app (e.g. EGP), after the store import. */
+async function applyBundledPriceLists(appDir: string, log: (l: string) => void) {
+  const file = join(appDir, "catalog-data", "shaheen-farouk-designs", "price-list-egp.csv");
+  if (!existsSync(file)) return;
+  const { q1 } = await import("@/server/db");
+  const { analyzePriceList, applyPriceList } = await import("@/server/services/price-list-import");
+  const org = await q1<{ id: string }>("select id from organizations where slug = 'shaheen-farouk-designs'");
+  if (!org) return;
+  const plan = await analyzePriceList({ merchantOrgId: org.id, csvText: readFileSync(file, "utf8"), currency: "EGP", merchantHost: "shaheenfaroukdesigns.com" });
+  const res = await applyPriceList({ merchantOrgId: org.id, plan, startedBy: null, approveNew: true, market: "EG", fileName: "price-list-egp.csv" });
+  log(`[import] EGP price list applied: ${res.written} prices (${plan.summary.skip} rows skipped, see merchant dashboard)`);
 }

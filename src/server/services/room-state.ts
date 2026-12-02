@@ -31,8 +31,10 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
     const productIds = items.map((i) => i.product_id).filter((x): x is string => !!x);
     const variants = productIds.length
       ? await q<{ id: string; product_id: string; label: string; price_minor: number | null; availability: string }>(
-          "select id, product_id, label, price_minor, availability from product_variants where product_id = any($1::uuid[]) and availability <> 'out_of_stock' order by position",
-          [productIds],
+          `select v.id, v.product_id, v.label, pp.price_minor, v.availability from product_variants v
+             join product_prices pp on pp.variant_id = v.id and pp.currency = $2
+            where v.product_id = any($1::uuid[]) and v.availability <> 'out_of_stock' order by pp.price_minor, v.position`,
+          [productIds, v.currency],
         )
       : [];
     const merchants = productIds.length ? await q<{ id: string; merchant: string }>("select p.id, o.name as merchant from products p join organizations o on o.id=p.merchant_org_id where p.id = any($1::uuid[])", [productIds]) : [];

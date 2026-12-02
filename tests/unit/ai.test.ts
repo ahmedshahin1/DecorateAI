@@ -118,3 +118,17 @@ describe("edit target resolution", () => {
     expect(findTarget(items, { target_role: null, target_text: null }, "swap the caleta for something else")?.id).toBe("1");
   });
 });
+
+import { mapColumns, parseCsv, sizeKey } from "@/server/services/price-list-import";
+describe("price-list CSV helpers", () => {
+  it("parses quoted CSV with BOM, commas and escaped quotes", () => {
+    expect(parseCsv('﻿"A",B\r\n"x, ""y""",2\n')).toEqual([["A", "B"], ['x, "y"', "2"]]);
+  });
+  it("maps header aliases", () => {
+    expect(mapColumns(["Image URL", "ID", "Title", "Product Size", "Regular Price"])).toEqual({ image: 0, ref: 1, title: 2, size: 3, price: 4 });
+  });
+  it("compares sizes regardless of order", () => {
+    expect(sizeKey("W 40cm H 40cm L 90cm")).toBe(sizeKey("Size: L 90cm H 40cm W 40cm"));
+    expect(sizeKey("D 30cm H 100cm")).not.toBe(sizeKey("D 30cm H 110cm"));
+  });
+});

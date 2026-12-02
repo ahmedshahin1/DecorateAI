@@ -11,11 +11,13 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
   const t = dict(locale).landing;
   // Real products from the live catalog — no invented showcase items.
   const showcase = await q<{ id: string; name_en: string; min_price_minor: number; currency: string; image: string; merchant: string }>(
-    `select p.id, p.name_en, p.min_price_minor, p.currency, o.name as merchant,
+    `select p.id, p.name_en, pr.min_price_minor, pr.currency, o.name as merchant,
             (select url from product_images i where i.product_id = p.id order by position limit 1) as image
        from products p join organizations o on o.id = p.merchant_org_id
-      where p.moderation_status='approved' and p.is_demo=false and p.min_price_minor > 0 and p.design_role in ('coffee_table','pendant_light','planter','side_table','fountain','floor_lamp')
-      order by p.updated_at desc, p.id limit 8`,
+       join lateral (select currency, min_price_minor from product_price_ranges r where r.product_id = p.id
+                      order by (r.currency = 'EGP') desc limit 1) pr on true
+      where p.moderation_status='approved' and p.is_demo=false and pr.min_price_minor > 0 and p.design_role in ('coffee_table','pendant_light','planter','side_table','fountain','floor_lamp')
+      order by (exists (select 1 from product_images i where i.product_id = p.id)) desc, p.updated_at desc, p.id limit 8`,
   ).catch(() => []);
 
   return (

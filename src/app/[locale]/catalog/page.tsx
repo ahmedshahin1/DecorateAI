@@ -1,11 +1,13 @@
 /* eslint-disable @next/next/no-img-element -- merchant images are hot-linked as published */
 import Link from "next/link";
+import { DEFAULT_MARKET } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
+import { catalogCurrencies } from "@/server/services/catalog";
 import { dict } from "@/lib/i18n";
 import { q } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
 
-export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string }> }) {
+export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string }> }) {
   const locale = await localeFrom(params);
   const t = dict(locale).catalog;
   const sp = await searchParams;
@@ -13,8 +15,11 @@ export default async function Catalog({ params, searchParams }: { params: Promis
   const role = (sp.role ?? "").replace(/[^a-z_]/g, "");
   const page = Math.max(1, Number(sp.page) || 1);
   const roles = await q<{ design_role: string; n: number }>("select design_role, count(*)::int as n from products where moderation_status='approved' and design_role is not null group by 1 order by 2 desc");
-  const where = ["p.moderation_status='approved'", "p.is_demo=false", "p.min_price_minor > 0"];
-  const args: unknown[] = [];
+  // Prices are shown in one currency at a time, exactly as the merchant publishes them (no conversion).
+  const currencies = await catalogCurrencies(DEFAULT_MARKET);
+  const cur = currencies.includes((sp.cur ?? "").toUpperCase()) ? sp.cur!.toUpperCase() : currencies[0] ?? "USD";
+  const where = ["p.moderation_status='approved'", "p.is_demo=false", "pr.min_price_minor > 0"];
+  const args: unknown[] = [cur];
   if (text) {
     args.push(text, `%${text.replace(/[%_]/g, "")}%`);
     where.push(`(p.search @@ plainto_tsquery('simple', $${args.length - 1}) or p.name_en ilike $${args.length})`);
@@ -24,15 +29,16 @@ export default async function Catalog({ params, searchParams }: { params: Promis
     where.push(`p.design_role = $${args.length}`);
   }
   const rows = await q<{ id: string; name_en: string; min_price_minor: number; max_price_minor: number; currency: string; image: string | null; merchant: string; variants: number; official_url: string | null; availability: string }>(
-    `select p.id, p.name_en, p.min_price_minor, p.max_price_minor, p.currency, o.name as merchant, p.official_url, p.availability,
+    `select p.id, p.name_en, pr.min_price_minor, pr.max_price_minor, pr.currency, o.name as merchant, p.official_url, p.availability,
             (select url from product_images i where i.product_id=p.id order by position limit 1) as image,
-            (select count(*)::int from product_variants v where v.product_id=p.id) as variants, count(*) over() as total
+            (select count(*)::int from product_prices x where x.product_id=p.id and x.currency=$1) as variants, count(*) over() as total
        from products p join organizations o on o.id=p.merchant_org_id
+       join product_price_ranges pr on pr.product_id = p.id and pr.currency = $1
       where ${where.join(" and ")} order by p.name_en limit 48 offset ${(page - 1) * 48}`,
     args,
   );
   const total = Number((rows[0] as unknown as { total?: number })?.total ?? 0);
-  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
+  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
@@ -46,6 +52,9 @@ export default async function Catalog({ params, searchParams }: { params: Promis
           <select className="input w-44" name="role" defaultValue={role} aria-label={t.all}>
             <option value="">{t.all}</option>
             {roles.map((r) => <option key={r.design_role} value={r.design_role}>{r.design_role.replace(/_/g, " ")} ({r.n})</option>)}
+          </select>
+          <select className="input w-24" name="cur" defaultValue={cur} aria-label="Currency">
+            {currencies.map((c) => <option key={c}>{c}</option>)}
           </select>
           <button className="btn btn-primary">{t.search}</button>
         </form>

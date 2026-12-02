@@ -62,9 +62,9 @@ const ROLE_BY_CATEGORY: [RegExp, string][] = [
   [/table/, "coffee_table"],
 ];
 
-const MATERIAL_WORDS = ["fiberglass", "fibreglass", "concrete", "cement", "marble", "terrazzo", "travertine", "stone", "granite", "wood", "walnut", "oak", "teak", "metal", "steel", "iron", "brass", "copper", "aluminum", "glass", "ceramic", "resin", "rattan", "linen", "velvet", "leather", "onyx", "polyester"];
-const STYLE_WORDS = ["modern", "minimalist", "minimal", "contemporary", "organic", "japandi", "industrial", "classic", "rustic", "luxury", "luxurious", "architectural", "sculptural", "geometric", "scandinavian", "boho", "bohemian", "brutalist", "mediterranean", "art deco", "vintage", "outdoor", "indoor"];
-const COLOR_WORDS = ["black", "white", "grey", "gray", "beige", "cream", "ivory", "brown", "walnut", "gold", "golden", "silver", "bronze", "green", "olive", "terracotta", "sand", "charcoal", "natural", "blue", "red", "pink", "taupe"];
+export const MATERIAL_WORDS = ["fiberglass", "fibreglass", "concrete", "cement", "marble", "terrazzo", "travertine", "stone", "granite", "wood", "walnut", "oak", "teak", "metal", "steel", "iron", "brass", "copper", "aluminum", "glass", "ceramic", "resin", "rattan", "linen", "velvet", "leather", "onyx", "polyester"];
+export const STYLE_WORDS = ["modern", "minimalist", "minimal", "contemporary", "organic", "japandi", "industrial", "classic", "rustic", "luxury", "luxurious", "architectural", "sculptural", "geometric", "scandinavian", "boho", "bohemian", "brutalist", "mediterranean", "art deco", "vintage", "outdoor", "indoor"];
+export const COLOR_WORDS = ["black", "white", "grey", "gray", "beige", "cream", "ivory", "brown", "walnut", "gold", "golden", "silver", "bronze", "green", "olive", "terracotta", "sand", "charcoal", "natural", "blue", "red", "pink", "taupe"];
 
 export function stripHtml(html: string | null | undefined): string {
   if (!html) return "";
@@ -113,11 +113,18 @@ export function parseDimensions(text: string): { width_cm: number | null; height
   return out;
 }
 
-function findWords(text: string, words: string[]): string[] {
+export function findWords(text: string, words: string[]): string[] {
   const lower = text.toLowerCase();
   const found = new Set<string>();
   for (const w of words) if (new RegExp(`\\b${w}\\b`).test(lower)) found.add(w.replace("fibreglass", "fiberglass").replace("gray", "grey").replace("luxurious", "luxury").replace("minimal", "minimalist").replace("minimalistist", "minimalist"));
   return [...found];
+}
+
+/** Role from free text such as a product title ("Darra Planter Pot" → planter). */
+export function roleFromText(text: string): string | null {
+  const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  for (const [re, role] of ROLE_BY_CATEGORY) if (re.test(slug)) return role;
+  return null;
 }
 
 function roleFor(categories: WooTerm[]): string | null {
@@ -289,8 +296,26 @@ export async function importWooCommerceCatalog(opts: {
             );
             keep.push(vr.rows[0]!.id);
             stats.variants++;
+            const vPrice = wooPriceToMinor(v.prices.price, v.prices.currency_minor_unit ?? minor);
+            if (vPrice !== null && vPrice > 0) {
+              await c.query(
+                `insert into product_prices(product_id, variant_id, currency, price_minor, source, external_ref) values ($1,$2,$3,$4,'woocommerce_store_api',$5)
+                 on conflict (product_id, coalesce(variant_id, '00000000-0000-0000-0000-000000000000'::uuid), currency)
+                 do update set price_minor = excluded.price_minor, source = excluded.source, updated_at = now()`,
+                [productId, vr.rows[0]!.id, (v.prices.currency_code || currency).toUpperCase(), vPrice, v.sku || null],
+              );
+            }
           }
-          await c.query("delete from product_variants where product_id=$1 and not (id = any($2::uuid[]))", [productId, keep]);
+          // Only remove sizes the STORE no longer lists; sizes that come from the merchant price list stay.
+          await c.query("delete from product_variants where product_id=$1 and source='woocommerce_store_api' and not (id = any($2::uuid[]))", [productId, keep]);
+          if (!vars.length && ownPrice !== null && ownPrice > 0) {
+            await c.query(
+              `insert into product_prices(product_id, variant_id, currency, price_minor, source) values ($1,null,$2,$3,'woocommerce_store_api')
+               on conflict (product_id, coalesce(variant_id, '00000000-0000-0000-0000-000000000000'::uuid), currency)
+               do update set price_minor = excluded.price_minor, updated_at = now()`,
+              [productId, currency, ownPrice],
+            );
+          }
         });
         stats.products++;
       } catch (e) {

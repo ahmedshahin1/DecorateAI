@@ -214,8 +214,10 @@ export async function handleChat(user: CurrentUser, roomId: string, text: string
     case "CHANGE_VARIANT": {
       if (!target?.product_id) return respond({ reply: "Which product should change? Name it, e.g. “make the planter black”.", intent: intent.action });
       const vars = await q<{ id: string; label: string; color: string | null; size: string | null; price_minor: number | null }>(
-        "select id, label, color, size, price_minor from product_variants where product_id=$1 and availability <> 'out_of_stock' order by position",
-        [target.product_id],
+        `select v.id, v.label, v.color, v.size, pp.price_minor from product_variants v
+           join product_prices pp on pp.variant_id = v.id and pp.currency = $2
+          where v.product_id=$1 and v.availability <> 'out_of_stock' order by pp.price_minor, v.position`,
+        [target.product_id, target.currency],
       );
       const hint = (intent.variant_hint ?? clean).toLowerCase();
       const match = vars.find((v) => v.id !== target.variant_id && hint.split(/\s+/).some((w) => w.length > 2 && `${v.label} ${v.color ?? ""}`.toLowerCase().includes(w)));

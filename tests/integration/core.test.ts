@@ -54,6 +54,9 @@ beforeAll(async () => {
   await q1("insert into products(merchant_org_id, external_id, slug, name_en, design_role, min_price_minor, currency, availability, moderation_status) values ($1,'2','y','Pending Table','coffee_table',100,'USD','in_stock','pending')", [org]);
   await q1("insert into products(merchant_org_id, external_id, slug, name_en, design_role, min_price_minor, currency, availability, moderation_status) values ($1,'3','z','Sold Out Table','coffee_table',100,'USD','out_of_stock','approved')", [org]);
   await q1("insert into product_market_availability select id, 'EG' from products");
+  // Prices live in product_prices (multi-currency); the store's USD prices, and an EGP price list for one product.
+  await q1("insert into product_prices(product_id, currency, price_minor, source) select id, 'USD', min_price_minor, 'test' from products");
+  await q1("insert into product_prices(product_id, currency, price_minor, source) values ($1, 'EGP', 1200000, 'test')", [productId]);
 }, 60000);
 
 afterAll(async () => {
@@ -81,7 +84,43 @@ describe("catalog retrieval filters", () => {
     const r = await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "USD", market: "EG" });
     expect(r.map((x) => x.name)).toEqual(["Stone Table"]);
     expect(await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "USD", market: "EG", maxUnitPriceMinor: 1000 })).toHaveLength(0);
-    expect(await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "EGP", market: "EG" })).toHaveLength(0);
+    // EGP uses the merchant's EGP price — never a converted USD price.
+    const egp = await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "EGP", market: "EG" });
+    expect(egp.map((x) => [x.name, x.min_price_minor, x.currency])).toEqual([["Stone Table", 1200000, "EGP"]]);
+    expect(await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "EUR", market: "EG" })).toHaveLength(0);
+  });
+});
+
+describe("price-list CSV import", () => {
+  it("previews, validates, matches and applies prices in one currency", async () => {
+    const pl = await import("@/server/services/price-list-import");
+    const org = (await m.dbm.q1<{ id: string }>("select id from organizations where slug='tm'"))!.id;
+    const v = (await m.dbm.q1<{ id: string }>("insert into product_variants(product_id, external_id, sku, label, size, currency) values ($1,'v1','SKU1','Size: W 40cm H 60cm','W 40cm H 60cm','USD') returning id", [productId]))!.id;
+    const csv = [
+      '"Image URL",ID,Title,"Product Size","Regular Price"',
+      ",SKU1,Stone Table,,9000",                     // by SKU
+      ",,Stone Table,H 60cm W 40cm,9000",           // name + size (any order) → duplicate of the same variant? no: different key
+      ",,Stone Table,W 99cm,5000",                  // new size on existing product
+      ",,Brand New Planter Pot,D 40cm H 50cm,3000", // new product
+      ",,Import placeholder for 1,,",               // junk
+      ",,Lunara Sink,,100",
+      ",,Lunara Sink,,200",                         // conflicting duplicate
+      ",,Brand New Planter Pot,D 40cm H 50cm,3000", // identical duplicate
+    ].join("\n");
+    const plan = await pl.analyzePriceList({ merchantOrgId: org, csvText: csv, currency: "EGP" });
+    const byLine = Object.fromEntries(plan.rows.map((r) => [r.line, r]));
+    expect(byLine[2]).toMatchObject({ action: "update_variant", matchedBy: "sku", variantId: v });
+    expect(byLine[3]).toMatchObject({ action: "update_variant", matchedBy: "name_size" });
+    expect(byLine[4]).toMatchObject({ action: "add_variant" });
+    expect(byLine[5]).toMatchObject({ action: "new_product" });
+    expect(byLine[6]!.action).toBe("skip");
+    expect([byLine[7]!.action, byLine[8]!.action]).toEqual(["skip", "skip"]);
+    expect(byLine[9]!.action).toBe("duplicate");
+    const res = await pl.applyPriceList({ merchantOrgId: org, plan, startedBy: null, approveNew: false, market: "EG" });
+    expect(res.written).toBeGreaterThanOrEqual(4);
+    expect((await m.dbm.q1<{ price_minor: number }>("select price_minor from product_prices where variant_id=$1 and currency='EGP'", [v]))!.price_minor).toBe(900000);
+    const created = await m.dbm.q1<{ moderation_status: string; design_role: string }>("select moderation_status, design_role from products where name_en='Brand New Planter Pot'");
+    expect(created).toEqual({ moderation_status: "pending", design_role: "planter" });
   });
 });
 

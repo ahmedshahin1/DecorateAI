@@ -72,8 +72,7 @@ const BASE_FILTER = `
   and o.status = 'active'
   and p.is_demo = false
   and p.availability <> 'out_of_stock'
-  and p.min_price_minor is not null and p.min_price_minor > 0
-  and p.currency = $1
+  and pr.min_price_minor > 0
   and exists (select 1 from product_market_availability ma where ma.product_id = p.id and ma.market_code = $2)`;
 
 export async function retrieveCandidates(input: RetrievalInput): Promise<Candidate[]> {
@@ -84,8 +83,8 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
     return `$${params.length}`;
   };
   if (input.roles?.length) where.push(`p.design_role = any(${add(input.roles)}::text[])`);
-  if (input.maxUnitPriceMinor != null) where.push(`p.min_price_minor <= ${add(input.maxUnitPriceMinor)}`);
-  if (input.minUnitPriceMinor != null) where.push(`coalesce(p.max_price_minor, p.min_price_minor) >= ${add(input.minUnitPriceMinor)}`);
+  if (input.maxUnitPriceMinor != null) where.push(`pr.min_price_minor <= ${add(input.maxUnitPriceMinor)}`);
+  if (input.minUnitPriceMinor != null) where.push(`pr.max_price_minor >= ${add(input.minUnitPriceMinor)}`);
   if (input.excludeProductIds?.length) where.push(`not (p.id = any(${add(input.excludeProductIds)}::uuid[]))`);
   if (input.productIds?.length) where.push(`p.id = any(${add(input.productIds)}::uuid[])`);
   if (input.indoor) where.push(`p.name_en not ilike '%outdoor%'`);
@@ -98,21 +97,25 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   const rows = await q<Omit<Candidate, "variants" | "score"> & { score: number; rn: number }>(
     `select * from (
        select p.id, p.name_en as name, p.design_role as role, o.name as merchant_name, o.id as merchant_org_id,
-              p.min_price_minor, p.max_price_minor, p.currency, p.availability, p.official_url,
+              pr.min_price_minor, pr.max_price_minor, pr.currency, p.availability, p.official_url,
               p.materials, p.colors, p.style_tags, p.width_cm, p.height_cm, p.depth_cm, left(p.description_en, 400) as description,
               (select url from product_images i where i.product_id = p.id order by position limit 1) as image_url,
               ${rank} as score,
-              row_number() over (partition by p.design_role order by ${rank} desc, p.min_price_minor asc) as rn
+              row_number() over (partition by p.design_role order by ${rank} desc, pr.min_price_minor asc) as rn
          from products p join organizations o on o.id = p.merchant_org_id
+         -- prices in the REQUESTED currency only (never converted)
+         join product_price_ranges pr on pr.product_id = p.id and pr.currency = $1
         where ${where.join(" and ")}
      ) x where x.rn <= ${perRole} order by x.score desc, x.min_price_minor asc limit ${limit}`,
     params,
   );
   if (!rows.length) return [];
+  // Only variants that have an official price in this currency.
   const variants = await q<CandidateVariant & { product_id: string }>(
-    `select id, product_id, label, price_minor, availability, color, size, image_url, purchase_url, width_cm, height_cm, depth_cm
-       from product_variants where product_id = any($1::uuid[]) and availability <> 'out_of_stock' order by product_id, position`,
-    [rows.map((r) => r.id)],
+    `select v.id, v.product_id, v.label, pp.price_minor, v.availability, v.color, v.size, v.image_url, v.purchase_url, v.width_cm, v.height_cm, v.depth_cm
+       from product_variants v join product_prices pp on pp.variant_id = v.id and pp.currency = $2
+      where v.product_id = any($1::uuid[]) and v.availability <> 'out_of_stock' order by v.product_id, pp.price_minor, v.position`,
+    [rows.map((r) => r.id), input.currency],
   );
   const byProduct = new Map<string, CandidateVariant[]>();
   for (const v of variants) {
@@ -136,9 +139,12 @@ export function cheapestOption(c: Candidate, maxMinor?: number | null): { varian
 
 /** Currencies that actually have approved products in a market (projects use these; no FX conversion). */
 export async function catalogCurrencies(market: string): Promise<string[]> {
+  // Ordered by catalog coverage (the market's default currency first when it has prices).
   const rows = await q<{ currency: string }>(
-    `select p.currency, count(*) from products p join product_market_availability ma on ma.product_id = p.id
-      where ma.market_code = $1 and p.moderation_status = 'approved' group by 1 order by 2 desc`,
+    `select pr.currency, count(*) as n, bool_or(m.default_currency = pr.currency) as is_default
+       from product_price_ranges pr join product_market_availability ma on ma.product_id = pr.product_id
+       join products p on p.id = pr.product_id join markets m on m.code = ma.market_code
+      where ma.market_code = $1 and p.moderation_status = 'approved' group by 1 order by is_default desc, n desc`,
     [market],
   );
   return rows.map((r) => r.currency);
