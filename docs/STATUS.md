@@ -33,5 +33,5 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
 - Keyless Pollinations text: 16k-char requests, spacing between calls (client waits/retries), no vision.
 - Local engine quality is good for concepts but product look is approximated from catalog text
   (materials/colours), not copied from product photos. Unlisted items (e.g. a sofa) may appear and are labelled.
-- GitHub push blocked: the Claude GitHub App has no access to `ahmedshahin1/DecorateAI` (owner action needed).
+- Code is pushed to branch `claude/happy-shannon-qkd6l6` on GitHub (not merged to main yet).
 - Supabase RLS policies written but untested on Supabase. Prices are USD as published (no conversion).

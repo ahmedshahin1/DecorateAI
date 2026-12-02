@@ -15,7 +15,7 @@ Product spec: `docs/PRODUCT.md`. Architecture: `docs/ARCHITECTURE.md`.
    Designs via its public WooCommerce Store API). Never invent products, prices, dimensions, stock or URLs.
    Unknown values stay `null`. Fictional data must set `products.is_demo = true` and never be shown as real.
 3. **Honest AI labelling.** Never present a static/cached/mock image or rules output as a live AI generation.
-   Image results carry `image_meta.fidelity`: `reference_edit` | `text_only_concept` | `demo_composite`.
+   Image results carry `image_meta.fidelity`: `reference_edit` | `room_edit` | `text_only_concept` | `demo_composite`.
 4. **Money is integer minor units.** No floats in totals. Unknown delivery/tax = "unknown", never 0.
 5. **Never overwrite design versions.** Every edit creates a child version; images go `stale` until re-rendered.
 6. **Authorization server-side** (`src/server/authorization.ts`) for every id-based access; 404 on denial.
