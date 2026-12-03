@@ -36,3 +36,17 @@ Stage G now shows the merchant's ACTUAL products instead of AI-invented furnitur
    text-only providers skip). Then `reapplyProducts` restores the exact product pixels when the AI kept positions.
 4. No AI available → the composed photo is used as is (`product_composite_raw`). Labels: `product_composite(_raw)`.
 "AI concept" (previous behaviour, illustrative furniture) remains available as a second button.
+
+### Update 5 — instance-aware, room-aware placement
+- `ai/detect.ts`: **Grounding DINO tiny** (Apache-2.0, ONNX via transformers.js, CPU, ~204 MB once). For each product
+  photo it detects the product type ("a side table", "a floor lamp"…) and picks ONE instance (a box that contains
+  several similar boxes is a group → best member); products named "… Set" keep all pieces. Photos are ranked by
+  detection confidence, plain background and whether the product is cut off. The crop is then cut out by BiRefNet.
+  Lifestyle photos are therefore usable, so far fewer products are skipped.
+- Room understanding: the same detector finds doors, windows and existing furniture in the client's photo.
+- `ai/compose.ts`: collision-aware search for free floor near designer spots (no overlaps, doorways kept clear,
+  existing furniture avoided), side tables flank the coffee table, wall items avoid windows/doors, items on tables
+  drawn on the table top, product colour/brightness matched to the room's light.
+- Blending: GPU editing models (FLUX Kontext / Qwen Edit / Pollinations) **redraw the whole scene** from the composed
+  photo (perspective, contact, light) and their result is kept; the CPU engine only lightens and exact product
+  pixels are restored. Any listed product that still can't be shown gets a "Not in picture" badge.

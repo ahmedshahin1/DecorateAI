@@ -20,7 +20,7 @@ export type PlacedItem = {
   quantity: number;
 };
 
-type Box = { x: number; y: number; w: number; h: number; role: string; img: Buffer; shadow: boolean };
+type Box = { x: number; y: number; w: number; h: number; role: string; img: Buffer; shadow: boolean; z?: number };
 
 /** Typical sizes when the catalog has no dimensions (cm): [height, width]. */
 const DEFAULT_CM: Record<string, [number, number]> = {
@@ -46,39 +46,105 @@ async function floorLine(room: Buffer, W: number, H: number): Promise<number> {
   return bestScore / (W * 0.6) < 6 ? Math.round(H * 0.62) : best;
 }
 
-export async function composeRoom(roomJpeg: Buffer, items: PlacedItem[], size: { width: number; height: number }) {
+/** Something already in the room (from detection), in output-image pixels. */
+export type RoomObstacle = { label: string; x: number; y: number; w: number; h: number };
+
+type Rect = { x: number; y: number; w: number; h: number };
+const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** Average colour of a region (for light/colour matching). */
+async function meanColour(img: Buffer, r: Rect): Promise<[number, number, number]> {
+  const st = await sharp(img).extract({ left: Math.round(r.x), top: Math.round(r.y), width: Math.max(1, Math.round(r.w)), height: Math.max(1, Math.round(r.h)) }).stats();
+  return [st.channels[0]!.mean, st.channels[1]!.mean, st.channels[2]!.mean];
+}
+
+/**
+ * Matches a product photo to the room: brightness toward the room's light level and a
+ * slight shift toward the room's colour cast (15%), so studio-lit products don't glow.
+ */
+async function matchColour(cut: Buffer, room: [number, number, number]): Promise<Buffer> {
+  const st = await sharp(cut).stats();
+  const a = st.channels[3]?.mean ?? 255;
+  if (a < 5) return cut;
+  const prod = [0, 1, 2].map((c) => st.channels[c]!.mean) as [number, number, number];
+  const roomL = (room[0] + room[1] + room[2]) / 3, prodL = (prod[0] + prod[1] + prod[2]) / 3 || 1;
+  const bright = Math.min(1.12, Math.max(0.82, Math.pow(roomL / prodL, 0.3)));
+  const mult = [0, 1, 2].map((c) => bright * (0.85 + 0.15 * Math.min(1.4, Math.max(0.7, (room[c]! / roomL) / ((prod[c]! || 1) / prodL)))));
+  return sharp(cut).linear([mult[0]!, mult[1]!, mult[2]!, 1], [0, 0, 0, 0]).png().toBuffer();
+}
+
+export async function composeRoom(roomJpeg: Buffer, items: PlacedItem[], size: { width: number; height: number }, obstacles: RoomObstacle[] = []) {
   const W = size.width, H = size.height;
   const room = await sharp(roomJpeg).resize(W, H, { fit: "cover" }).jpeg().toBuffer();
   const fy = await floorLine(room, W, H);
   const ppcWall = fy / 270; // px per cm at the back wall
   const ppcAt = (y: number) => ppcWall * (1 + 0.8 * Math.max(0, (y - fy) / Math.max(1, H - fy)));
   const depth = (t: number) => fy + t * (H - fy); // 0 = at the wall, 1 = bottom edge
+  const floorTone = await meanColour(room, { x: W * 0.2, y: fy + (H - fy) * 0.3, w: W * 0.6, h: (H - fy) * 0.4 });
+  const wallTone = await meanColour(room, { x: W * 0.25, y: fy * 0.35, w: W * 0.5, h: fy * 0.4 });
+  const lightTone: [number, number, number] = [0, 1, 2].map((c) => (floorTone[c]! + wallTone[c]! * 2) / 3) as [number, number, number];
+
+  const doors = obstacles.filter((o) => /door/i.test(o.label));
+  const windows = obstacles.filter((o) => /window/i.test(o.label));
+  // Existing furniture standing on the floor (its bottom edge is below the floor line).
+  const furniture = obstacles.filter((o) => !/door|window/i.test(o.label) && o.y + o.h > fy);
 
   const used: Record<string, number> = {};
   const next = (role: string) => (used[role] = (used[role] ?? 0) + 1) - 1;
   const boxes: Box[] = [];
   const supports: Record<string, Box> = {};
+  const report: { role: string; placed: boolean }[] = [];
 
-  /** Real size in cm → pixels: fit BOTH the known/typical width and height (never stretch the photo). */
+  /** Real size in cm → pixels: height first (photos may show several pieces), then width, then typical size. */
   const sizeFor = async (it: PlacedItem, ppc: number, maxW: number, maxH: number) => {
     const [dh, dw] = DEFAULT_CM[it.role] ?? [60, 50];
-    // Height is the most reliable (photos may show several pieces side by side); then width; then typical sizes.
     const fit = it.heightCm ? (it.heightCm * ppc) / it.cutH : it.widthCm ? (it.widthCm * ppc) / it.cutW : Math.min((dw * ppc) / it.cutW, (dh * ppc) / it.cutH);
-    // A photo may show a set; never let it grow past ~2.5x the listed width.
     const setCap = it.widthCm ? (it.widthCm * 2.5 * ppc) / it.cutW : Infinity;
     const k = Math.min(fit, setCap, maxW / it.cutW, maxH / it.cutH);
     const w = Math.max(12, Math.round(it.cutW * k));
     const h = Math.max(12, Math.round(it.cutH * k));
-    return { w, h, img: await sharp(it.cutout).resize(w, h, { fit: "fill" }).png().toBuffer() };
+    const coloured = await matchColour(it.cutout, lightTone);
+    return { w, h, img: await sharp(coloured).resize(w, h, { fit: "fill" }).png().toBuffer() };
   };
 
-  // Each role: slot list of [x fraction, depth t] (floor) or special anchors.
-  // Designer-style grouping: a seating/table group in the middle-front, lamps and plants framing it.
+  /** Floor footprint of an item standing at baseY: a thin band at its base (used for collisions). */
+  const footprint = (x: number, w: number, baseY: number): Rect => {
+    const band = Math.max(8, (H - fy) * 0.07);
+    return { x, y: baseY - band, w, h: band * 2 };
+  };
+  const placedFootprints: Rect[] = [];
+  const placedRects: Rect[] = [];
+
+  /** Tries the preferred spots, then nearby ones, until an item fits on free floor. */
+  const placeOnFloor = async (it: PlacedItem, prefs: [number, number][], maxW: number) => {
+    const candidates: [number, number][] = [];
+    for (const [fx, t] of prefs) for (const dx of [0, -0.07, 0.07, -0.14, 0.14, -0.22, 0.22]) for (const dt of [0, -0.08, 0.08, 0.16]) candidates.push([fx + dx, Math.min(0.92, Math.max(0.04, t + dt))]);
+    let best: { x: number; baseY: number; s: Awaited<ReturnType<typeof sizeFor>>; pen: number } | null = null;
+    for (const [fx, t] of candidates) {
+      const baseY = depth(t);
+      const s = await sizeFor(it, ppcAt(baseY), maxW, H * 0.85);
+      const x = Math.round(W * fx - s.w / 2);
+      // Distance from the nearest preferred spot (earlier preferences slightly favoured).
+      let pen = Math.min(...prefs.map(([px, pt], k) => Math.abs(fx - px) * 2 + Math.abs(t - pt) + k * 0.05));
+      if (x < 0 || x + s.w > W || baseY - s.h < 0) pen += 50;
+      const fp = footprint(x, s.w, baseY);
+      const rect = { x, y: baseY - s.h, w: s.w, h: s.h };
+      for (const p of placedFootprints) if (overlap(fp, { ...p, x: p.x - W * 0.015, w: p.w + W * 0.03 }) > 0) pen += 60;
+      for (const r of placedRects) if (overlap(rect, r) > 0.3 * Math.min(rect.w * rect.h, r.w * r.h)) pen += 12;
+      for (const f of furniture) if (overlap(fp, f) > 0 || overlap(rect, f) > 0.25 * rect.w * rect.h) pen += 40;
+      for (const d of doors) if (t < 0.7 && x < d.x + d.w && x + s.w > d.x) pen += 25; // keep doorways clear
+      if (!best || pen < best.pen) best = { x, baseY, s, pen };
+      if (pen < 0.05) break;
+    }
+    return best!;
+  };
+
+  // Each role: preferred [x fraction, depth t] spots (designer-style grouping).
   const FLOOR: Record<string, [number, number][]> = {
-    coffee_table: [[0.5, 0.64], [0.5, 0.82]], dining_table: [[0.5, 0.58]], seating: [[0.27, 0.52], [0.73, 0.52]],
-    side_table: [[0.31, 0.56], [0.69, 0.56], [0.5, 0.4]], floor_lamp: [[0.19, 0.42], [0.81, 0.42]],
-    planter: [[0.1, 0.55], [0.9, 0.55], [0.14, 0.22], [0.86, 0.22]], fountain: [[0.78, 0.5]],
-    console: [[0.5, 0.05]], counter: [[0.5, 0.08]], fireplace: [[0.5, 0.02]], decor: [[0.6, 0.72]],
+    coffee_table: [[0.5, 0.6]], dining_table: [[0.5, 0.55]], seating: [[0.28, 0.5], [0.72, 0.5]],
+    side_table: [[0.3, 0.55], [0.7, 0.55], [0.5, 0.35]], floor_lamp: [[0.18, 0.4], [0.82, 0.4]],
+    planter: [[0.1, 0.5], [0.9, 0.5], [0.15, 0.2], [0.85, 0.2]], fountain: [[0.78, 0.5]],
+    console: [[0.5, 0.04]], counter: [[0.5, 0.06]], fireplace: [[0.5, 0.02]], decor: [[0.62, 0.7]],
   };
 
   for (const it of [...items].sort((a, b) => order(a.role) - order(b.role))) {
@@ -90,35 +156,54 @@ export async function composeRoom(roomJpeg: Buffer, items: PlacedItem[], size: {
         const s = await sizeFor(it, ppcWall * 1.15, W * 0.3, fy * 0.55);
         boxes.push({ x: Math.round(W * xs[i % 3]! - s.w / 2), y: 0, w: s.w, h: s.h, role, img: s.img, shadow: false });
       } else if (role === "wall_art" || role === "mirror" || role === "wall_light" || role === "sink" || role === "bathroom") {
-        const xs = role === "wall_light" ? [0.28, 0.72] : role === "mirror" ? [0.7, 0.3] : [0.3, 0.7, 0.5];
         const s = await sizeFor(it, ppcWall, W * 0.35, fy * 0.6);
         const cy = role === "sink" || role === "bathroom" ? fy - 80 * ppcWall + s.h / 2 : fy * (role === "wall_light" ? 0.42 : 0.48);
-        boxes.push({ x: Math.round(W * xs[i % xs.length]! - s.w / 2), y: Math.round(cy - s.h / 2), w: s.w, h: s.h, role, img: s.img, shadow: false });
+        // Pick a free stretch of wall: not over a window/door or another wall item.
+        const xs = role === "wall_light" ? [0.28, 0.72, 0.4, 0.6] : [0.5, 0.3, 0.7, 0.2, 0.8];
+        let x = Math.round(W * xs[0]! - s.w / 2);
+        for (const fx of xs) {
+          const cand = { x: Math.round(W * fx - s.w / 2), y: Math.round(cy - s.h / 2), w: s.w, h: s.h };
+          if ([...windows, ...doors].some((o) => overlap(cand, o) > 0) || placedRects.some((r) => overlap(cand, r) > 0)) continue;
+          x = cand.x;
+          break;
+        }
+        const box = { x, y: Math.round(cy - s.h / 2), w: s.w, h: s.h, role, img: s.img, shadow: false };
+        boxes.push(box);
+        placedRects.push(box);
       } else if ((role === "table_lamp" || role === "decor") && (supports.side_table || supports.coffee_table || supports.console)) {
         const base = role === "table_lamp" ? supports.side_table ?? supports.console ?? supports.coffee_table! : supports.coffee_table ?? supports.side_table!;
         const s = await sizeFor(it, ppcAt(base.y + base.h), W * 0.2, H * 0.4);
-        const topY = base.y + Math.round(base.h * 0.12);
-        boxes.push({ x: Math.round(base.x + base.w / 2 - s.w / 2), y: topY - s.h, w: s.w, h: s.h, role, img: s.img, shadow: false });
+        // Stand on the visible table top (upper third of the table photo), off-centre to avoid props.
+        const topY = base.y + Math.round(base.h * (base.role === "coffee_table" ? 0.32 : 0.14));
+        // Drawn right after the table it stands on (z just above the table's base line).
+        const offset = base.role === "coffee_table" ? base.w * 0.18 : 0;
+        boxes.push({ x: Math.round(base.x + base.w / 2 - s.w / 2 - offset), y: topY - s.h, w: s.w, h: s.h, role, img: s.img, shadow: false, z: base.y + base.h + 0.5 });
       } else {
-        const slots = FLOOR[role] ?? [[0.5 + (i % 2 ? 0.2 : -0.2), 0.5]];
-        const [fx, t] = slots[i % slots.length]!;
         const cof = supports.coffee_table ?? supports.dining_table;
-        // Side tables flank the coffee table (just outside it, slightly behind) when there is one.
-        const flank = role === "side_table" && cof && i < 2;
-        const baseY = flank ? cof.y + cof.h - Math.round((H - fy) * 0.05) : depth(t);
-        const s = await sizeFor(it, ppcAt(baseY), role === "coffee_table" || role === "dining_table" ? W * 0.42 : W * 0.3, H * 0.85);
-        const gap = Math.round(W * 0.025);
-        const wantX = flank ? (i === 0 ? cof.x - gap - s.w : cof.x + cof.w + gap) : Math.round(W * fx - s.w / 2);
-        const x = Math.min(W - s.w, Math.max(0, wantX));
-        const box = { x, y: Math.round(baseY - s.h), w: s.w, h: s.h, role, img: s.img, shadow: true };
+        let prefs = FLOOR[role] ?? [[0.5 + (i % 2 ? 0.2 : -0.2), 0.5]];
+        prefs = [...prefs.slice(i % prefs.length), ...prefs.slice(0, i % prefs.length)];
+        // Side tables flank the coffee table when there is one.
+        if (role === "side_table" && cof && i < 2) {
+          const baseT = (cof.y + cof.h - fy) / (H - fy) - 0.04;
+          const left: [number, number] = [(cof.x - W * 0.07) / W, baseT], right: [number, number] = [(cof.x + cof.w + W * 0.07) / W, baseT];
+          prefs = [...(i === 0 ? [left, right] : [right, left]), ...prefs];
+        }
+        const maxW = role === "coffee_table" || role === "dining_table" ? W * 0.42 : W * 0.3;
+        const p = await placeOnFloor(it, prefs, maxW);
+        const box = { x: p.x, y: Math.round(p.baseY - p.s.h), w: p.s.w, h: p.s.h, role, img: p.s.img, shadow: true };
         boxes.push(box);
+        placedFootprints.push(footprint(p.x, p.s.w, p.baseY));
+        placedRects.push(box);
         if (!supports[role]) supports[role] = box;
       }
+      report.push({ role, placed: true });
     }
   }
 
   // Draw back-to-front: wall/ceiling items, then floor items by their base line.
-  boxes.sort((a, b) => (a.shadow === b.shadow ? a.y + a.h - (b.y + b.h) : a.shadow ? 1 : -1));
+  // z: wall/ceiling items first (0), floor items by base line, items on tables right after their table.
+  const zOf = (b: Box) => b.z ?? (b.shadow ? b.y + b.h : 0);
+  boxes.sort((a, b) => zOf(a) - zOf(b));
   const layers: { input: Buffer; left: number; top: number }[] = [];
   const isShadow: boolean[] = [];
   for (const b of boxes) {
@@ -140,12 +225,11 @@ export async function composeRoom(roomJpeg: Buffer, items: PlacedItem[], size: {
   }
   const out = await sharp(room).composite(layers).jpeg({ quality: 92 }).toBuffer();
   // Products only (no room, no shadows), full canvas, for re-applying exact product pixels after AI blending.
-  const productLayers = layers.filter((_, i) => !isShadow[i]);
   const productLayer = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite(productLayers)
+    .composite(layers.filter((_, i) => !isShadow[i]))
     .png()
     .toBuffer();
-  return { image: out, productLayer, floorY: fy, placed: boxes.length };
+  return { image: out, productLayer, floorY: fy, placed: boxes.length, report };
 }
 
 /** Supports (tables) are placed before the things that stand on them. */
@@ -153,15 +237,6 @@ function order(role: string) {
   if (["coffee_table", "dining_table", "console", "counter"].includes(role)) return 0;
   if (role === "side_table") return 1;
   return role === "table_lamp" || role === "decor" ? 3 : 2;
-}
-
-/** Visible size from a size label: width = longest of W / L / D (diameter), height = H. Unknown → null. */
-export function visibleDims(label: string | null | undefined): { widthCm: number | null; heightCm: number | null } {
-  const t = (label ?? "").replace(/,/g, ".");
-  const nums = (re: RegExp) => [...t.matchAll(re)].map((m) => Number(m[1])).filter((n) => n > 0 && n < 1000);
-  const across = nums(/\b(?:W|L|D|Dia|D1|D2|Width|Length|Diameter)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi);
-  const tall = nums(/\b(?:H|Height)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi);
-  return { widthCm: across.length ? Math.max(...across) : null, heightCm: tall.length ? Math.max(...tall) : null };
 }
 
 /**
@@ -185,4 +260,13 @@ export async function reapplyProducts(blended: Buffer, composite: Buffer, produc
   // Feather the product edges by ~1px so they sit naturally in the AI-lit scene.
   const soft = await sharp(productLayer).blur(0.6).png().toBuffer();
   return { image: await sharp(ai).composite([{ input: soft }]).jpeg({ quality: 92 }).toBuffer(), exactProducts: true };
+}
+
+/** Visible size from a size label: width = longest of W / L / D (diameter), height = H. Unknown → null. */
+export function visibleDims(label: string | null | undefined): { widthCm: number | null; heightCm: number | null } {
+  const t = (label ?? "").replace(/,/g, ".");
+  const nums = (re: RegExp) => [...t.matchAll(re)].map((m) => Number(m[1])).filter((n) => n > 0 && n < 1000);
+  const across = nums(/\b(?:W|L|D|Dia|D1|D2|Width|Length|Diameter)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi);
+  const tall = nums(/\b(?:H|Height)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi);
+  return { widthCm: across.length ? Math.max(...across) : null, heightCm: tall.length ? Math.max(...tall) : null };
 }

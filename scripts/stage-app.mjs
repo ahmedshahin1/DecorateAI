@@ -34,7 +34,7 @@ copy("catalog-data", "catalog-data");
 for (const f of ["server.py", "requirements.txt", "download_models.py"]) copy(`local-ai/${f}`, `local-ai/${f}`);
 
 // Minimal package.json: only the native/WASM packages the runtime keeps external.
-const deps = Object.fromEntries(["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg", "onnxruntime-node"].map((d) => [d, rootPkg.dependencies[d]]));
+const deps = Object.fromEntries(["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg", "onnxruntime-node", "@huggingface/transformers"].map((d) => [d, rootPkg.dependencies[d]]));
 // (in runtime/ — installers drop a node_modules folder at the bundle root, nested ones are kept)
 writeFileSync(
   join(stage, "runtime", "package.json"),

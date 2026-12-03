@@ -133,7 +133,7 @@ function scheduleRelease() {
 }
 
 /** Runs BiRefNet and returns the product as a tightly-cropped RGBA PNG. */
-export async function segment(input: Buffer): Promise<Cutout> {
+export async function segment(input: Buffer, opts: { crop?: boolean } = {}): Promise<Cutout> {
   const ort = await import("onnxruntime-node");
   const s = await session();
   scheduleRelease();
@@ -172,8 +172,8 @@ export async function segment(input: Buffer): Promise<Cutout> {
   }
   if (maxX < 0 || (maxX - minX) * (maxY - minY) < W * H * 0.01) throw new Error("No product found in the photo");
   const touches = [minX <= 2, minY <= 2, maxX >= W - 3, maxY >= H - 3].filter(Boolean).length;
-  if (touches >= 3) throw new Error("Photo shows a whole scene, not an isolated product");
-  if ((maxX - minX) * (maxY - minY) > W * H * 0.92 && touches >= 2) throw new Error("Photo shows a whole scene, not an isolated product");
+  if (!opts.crop && touches >= 3) throw new Error("Photo shows a whole scene, not an isolated product");
+  if (!opts.crop && (maxX - minX) * (maxY - minY) > W * H * 0.92 && touches >= 2) throw new Error("Photo shows a whole scene, not an isolated product");
   const pad = 4;
   const left = Math.max(0, minX - pad), top = Math.max(0, minY - pad);
   const width = Math.min(W - left, maxX - minX + 2 * pad), height = Math.min(H - top, maxY - minY + 2 * pad);
@@ -273,4 +273,76 @@ export function prefetchCutoutModel(log: (m: string) => void = () => {}) {
   ensureModel()
     .then((f) => log(`[cutout] model ready (${f})`))
     .catch((e) => log(`[cutout] model download will retry later: ${(e as Error).message}`));
+}
+
+/**
+ * The product as ONE instance (or its pieces, for a set), from the best of its photos:
+ *  1. detect the product type in every photo (Grounding DINO)
+ *  2. score photos: detection confidence, plain background, product not cut off by the frame
+ *  3. crop to the chosen instance (+margin) and remove the background (BiRefNet)
+ * Falls back to whole-photo cut-outs when nothing is detected. Results are cached.
+ */
+export async function productInstanceCutout(urls: string[], role: string, productName: string): Promise<{ cut: Cutout; url: string; method: string } | null> {
+  const { detect, pickProductBox, ROLE_QUERY } = await import("./detect");
+  const isSet = /\bset\b/i.test(productName);
+  const list = [...new Set(urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, 5);
+  if (!list.length) return null;
+  const dir = cacheDir();
+  mkdirSync(dir, { recursive: true });
+  const key = createHash("sha1").update(`v2|${role}|${isSet}|${list.join("|")}`).digest("hex");
+  const pngFile = join(dir, `inst-${key}.png`);
+  const metaFile = join(dir, `inst-${key}.json`);
+  if (existsSync(pngFile) && existsSync(metaFile)) {
+    const png = await readFile(pngFile);
+    const m = await sharp(png).metadata();
+    const meta = JSON.parse(await readFile(metaFile, "utf8")) as { url: string; method: string };
+    return { cut: { png, width: m.width!, height: m.height! }, ...meta };
+  }
+  const query = ROLE_QUERY[role] ?? "a piece of furniture";
+  const scored: { url: string; buf: Buffer; box: { xmin: number; ymin: number; xmax: number; ymax: number } | null; score: number }[] = [];
+  for (const url of list) {
+    try {
+      const res = await safeFetch(url, { allowedHosts: [new URL(url).hostname], timeoutMs: 45_000 });
+      if (!res.ok) continue;
+      const buf = await sharp(Buffer.from(await res.arrayBuffer())).rotate().flatten({ background: "#ffffff" }).jpeg({ quality: 95 }).toBuffer();
+      const meta = await sharp(buf).metadata();
+      const W = meta.width!, H = meta.height!;
+      const pick = pickProductBox(await detect(buf, [query]), isSet);
+      const bg = await backgroundScore(buf);
+      let score = -bg * 0.2;
+      if (pick) {
+        const b = pick.box;
+        const cut = [b.xmin < W * 0.01, b.ymin < H * 0.01, b.xmax > W * 0.99, b.ymax > H * 0.99].filter(Boolean).length;
+        const frac = ((b.xmax - b.xmin) * (b.ymax - b.ymin)) / (W * H);
+        score += pick.score * 100 - cut * 18 + (frac > 0.08 ? 10 : frac * 100);
+      }
+      scored.push({ url, buf, box: pick?.box ?? null, score });
+    } catch {
+      /* unusable photo */
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  for (const c of scored.slice(0, 3)) {
+    try {
+      let cut: Cutout;
+      let method = "whole-photo";
+      if (c.box) {
+        const meta = await sharp(c.buf).metadata();
+        const W = meta.width!, H = meta.height!;
+        const mx = (c.box.xmax - c.box.xmin) * 0.08, my = (c.box.ymax - c.box.ymin) * 0.08;
+        const left = Math.max(0, Math.floor(c.box.xmin - mx)), top = Math.max(0, Math.floor(c.box.ymin - my));
+        const width = Math.min(W - left, Math.ceil(c.box.xmax - c.box.xmin + 2 * mx)), height = Math.min(H - top, Math.ceil(c.box.ymax - c.box.ymin + 2 * my));
+        cut = await segment(await sharp(c.buf).extract({ left, top, width, height }).jpeg({ quality: 95 }).toBuffer(), { crop: true });
+        method = isSet ? "detected-set" : "detected-instance";
+      } else {
+        cut = await segment(c.buf);
+      }
+      await writeFile(pngFile, cut.png);
+      await writeFile(metaFile, JSON.stringify({ url: c.url, method }));
+      return { cut, url: c.url, method };
+    } catch {
+      /* next photo */
+    }
+  }
+  return null;
 }

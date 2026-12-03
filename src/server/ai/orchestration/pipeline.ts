@@ -9,8 +9,9 @@
  * Network/AI calls are never made inside a DB transaction.
  */
 import sharp from "sharp";
-import { bestCutout } from "../cutout";
-import { composeRoom, reapplyProducts, visibleDims, type PlacedItem } from "../compose";
+import { bestCutout, productInstanceCutout } from "../cutout";
+import { detect } from "../detect";
+import { composeRoom, reapplyProducts, visibleDims, type PlacedItem, type RoomObstacle } from "../compose";
 import { parseMajorToMinor } from "@/lib/currency";
 import { getFile, putFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
@@ -319,9 +320,10 @@ export async function renderVersion(job: JobRow, versionId: string, style: Rende
 
 /** Instruction for the blending pass (editing models). */
 const HARMONIZE_PROMPT =
-  "This photo shows a room with real furniture products placed in it. Turn it into one realistic, professionally photographed interior: " +
-  "match the lighting, colour temperature and perspective, add natural contact shadows and soft floor reflections. " +
-  "Keep every piece of furniture exactly the same: same shape, proportions, colours, materials, patterns and position. " +
+  "Re-render this as one coherent, realistic, professionally photographed interior. The furniture pieces were cut from product photos " +
+  "and placed in the room: make each piece stand naturally on the floor with correct perspective and scale for this room, " +
+  "with consistent lighting, colour temperature, contact shadows and soft floor reflections. " +
+  "Keep each piece's exact design, shape, colours, materials and patterns, and keep their positions. " +
   "Do not add, remove, replace or restyle any furniture. Keep the walls, windows, doors and floor unchanged.";
 
 /**
@@ -344,7 +346,8 @@ async function renderWithRealProducts(
   const missing: string[] = [];
   for (const it of items) {
     const imgs = [it.image_url_snapshot, ...(await q<{ url: string }>("select url from product_images where product_id=$1 order by position", [it.product_id])).map((r) => r.url)].filter((u): u is string => !!u);
-    const best = await bestCutout(imgs);
+    // One product instance (detected), else the cleanest whole-photo cut-out.
+    const best = (await productInstanceCutout(imgs, it.design_role ?? "decor", it.name_snapshot).catch(() => null)) ?? (await bestCutout(imgs));
     if (!best) {
       missing.push(it.name_snapshot);
       continue;
@@ -363,9 +366,18 @@ async function renderWithRealProducts(
     await reportProgress(job.id, 76 + Math.round((placed.length / items.length) * 8), `Cutting out the real products (${placed.length}/${items.length})`);
   }
   if (!placed.length) return null;
-  await reportProgress(job.id, 86, "Placing the products in your room");
+  await reportProgress(job.id, 86, "Reading your room (doors, windows, furniture)");
   const room = await sharp(await getFile(roomPath)).rotate().jpeg().toBuffer();
-  const composed = await composeRoom(room, placed, size);
+  const rm = await sharp(room).metadata();
+  const obstacles: RoomObstacle[] = (await detect(room, ["door", "window", "sofa", "armchair", "table", "cabinet", "bed", "television"], 0.3).catch(() => [])).map((d) => ({
+    label: d.label,
+    x: (d.box.xmin * size.width) / rm.width!,
+    y: (d.box.ymin * size.height) / rm.height!,
+    w: ((d.box.xmax - d.box.xmin) * size.width) / rm.width!,
+    h: ((d.box.ymax - d.box.ymin) * size.height) / rm.height!,
+  }));
+  await reportProgress(job.id, 88, "Placing the products in your room");
+  const composed = await composeRoom(room, placed, size, obstacles);
 
   let finalImage = composed.image;
   let fidelity: "product_composite" | "product_composite_raw" = "product_composite_raw";
@@ -385,9 +397,16 @@ async function renderWithRealProducts(
         ...size,
         seed: versionNumber,
       });
-      const merged = await reapplyProducts(blended.bytes, composed.image, composed.productLayer, size);
-      finalImage = merged.image;
-      exact = merged.exactProducts;
+      // GPU editing models (FLUX Kontext, Qwen Edit, Pollinations) redraw the scene coherently from the real
+      // product pixels: keep their result. The CPU engine only lightens the collage: restore exact products.
+      if (blended.provider === "local") {
+        const merged = await reapplyProducts(blended.bytes, composed.image, composed.productLayer, size);
+        finalImage = merged.image;
+        exact = merged.exactProducts;
+      } else {
+        finalImage = await sharp(blended.bytes).resize(size.width, size.height, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer();
+        exact = false;
+      }
       fidelity = "product_composite";
       model = blended.model;
       providerId = blended.provider;
@@ -397,7 +416,7 @@ async function renderWithRealProducts(
     }
   }
   const path = await putFile("renders", finalImage, "jpg");
-  const meta = { provider: providerId, model, fidelity, exact_products: exact, products_placed: placed.length, products_missing: missing, floor_y: composed.floorY, ms: Date.now() - started, tried };
+  const meta = { provider: providerId, model, fidelity, exact_products: exact, products_placed: placed.length, products_missing: missing, room_objects: obstacles.map((o) => o.label), floor_y: composed.floorY, ms: Date.now() - started, tried };
   await q("update design_versions set image_status='current', image_path=$2, image_meta=$3 where id=$1", [versionId, path, JSON.stringify(meta)]);
   if (missing.length) {
     await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`No clean product photo to place for: ${missing.join(", ")}.`])]);

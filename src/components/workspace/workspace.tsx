@@ -273,7 +273,8 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
         {after && isProducts && (
           <p className="font-medium text-sage" data-testid="fidelity">
-            {t.realProducts}{meta?.fidelity === "product_composite" ? ` · ${t.blendedBy} ${meta.model}` : ` · ${t.notBlended}`}
+            {t.realProducts}
+            {meta?.fidelity === "product_composite_raw" ? ` · ${t.notBlended}` : meta?.exact_products === false ? ` · ${t.redrawnBy} ${meta?.model}` : ` · ${t.blendedBy} ${meta?.model}`}
           </p>
         )}
         {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
@@ -406,6 +407,9 @@ function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAd
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="truncate font-medium">{i.name_snapshot}</div>
+                  {cur.image_status === "current" && ((cur.image_meta as { products_missing?: string[] } | null)?.products_missing ?? []).includes(i.name_snapshot) && (
+                    <span className="mt-0.5 inline-block rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn" data-testid="not-in-picture">{t.notInPicture}</span>
+                  )}
                   <div className="truncate text-xs text-muted">{i.merchant} · {i.design_role?.replace(/_/g, " ")}</div>
                 </div>
                 <div className="shrink-0 text-end font-medium" data-testid="item-price">{money(i.unit_price_minor === null ? null : i.unit_price_minor * i.quantity)}</div>

@@ -45,14 +45,29 @@ describe("composeRoom", () => {
     expect(out.placed).toBe(2);
     expect(out.floorY).toBeGreaterThan(330);
     expect(out.floorY).toBeLessThan(420);
-    // The product layer contains the coffee table's exact colour somewhere near the centre-front.
+    // The product layer contains the coffee table (blue; colour lightly matched to the room's light).
     const { data, info } = await sharp(out.productLayer).raw().toBuffer({ resolveWithObject: true });
     let blue = 0;
-    for (let i = 0; i < info.width * info.height; i++) if (data[i * 4 + 3]! > 250 && data[i * 4]! === 20 && data[i * 4 + 2]! === 200) blue++;
+    for (let i = 0; i < info.width * info.height; i++) if (data[i * 4 + 3]! > 250 && data[i * 4 + 2]! > data[i * 4]! + 100) blue++;
     expect(blue).toBeGreaterThan(1000);
     // A blended image that stayed aligned gets the exact product pixels back.
     const blended = await sharp(out.image).modulate({ brightness: 1.05 }).jpeg().toBuffer();
     const merged = await reapplyProducts(blended, out.image, out.productLayer, { width: 800, height: 600 });
     expect(merged.exactProducts).toBe(true);
+  });
+});
+
+import { pickProductBox } from "@/server/ai/detect";
+describe("pickProductBox", () => {
+  const d = (score: number, xmin: number, ymin: number, xmax: number, ymax: number) => ({ label: "a side table", score, box: { xmin, ymin, xmax, ymax } });
+  it("takes ONE instance when the top box is a group of several pieces", () => {
+    const group = d(0.7, 0, 0, 300, 100);
+    const pieces = [d(0.65, 0, 0, 95, 100), d(0.62, 100, 0, 195, 100), d(0.6, 205, 0, 300, 100)];
+    const pick = pickProductBox([group, ...pieces], false)!;
+    expect(pick.box.xmax - pick.box.xmin).toBeLessThan(100);
+  });
+  it("keeps all pieces for a set", () => {
+    const pick = pickProductBox([d(0.65, 0, 0, 95, 100), d(0.62, 100, 0, 195, 100)], true)!;
+    expect(pick.box).toEqual({ xmin: 0, ymin: 0, xmax: 195, ymax: 100 });
   });
 });

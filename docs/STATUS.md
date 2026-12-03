@@ -28,6 +28,11 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
   local engine rendered the room photo (door/window/floor kept) in ~65–110 s on a 4-core CPU.
 - Chat "replace … cheaper" → new version, total recalculated → "Update visualization" → new AI render.
 
+## Added in update 5 — one product = one piece, placed like a designer
+- Instance detection (Grounding DINO) fixes "3 tables counted as 1"; room detection keeps doors clear and avoids
+  existing furniture; no overlaps; colour/light matching; FLUX Kontext redraws the full scene when available.
+- Verified in the app: 6/6 products placed, none missing, door detected, scene redrawn by FLUX Kontext (149 s).
+
 ## Added in update 4 — real products in the picture
 - Renders now place the merchant's real product photos (cut out automatically, sized from real dimensions) into the
   client's room photo, then a free AI blends light/shadows and the exact product pixels are restored.
