@@ -5,7 +5,7 @@
  * Run after `next build` and `node scripts/build-runtime.mjs`:
  *   node scripts/stage-app.mjs [--no-install]
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -43,6 +43,26 @@ writeFileSync(
 if (!process.argv.includes("--no-install")) {
   execSync("npm install --omit=dev --no-audit --no-fund", { cwd: join(stage, "runtime"), stdio: "inherit" });
 }
+// Trim AI runtimes to this platform's CPU build (installers are built per OS): other platforms' binaries,
+// GPU provider libraries and the browser-only WebAssembly builds are not needed and add ~500 MB.
+if (!process.argv.includes("--no-install")) {
+  const nm = join(stage, "runtime", "node_modules");
+  const bin = join(nm, "onnxruntime-node", "bin");
+  if (existsSync(bin)) {
+    for (const napi of readdirSync(bin)) {
+      for (const plat of readdirSync(join(bin, napi))) {
+        if (plat !== process.platform) rmSync(join(bin, napi, plat), { recursive: true, force: true });
+        else for (const arch of readdirSync(join(bin, napi, plat))) {
+          if (arch !== process.arch) rmSync(join(bin, napi, plat, arch), { recursive: true, force: true });
+          else for (const f of readdirSync(join(bin, napi, plat, arch))) if (/cuda|tensorrt|dml/i.test(f)) rmSync(join(bin, napi, plat, arch, f), { force: true });
+        }
+      }
+    }
+  }
+  const webDist = join(nm, "onnxruntime-web", "dist");
+  if (existsSync(webDist)) for (const f of readdirSync(webDist)) if (f.endsWith(".wasm")) rmSync(join(webDist, f), { force: true });
+}
+
 // Electron shell (tiny, no dependencies); the bundle above ships next to it as an extra resource.
 const shell = join(root, "desktop", "shell-stage");
 rmSync(shell, { recursive: true, force: true });
