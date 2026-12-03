@@ -19,7 +19,8 @@ COPY local-ai/requirements.txt local-ai/download_models.py /opt/local-ai/
 RUN python3 -m venv /opt/ai \
     && /opt/ai/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 \
     && /opt/ai/bin/pip install --no-cache-dir -r /opt/local-ai/requirements.txt \
-    && LOCAL_AI_MODELS_DIR=/opt/models HF_HUB_DISABLE_XET=1 /opt/ai/bin/python /opt/local-ai/download_models.py
+    && LOCAL_AI_MODELS_DIR=/opt/models HF_HUB_DISABLE_XET=1 /opt/ai/bin/python /opt/local-ai/download_models.py \
+    && /opt/ai/bin/python -c "import urllib.request; urllib.request.urlretrieve('https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx', '/opt/models/birefnet_lite.onnx')"
 WORKDIR /app
 COPY --from=build /src/desktop/stage /app
 # Hugging Face runs containers as uid 1000 (the "node" user in this image).

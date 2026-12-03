@@ -17,7 +17,7 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), productId: uuid, variantId: uuid.nullable().default(null) }),
   z.object({ action: z.literal("variant"), itemId: uuid, variantId: uuid }),
   z.object({ action: z.literal("quantity"), itemId: uuid, quantity: z.number().int() }),
-  z.object({ action: z.literal("render"), idempotencyKey: z.string().min(8).max(80) }),
+  z.object({ action: z.literal("render"), idempotencyKey: z.string().min(8).max(80), style: z.enum(["products", "concept"]).default("products") }),
   z.object({ action: z.literal("share") }),
   z.object({ action: z.literal("revoke_share"), shareId: uuid }),
 ]);
@@ -48,7 +48,7 @@ export const POST = api<Ctx>(async (req, user, ctx) => {
     case "quantity":
       return { versionId: (await changeQuantity(user, versionId, a.itemId, a.quantity)).id };
     case "render":
-      return { jobId: (await requestRender(user, versionId, a.idempotencyKey)).id, versionId };
+      return { jobId: (await requestRender(user, versionId, a.idempotencyKey, a.style)).id, versionId };
     case "share": {
       await assertVersionAccess(user, versionId);
       const token = randomBytes(24).toString("base64url");

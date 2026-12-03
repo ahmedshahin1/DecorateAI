@@ -28,6 +28,12 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
   local engine rendered the room photo (door/window/floor kept) in ~65–110 s on a 4-core CPU.
 - Chat "replace … cheaper" → new version, total recalculated → "Update visualization" → new AI render.
 
+## Added in update 4 — real products in the picture
+- Renders now place the merchant's real product photos (cut out automatically, sized from real dimensions) into the
+  client's room photo, then a free AI blends light/shadows and the exact product pixels are restored.
+  Verified in the app: 6/6 products placed, `exact_products=true`, 70 s end-to-end on a 4-core CPU.
+- "AI concept" render kept as an option. Unit tests for the compositor (34 tests total).
+
 ## Added in update 3
 - **EGP pricing:** official Shaheen Farouk Designs price list imported — 779 EGP prices on 391 products, kept side by
   side with the 875 USD store prices (`product_prices`; never converted). Projects/catalog default to EGP for Egypt.

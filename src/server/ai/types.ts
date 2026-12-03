@@ -47,6 +47,8 @@ export type ImageRequest = {
   prompt: string;
   /** Caption-style prompt for diffusion models ("interior photo of a ... with ..."). */
   descriptivePrompt?: string;
+  /** design = restyle/furnish the room; harmonize = only blend light/shadows of an already-composed photo. */
+  mode?: "design" | "harmonize";
   /** First image = the room photo (data URI). Following = product reference images (URLs). */
   roomImageDataUri?: string;
   referenceImageUrls?: string[];
@@ -62,10 +64,12 @@ export type ImageResult = {
    * Honest fidelity label shown to users:
    * - reference_edit: the room photo + product photos were sent to an editing model
    * - room_edit: the room photo was edited/used for structure; products described in text
+   * - product_composite: the merchant's real product photos placed into the room photo, light blended by AI
+   * - product_composite_raw: the same without AI blending (no AI service available)
    * - text_only_concept: generated from text only; the room photo was NOT used
    * - demo_composite: deterministic local demo (tests); not AI
    */
-  fidelity: "reference_edit" | "room_edit" | "text_only_concept" | "demo_composite";
+  fidelity: "reference_edit" | "room_edit" | "text_only_concept" | "demo_composite" | "product_composite" | "product_composite_raw";
   provider: string;
   model: string;
   referencesUsed: number;

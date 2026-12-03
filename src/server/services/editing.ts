@@ -151,9 +151,9 @@ export async function changeQuantity(user: CurrentUser, versionId: string, itemI
   return deriveVersion(parent, user.id, items.map((i) => (i.id === itemId ? { ...i, quantity } : i)), `Set ${target.name_snapshot} quantity to ${quantity}`);
 }
 
-export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string) {
+export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string, style: "products" | "concept" = "products") {
   const access = await assertVersionAccess(user, versionId);
-  return enqueueJob({ kind: "render", userId: user.id, roomId: access.room_id, versionId, payload: { versionId }, idempotencyKey: `render:${versionId}:${idempotencyKey}` });
+  return enqueueJob({ kind: "render", userId: user.id, roomId: access.room_id, versionId, payload: { versionId, style }, idempotencyKey: `render:${style}:${versionId}:${idempotencyKey}` });
 }
 
 export type ChatResult = { reply: string; intent: string; versionId?: string; jobId?: string; alternatives?: { itemId: string; products: Candidate[] } };

@@ -9,6 +9,8 @@
  * Network/AI calls are never made inside a DB transaction.
  */
 import sharp from "sharp";
+import { bestCutout } from "../cutout";
+import { composeRoom, reapplyProducts, visibleDims, type PlacedItem } from "../compose";
 import { parseMajorToMinor } from "@/lib/currency";
 import { getFile, putFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
@@ -259,7 +261,9 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
 }
 
 /** Stage G: render a version's image from its saved items. */
-export async function renderVersion(job: JobRow, versionId: string): Promise<Record<string, unknown>> {
+export type RenderStyle = "products" | "concept";
+
+export async function renderVersion(job: JobRow, versionId: string, style: RenderStyle = "products"): Promise<Record<string, unknown>> {
   const provider = getImageProvider();
   const version = await getVersion(versionId);
   if (!version) throw new Error("Version not found");
@@ -281,8 +285,16 @@ export async function renderVersion(job: JobRow, versionId: string): Promise<Rec
     const a = attrs.find((x) => x.id === it.product_id);
     return { role: it.design_role ?? "decor item", name: it.name_snapshot, materials: a?.materials ?? [], colors: a?.colors ?? [], size: it.variant_label_snapshot, placement: it.placement };
   });
-  const withRefs = provider.info.capabilities.multipleReferenceImages > 0 && !!image;
   const size = renderSize(image?.width, image?.height);
+  // Default: the merchant's REAL product photos placed into the room photo (see compose.ts).
+  if (style === "products" && image && items.length && !provider.info.isMock) {
+    const done = await renderWithRealProducts(job, versionId, version.version_number, items, image.storage_path, size, provider).catch(async (e) => {
+      await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`Real-product render unavailable (${(e as Error).message.slice(0, 120)}); showing an AI concept instead.`])]);
+      return null;
+    });
+    if (done) return done;
+  }
+  const withRefs = provider.info.capabilities.multipleReferenceImages > 0 && !!image;
   const prompts = buildRenderPrompts({ concept: plan.concept ?? "", palette: plan.palette ?? [], roomType: brief.room_type ?? "room", items: visuals, withReferences: withRefs, styles: brief.styles ?? [] });
   const started = Date.now();
   try {
@@ -303,4 +315,92 @@ export async function renderVersion(job: JobRow, versionId: string): Promise<Rec
     await q("update design_versions set image_status='failed', warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`Visualization failed: ${(e as Error).message.slice(0, 160)}`])]);
     throw e;
   }
+}
+
+/** Instruction for the blending pass (editing models). */
+const HARMONIZE_PROMPT =
+  "This photo shows a room with real furniture products placed in it. Turn it into one realistic, professionally photographed interior: " +
+  "match the lighting, colour temperature and perspective, add natural contact shadows and soft floor reflections. " +
+  "Keep every piece of furniture exactly the same: same shape, proportions, colours, materials, patterns and position. " +
+  "Do not add, remove, replace or restyle any furniture. Keep the walls, windows, doors and floor unchanged.";
+
+/**
+ * Real-product render: cut out each product from its catalog photo, place it in the
+ * room photo (real sizes), let a free AI blend the light, then restore the exact
+ * product pixels. Works with no AI at all (returns the composed photo, labelled).
+ */
+async function renderWithRealProducts(
+  job: JobRow,
+  versionId: string,
+  versionNumber: number,
+  items: (ItemRow & { id: string })[],
+  roomPath: string,
+  size: { width: number; height: number },
+  provider: ReturnType<typeof getImageProvider>,
+): Promise<Record<string, unknown> | null> {
+  const started = Date.now();
+  await reportProgress(job.id, 76, "Cutting out the real products");
+  const placed: PlacedItem[] = [];
+  const missing: string[] = [];
+  for (const it of items) {
+    const imgs = [it.image_url_snapshot, ...(await q<{ url: string }>("select url from product_images where product_id=$1 order by position", [it.product_id])).map((r) => r.url)].filter((u): u is string => !!u);
+    const best = await bestCutout(imgs);
+    if (!best) {
+      missing.push(it.name_snapshot);
+      continue;
+    }
+    const dims = visibleDims(it.variant_label_snapshot);
+    const prod = await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null }>("select width_cm, height_cm, depth_cm from products where id=$1", [it.product_id]);
+    placed.push({
+      role: it.design_role ?? "decor",
+      cutout: best.cut.png,
+      cutW: best.cut.width,
+      cutH: best.cut.height,
+      widthCm: dims.widthCm ?? (prod ? Math.max(prod.width_cm ?? 0, prod.depth_cm ?? 0) || null : null),
+      heightCm: dims.heightCm ?? prod?.height_cm ?? null,
+      quantity: it.quantity,
+    });
+    await reportProgress(job.id, 76 + Math.round((placed.length / items.length) * 8), `Cutting out the real products (${placed.length}/${items.length})`);
+  }
+  if (!placed.length) return null;
+  await reportProgress(job.id, 86, "Placing the products in your room");
+  const room = await sharp(await getFile(roomPath)).rotate().jpeg().toBuffer();
+  const composed = await composeRoom(room, placed, size);
+
+  let finalImage = composed.image;
+  let fidelity: "product_composite" | "product_composite_raw" = "product_composite_raw";
+  let model = "compositor";
+  let providerId = "compositor";
+  let exact = true;
+  let tried: string[] = [];
+  if (provider && !provider.info.isMock) {
+    await reportProgress(job.id, 90, "Blending light and shadows");
+    try {
+      const blended = await provider.render({
+        mode: "harmonize",
+        prompt: HARMONIZE_PROMPT,
+        descriptivePrompt: "realistic professional interior photograph, natural daylight, soft realistic shadows under furniture, coherent lighting, high detail",
+        roomImageDataUri: `data:image/jpeg;base64,${composed.image.toString("base64")}`,
+        referenceImageUrls: [],
+        ...size,
+        seed: versionNumber,
+      });
+      const merged = await reapplyProducts(blended.bytes, composed.image, composed.productLayer, size);
+      finalImage = merged.image;
+      exact = merged.exactProducts;
+      fidelity = "product_composite";
+      model = blended.model;
+      providerId = blended.provider;
+      tried = (blended as { tried?: string[] }).tried ?? [];
+    } catch (e) {
+      tried = [(e as Error).message.slice(0, 300)];
+    }
+  }
+  const path = await putFile("renders", finalImage, "jpg");
+  const meta = { provider: providerId, model, fidelity, exact_products: exact, products_placed: placed.length, products_missing: missing, floor_y: composed.floorY, ms: Date.now() - started, tried };
+  await q("update design_versions set image_status='current', image_path=$2, image_meta=$3 where id=$1", [versionId, path, JSON.stringify(meta)]);
+  if (missing.length) {
+    await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`No clean product photo to place for: ${missing.join(", ")}.`])]);
+  }
+  return meta;
 }

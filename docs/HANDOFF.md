@@ -2,7 +2,9 @@
 
 **Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
 
-**Exact next task (still open):** product-photo fidelity — feed real product cut-outs to the renderer (e.g. paste
+**Done in update 4:** product-photo fidelity (real-product composite renders, `ai/cutout.ts`, `ai/compose.ts`).
+**Next:** smarter placement from room analysis (detect existing furniture/free floor), rugs/soft furnishings when the
+merchant sells them, per-item drag-to-move in the canvas. **Older note —** product-photo fidelity — feed real product cut-outs to the renderer (e.g. paste
 product images into a reference strip for FLUX Kontext, or IP-Adapter in local-ai/server.py), then CSV
 catalog import and merchant product editing. Founder: run `pnpm ai:setup` once on the PC.
 

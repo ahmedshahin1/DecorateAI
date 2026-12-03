@@ -12,6 +12,7 @@
 import sharp from "sharp";
 import { safeFetch } from "@/lib/safe-fetch";
 import type { ImageProvider, ImageRequest, ImageResult, ProviderInfo } from "../types";
+import { ProviderUnavailableError } from "./free-image";
 
 const NO_CAPS = { structuredOutput: false, imageInput: false, multipleReferenceImages: 0, imageEditing: false, maskEditing: false, imageGeneration: true, maxInputImagePx: 0 };
 
@@ -62,6 +63,8 @@ export class PollinationsAnonProvider implements ImageProvider {
   constructor(private cfg: { timeoutMs: number }) {}
 
   async render(req: ImageRequest): Promise<ImageResult> {
+    // Text-to-image cannot blend an existing photo; let the chain move on without a cooldown.
+    if (req.mode === "harmonize") throw new ProviderUnavailableError("text-only provider cannot blend a photo", 0);
     const prompt = req.prompt.slice(0, 1200);
     const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${req.width}&height=${req.height}&nologo=true&seed=${req.seed ?? 1}`;
     // Keyless tier: ~1 image / 45 s per IP and sometimes at capacity. Wait as instructed, max 3 tries.

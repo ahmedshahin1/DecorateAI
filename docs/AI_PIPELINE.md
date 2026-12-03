@@ -23,3 +23,16 @@ Free providers: Pollinations (key: free account), Gemini API free tier (OpenAI-c
 Image prompts are built from real catalog attributes (role + materials + colours + size), in two styles:
 instruction (editing models) and descriptive (diffusion). See `buildRenderPrompts` in `pipeline.ts`.
 Local engine API: `local-ai/server.py` (`/health`, `/render`), localhost only.
+
+## Real-product renders (default, since update 4)
+Stage G now shows the merchant's ACTUAL products instead of AI-invented furniture:
+1. `ai/cutout.ts` — for each item, scores the product's photos (plain studio backgrounds first; dimension drawings
+   and logos skipped), cuts the product out with **BiRefNet-lite** (MIT, ONNX via onnxruntime-node, CPU, no Python),
+   keeps the main object, caches the result per photo. Model (224 MB) downloads once; prefetched at app start.
+2. `ai/compose.ts` — finds the floor/wall line, derives px/cm from a 270 cm wall, sizes each product from its real
+   dimensions (variant label → product → typical size; height first), simple perspective, designer slots (coffee table
+   centre, side tables flanking it, lamps/plants framing, pendant from the ceiling, wall items on the wall), soft shadows.
+3. Blending — the free image chain gets `mode: "harmonize"` (FLUX Kontext / Qwen Edit / local engine at low strength;
+   text-only providers skip). Then `reapplyProducts` restores the exact product pixels when the AI kept positions.
+4. No AI available → the composed photo is used as is (`product_composite_raw`). Labels: `product_composite(_raw)`.
+"AI concept" (previous behaviour, illustrative furniture) remains available as a second button.

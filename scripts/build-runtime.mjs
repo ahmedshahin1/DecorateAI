@@ -15,7 +15,7 @@ const common = {
   sourcemap: false,
   logLevel: "warning",
   alias: { "@": src },
-  external: ["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg", "pg-native"],
+  external: ["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg", "pg-native", "onnxruntime-node"],
 };
 await build({ ...common, entryPoints: ["src/runtime/start.ts"], outfile: "dist/runtime.cjs" });
 await build({ ...common, entryPoints: ["src/runtime/server-entry.ts"], outfile: "dist/server-entry.cjs" });

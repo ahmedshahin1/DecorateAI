@@ -21,3 +21,6 @@
     runs on CPU with no account; canny edges of the room photo keep architecture. Tuned: strength 0.95,
     control 0.6 until 60% of steps, 6 LCM steps, guidance 1.8. Rejected: SDXL-Turbo (licence/size), FLUX locally (VRAM).
 12. **Model output is clipped, not rejected** (Zod transforms): free models return long strings; dropping a valid plan for that was wrong.
+13. **Real-product composite renders** (update 4): text prompts cannot reproduce a specific SKU, so renders paste the
+    merchant's own photos (BiRefNet-lite cut-outs, MIT) into the room photo at real sizes; AI is limited to blending
+    light, and product pixels are restored afterwards. Honest by construction; works even with no AI service.

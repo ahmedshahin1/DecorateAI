@@ -189,7 +189,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
 
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className={`space-y-4 ${tab === "design" ? "" : "hidden lg:block"}`}>
-          <Canvas state={state} t={t} busy={busy} onRender={() => edit({ action: "render", idempotencyKey: newKey() })} />
+          <Canvas state={state} t={t} busy={busy} onRender={(style) => edit({ action: "render", idempotencyKey: newKey(), style })} />
           {cur && <BudgetSummary cur={cur} t={t} money={money} />}
           <Versions state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
         </div>
@@ -238,12 +238,13 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   );
 }
 
-function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: boolean; onRender: () => void }) {
+function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: boolean; onRender: (style: "products" | "concept") => void }) {
   const cur = state.current;
   const [compare, setCompare] = useState(false);
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
-  const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string } | null;
+  const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
+  const isProducts = meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
     <section className="panel overflow-hidden">
@@ -270,11 +271,22 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
         {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
+        {after && isProducts && (
+          <p className="font-medium text-sage" data-testid="fidelity">
+            {t.realProducts}{meta?.fidelity === "product_composite" ? ` · ${t.blendedBy} ${meta.model}` : ` · ${t.notBlended}`}
+          </p>
+        )}
         {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
-        {after && <p className="text-muted">{t.conceptNote}</p>}
+        {after && <p className="text-muted">{isProducts ? t.productsNote : t.conceptNote}</p>}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
-            <button className="btn btn-primary btn-sm" onClick={onRender} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
+            <button className="btn btn-primary btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
+          )}
+          {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
+            <>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-products-btn">{t.renderProducts}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("concept")} disabled={busy} data-testid="render-concept-btn">{t.renderConcept}</button>
+            </>
           )}
           {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
           <span className="ms-auto text-muted">{t.planner}: {state.ai.planner} · {t.image}: {state.ai.image}</span>

@@ -124,6 +124,9 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       .catch((e) => log(`[import] failed: ${(e as Error).message} — it will retry on next start`));
   }
 
+  // Real-product renders need the cut-out model (~224 MB, once); fetch it in the background.
+  import("@/server/ai/cutout").then(({ prefetchCutoutModel }) => prefetchCutoutModel(log)).catch(() => {});
+
   // 4) Worker (same process)
   import("@/server/jobs/worker").then(({ runWorker }) => runWorker({ log: (m) => log(`[worker] ${m}`) })).catch((e) => log(`[worker] stopped: ${(e as Error).message}`));
 

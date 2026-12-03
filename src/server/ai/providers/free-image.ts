@@ -159,7 +159,15 @@ export class LocalDiffusionProvider implements ImageProvider {
       init: {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ image_b64: req.roomImageDataUri, prompt: (req.descriptivePrompt ?? req.prompt).slice(0, 1500), width, height, seed: req.seed ?? 1 }),
+        body: JSON.stringify({
+          image_b64: req.roomImageDataUri,
+          prompt: (req.descriptivePrompt ?? req.prompt).slice(0, 1500),
+          width,
+          height,
+          seed: req.seed ?? 1,
+          // harmonize: light touch that keeps the composed photo (and its edges) intact
+          ...(req.mode === "harmonize" ? { strength: 0.35, control_scale: 1.0, control_end: 1.0, steps: 8, guidance: 1.5 } : {}),
+        }),
       },
     });
     if (!res.ok) throw new ProviderUnavailableError(`local engine HTTP ${res.status}`, 60_000);
