@@ -34,7 +34,7 @@ import { detect, ROLE_QUERY, type Box, type Detection } from "./detect";
 import { boxIoU, samSegment } from "./sam";
 import { normalizeDims, piecesPerUnit, type Dims } from "@/server/catalog/product-dims";
 import { getFile } from "@/lib/storage";
-import { assessQuality, type AssetQuality } from "./asset-quality";
+import { assessQuality, QUALITY_VERSION, type AssetQuality } from "./asset-quality";
 import { completeAsset } from "./product-completion";
 import { engineStatus } from "./local-engine";
 
@@ -392,10 +392,11 @@ export async function getProductAsset(input: {
 async function qualityAndCompletion(a: ProductAsset, input: { productId: string; role: string; name: string; dims: Dims; variantKey?: string }, log: (m: string) => void): Promise<{ asset: Partial<ProductAsset>; png: Buffer | null }> {
   const cut = a.cutoutPath ? await getFile(a.cutoutPath) : null;
   if (!cut) return { asset: { qualityStatus: "needs_review" }, png: null };
-  if (a.qualityStatus === "ok") return { asset: {}, png: cut };
-  if (a.qualityStatus === "needs_review") return { asset: {}, png: null };
-  if (a.qualityStatus === "completed" && a.completedPath) return { asset: {}, png: await getFile(a.completedPath) };
-  const quality = a.quality && a.qualityStatus === "needs_completion" ? (a.quality as AssetQuality) : await assessQuality(cut, a, input.role);
+  const current = (a.quality as AssetQuality | null)?.version === QUALITY_VERSION;
+  if (current && a.qualityStatus === "ok") return { asset: {}, png: cut };
+  if (current && a.qualityStatus === "needs_review") return { asset: {}, png: null };
+  if (current && a.qualityStatus === "completed" && a.completedPath) return { asset: {}, png: await getFile(a.completedPath) };
+  const quality = current && a.quality && a.qualityStatus === "needs_completion" ? (a.quality as AssetQuality) : await assessQuality(cut, a, input.role);
   const save = (status: string, extra: { completedPath?: string | null; reconstruction?: unknown } = {}) =>
     q("update product_assets set quality_status=$4, quality=$5, completed_path=$6, reconstruction=$7 where product_id=$1 and source_url=$2 and pipeline_version=$3 and variant_key=$8", [
       input.productId, a.sourceUrl, ASSET_PIPELINE_VERSION, status, JSON.stringify(quality), extra.completedPath ?? null, JSON.stringify(extra.reconstruction ?? null), input.variantKey ?? "",

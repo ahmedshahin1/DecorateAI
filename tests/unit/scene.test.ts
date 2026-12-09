@@ -44,6 +44,19 @@ describe("asset quality gate", () => {
     const q = await assessQuality(await cutout("dust"), { hidden: null, notes: [] }, "side_table");
     expect(q.status).toBe("needs_review");
   });
+  it("rejects a cut-out that kept the wall behind the product (straight backdrop edges)", async () => {
+    const W = 200, H = 160;
+    const { data } = await sharp(await cutout("product", W, H)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    // A textured wall band down the left side and along the top, as when the mask spills onto the backdrop.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < 30 || y < 25) {
+      const i = (y * W + x) * 4;
+      data[i] = 60 + ((x * 7 + y * 3) % 40); data[i + 1] = 60; data[i + 2] = 60; data[i + 3] = 255;
+    }
+    const png = await sharp(data, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+    const q = await assessQuality(png, { hidden: null, notes: [] }, "pendant_light");
+    expect(q.status).toBe("needs_review");
+    expect(q.reasons.join(" ")).toMatch(/backdrop/);
+  });
   it("sends a product cut by the photo edge to completion", async () => {
     const q = await assessQuality(await cutout("product"), { hidden: { cutSides: ["bottom"], occluders: [] }, notes: [] }, "side_table");
     expect(q.status).toBe("needs_completion");

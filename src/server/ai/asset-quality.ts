@@ -13,10 +13,13 @@ import sharp from "sharp";
 import type { ProductAsset } from "./product-assets";
 
 export type QualityStatus = "ok" | "needs_completion" | "needs_review";
+/** Bump when the rules change: cached verdicts of an older version are re-assessed. */
+export const QUALITY_VERSION = 2;
 export type AssetQuality = {
+  version?: number;
   status: QualityStatus;
   reasons: string[];
-  metrics: { fill: number; jagged: number; soft: number; fragments: number; detail: number; dominant: number; hiddenShare: number; cutSides: string[] };
+  metrics: { straightEdges: number; fill: number; jagged: number; soft: number; fragments: number; detail: number; dominant: number; hiddenShare: number; cutSides: string[] };
 };
 
 /** Roles whose silhouette may legitimately fill its bounding box (flat or boxy objects). */
@@ -86,6 +89,18 @@ export async function assessQuality(png: Buffer, asset: Pick<ProductAsset, "hidd
   for (const o of asset.hidden?.occluders ?? []) for (let y = Math.max(0, o.y); y < Math.min(H, o.y + o.h); y++) for (let x = Math.max(0, o.x); x < Math.min(W, o.x + o.w); x++) if (!on(x, y)) hiddenPx++;
   const hiddenShare = hiddenPx / Math.max(1, W * H);
   const cutSides = asset.hidden?.cutSides ?? (asset.notes.some((n) => n.includes("touches the photo edge")) ? ["unknown"] : []);
+  // Straight opaque runs along the cut-out's box sides: a product outline touches its box in short arcs; a mask that
+  // captured the wall/backdrop runs straight along two or more sides (e.g. a pendant cut out with the wall behind it).
+  const run = (n: number, f: (i: number) => boolean) => {
+    let best = 0, cur = 0;
+    for (let i = 0; i < n; i++) {
+      cur = f(i) ? cur + 1 : 0;
+      if (cur > best) best = cur;
+    }
+    return best / Math.max(1, n);
+  };
+  const edges = { top: run(W, (i) => on(i, 0)), bottom: run(W, (i) => on(i, H - 1)), left: run(H, (i) => on(0, i)), right: run(H, (i) => on(W - 1, i)) };
+  const straight = Object.entries(edges).filter(([, v]) => v > 0.45);
 
   const reasons: string[] = [];
   if (fragments > 2 && !MULTIPART.has(role)) reasons.push(`silhouette is in ${fragments} pieces`);
@@ -93,6 +108,8 @@ export async function assessQuality(png: Buffer, asset: Pick<ProductAsset, "hidd
   if (jagged > (MULTIPART.has(role) ? 8 : 4.5)) reasons.push(`ragged outline (×${jagged.toFixed(1)} a smooth shape)`);
   if (softShare > 0.3) reasons.push(`${Math.round(softShare * 100)}% of the mask is uncertain (dithered/soft)`);
   if (fill > 0.93 && !BOXY.has(role)) reasons.push("cut-out fills its whole box — background probably not removed");
+  if (!BOXY.has(role) && (straight.length >= 2 || straight.some(([k, v]) => v > 0.75 && !(cutSides as string[]).includes(k))))
+    reasons.push(`straight backdrop edges on the ${straight.map(([k]) => k).join(" + ")} side — the mask includes the wall/background`);
   if (hiddenShare > 0.3) reasons.push(`${Math.round(hiddenShare * 100)}% of the product is hidden by other objects`);
   let status: QualityStatus = reasons.length ? "needs_review" : "ok";
   if (status === "ok" && (hiddenShare > 0.04 || cutSides.some((s) => s !== "unknown"))) {
@@ -100,5 +117,5 @@ export async function assessQuality(png: Buffer, asset: Pick<ProductAsset, "hidd
     if (hiddenShare > 0.04) reasons.push(`${Math.round(hiddenShare * 100)}% of the product box is hidden behind another object`);
     for (const s of cutSides) if (s !== "unknown") reasons.push(`cut by the photo's ${s} edge`);
   }
-  return { status, reasons, metrics: { fill: Number(fill.toFixed(3)), jagged: Number(jagged.toFixed(2)), soft: Number(softShare.toFixed(3)), fragments, detail: Number(detail.toFixed(1)), dominant: Number(dominant.toFixed(2)), hiddenShare: Number(hiddenShare.toFixed(3)), cutSides } };
+  return { status, reasons, version: QUALITY_VERSION, metrics: { straightEdges: straight.length, fill: Number(fill.toFixed(3)), jagged: Number(jagged.toFixed(2)), soft: Number(softShare.toFixed(3)), fragments, detail: Number(detail.toFixed(1)), dominant: Number(dominant.toFixed(2)), hiddenShare: Number(hiddenShare.toFixed(3)), cutSides } };
 }
