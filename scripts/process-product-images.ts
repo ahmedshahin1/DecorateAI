@@ -11,6 +11,7 @@
 import "@/config/load-env";
 import { q } from "@/server/db";
 import { dimsFor, getProductAsset } from "@/server/ai/product-assets";
+import { assetVariant, productSemantics } from "@/server/catalog/product-semantics";
 
 const arg = (k: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -35,7 +36,7 @@ const products = await q<{ id: string; name_en: string; design_role: string | nu
   params,
 );
 console.log(`processing ${products.length} products…`);
-const tally = { ready: 0, ambiguous: 0, unusable: 0, missing: 0 };
+const tally = { ready: 0, ambiguous: 0, unusable: 0, missing: 0, review: 0 };
 let n = 0;
 for (const p of products) {
   n++;
@@ -48,14 +49,22 @@ for (const p of products) {
   }
   const t = Date.now();
   try {
-    const res = await getProductAsset({ productId: p.id, role, name: p.name_en, urls, dims: dimsFor(role, p.label, p) });
+    // Same product understanding as a design item (variant naming one piece of a set → its own one-piece asset).
+    const sem = productSemantics({ name: p.name_en, categoryRole: p.design_role, variantLabel: p.label });
+    if (!sem.placeable) {
+      console.log(`[${n}/${products.length}] ${p.name_en}: skipped — ${sem.conflicts.join("; ")}`);
+      continue;
+    }
+    const res = await getProductAsset({ productId: p.id, role: sem.role, name: p.name_en, urls, dims: dimsFor(sem.role, p.label, p), ...assetVariant(sem, p.name_en) });
     const s = res.best?.status ?? "unusable";
     tally[s]++;
-    console.log(`[${n}/${products.length}] ${p.name_en}: ${res.best ? `${res.best.classification}, ${s} (${res.best.confidence})` : "no usable photo"} — ${res.all.length} photo(s), ${Math.round((Date.now() - t) / 1000)} s`);
+    const quality = res.best?.qualityStatus ?? (res.all.some((a) => a.qualityStatus === "needs_review") ? "needs_review" : "-");
+    if (quality === "needs_review") tally.review++;
+    console.log(`[${n}/${products.length}] ${p.name_en}: ${res.best ? `${res.best.classification}, ${s} (${res.best.confidence})` : "no usable photo"} · quality ${quality} — ${res.all.length} photo(s), ${Math.round((Date.now() - t) / 1000)} s`);
   } catch (e) {
     tally.unusable++;
     console.log(`[${n}/${products.length}] ${p.name_en}: failed — ${(e as Error).message.slice(0, 120)}`);
   }
 }
-console.log(`\nreadiness: ${tally.ready} ready · ${tally.ambiguous} ambiguous · ${tally.unusable} unusable · ${tally.missing} without photos`);
+console.log(`\nreadiness: ${tally.ready} ready · ${tally.ambiguous} ambiguous · ${tally.unusable} unusable · ${tally.missing} without photos · ${tally.review} need review (cut-out rejected by the quality gate)`);
 process.exit(0);

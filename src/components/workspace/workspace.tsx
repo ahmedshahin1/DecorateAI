@@ -244,7 +244,7 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
   const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
-  const isProducts = meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
+  const isProducts = meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
     <section className="panel overflow-hidden">
@@ -274,11 +274,16 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         {after && isProducts && (
           <p className="font-medium text-sage" data-testid="fidelity">
             {t.realProducts}
-            {meta?.fidelity === "product_composite_raw" ? ` · ${t.notBlended}` : meta?.exact_products === false ? ` · ${t.redrawnBy} ${meta?.model}` : ` · ${t.blendedBy} ${meta?.model}`}
+            {meta?.fidelity === "scene_refined" ? ` · ${t.sceneRefined}` : ` · ${t.basicPreview}${meta?.fidelity === "product_composite_raw" ? "" : meta?.exact_products === false ? ` (${t.redrawnBy} ${meta?.model})` : ` (${t.blendedBy} ${meta?.model})`}`}
           </p>
         )}
         {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
-        {after && <p className="text-muted">{isProducts ? t.productsNote : t.conceptNote}</p>}
+        {after && <p className="text-muted">{isProducts ? (meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
+        {after && isProducts && (cur?.image_meta as { placement?: { illustrative?: { label: string }[] } } | null)?.placement?.illustrative?.length ? (
+          <p className="text-muted" data-testid="illustrative">
+            {t.illustrative}: {(cur!.image_meta as { placement: { illustrative: { label: string }[] } }).placement.illustrative.map((x) => x.label).join(", ")}
+          </p>
+        ) : null}
         {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (

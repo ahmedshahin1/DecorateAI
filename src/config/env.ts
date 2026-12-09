@@ -25,6 +25,11 @@ const schema = z.object({
   HF_TOKEN: z.string().optional().default(""),
   /** Local image engine started by `pnpm ai:local` (local-ai/server.py). */
   LOCAL_AI_URL: z.string().default("http://127.0.0.1:7861"),
+  /** Real-product renders: catalog_only = merchant products only; complete_interior = also illustrative
+   *  (non-catalog, never priced) furniture such as a sofa and a rug drawn by the local engine. */
+  INTERIOR_MODE: z.enum(["catalog_only", "complete_interior"]).default("complete_interior"),
+  /** Local refinement pass timeout (CPU passes take 1–3 min; a GPU takes seconds). */
+  LOCAL_AI_REFINE_TIMEOUT_MS: z.coerce.number().int().default(900000),
   POLLINATIONS_API_KEY: z.string().optional().default(""),
   POLLINATIONS_IMAGE_MODEL: z.string().default("black-forest-labs/flux.2-klein-4b"),
   GENERATION_CREDIT_COST: z.coerce.number().int().min(0).default(1),

@@ -15,6 +15,10 @@ import { planPlacement, validatePlan, type PlanInput } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
 import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
+import { engineStatus } from "../local-engine";
+import { planIllustrative, renderScene, type InteriorMode } from "../scene-render";
+import { assetVariant, fitsRoom, productSemantics } from "@/server/catalog/product-semantics";
+import { env } from "@/config/env";
 import { parseMajorToMinor } from "@/lib/currency";
 import { getFile, putFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
@@ -292,7 +296,7 @@ export async function renderVersion(job: JobRow, versionId: string, style: Rende
   const size = renderSize(image?.width, image?.height);
   // Default: the merchant's REAL product photos placed into the room photo (see compose.ts).
   if (style === "products" && image && items.length && !provider.info.isMock) {
-    const done = await renderWithRealProducts(job, versionId, version.version_number, items, image.storage_path, size, provider).catch(async (e) => {
+    const done = await renderWithRealProducts(job, versionId, version.version_number, items, image.storage_path, size, provider, { roomType: brief.room_type ?? "living_room", style: (brief.styles ?? []).join(", ") || "modern" }).catch(async (e) => {
       await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`Real-product render unavailable (${(e as Error).message.slice(0, 120)}); showing an AI concept instead.`])]);
       return null;
     });
@@ -349,27 +353,46 @@ async function renderWithRealProducts(
   roomPath: string,
   size: { width: number; height: number },
   provider: ReturnType<typeof getImageProvider>,
+  ctx: { roomType: string; style: string; mode?: InteriorMode } = { roomType: "living_room", style: "modern" },
 ): Promise<Record<string, unknown> | null> {
+  const mode: InteriorMode = ctx.mode ?? env().INTERIOR_MODE;
   const started = Date.now();
   await reportProgress(job.id, 76, "Preparing the real product photos");
   const inputs: PlanInput[] = [];
   const cutouts = new Map<string, Buffer>();
-  const assetInfo = new Map<string, { classification: string; status: string; confidence: number; method: string; notes: string[] }>();
+  const assetInfo = new Map<string, { classification: string; status: string; confidence: number; method: string; notes: string[]; quality?: string | null; reconstruction?: unknown }>();
   const missing: string[] = [];
+  const review: string[] = [];
+  const notPlaced: string[] = [];
   let done = 0;
   for (const it of items) {
-    const role = it.design_role ?? "decor";
+    // Product understanding first (function, mount, room fit) — a sink is not a bowl, a sconce goes on a wall.
+    const sem = productSemantics({ name: it.name_snapshot, categoryRole: it.design_role ?? "decor", variantLabel: it.variant_label_snapshot });
+    const fit = fitsRoom(sem, ctx.roomType);
+    if (!sem.placeable || !fit.ok) {
+      notPlaced.push(`${it.name_snapshot}: ${fit.reason ?? "not a placeable product"} — not placed in the picture.`);
+      continue;
+    }
+    const role = sem.role;
     const imgs = [it.image_url_snapshot, ...(await q<{ url: string }>("select url from product_images where product_id=$1 order by position", [it.product_id])).map((r) => r.url)].filter((u): u is string => !!u);
     const prod = it.product_id ? await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null }>("select width_cm::float, height_cm::float, depth_cm::float from products where id=$1", [it.product_id]) : null;
     const dims = dimsFor(role, it.variant_label_snapshot, prod);
     let png: Buffer | null = null;
     let asset: PlanInput["asset"] = null;
     if (it.product_id) {
-      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims }).catch(() => null);
+      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims, ...assetVariant(sem, it.name_snapshot) }).catch(() => null);
+      if (res && !res.best && res.all.some((a) => a.qualityStatus === "needs_review")) {
+        // Every photo failed the quality gate: never fall back to a whole-photo cut-out (it would be broken too).
+        review.push(it.name_snapshot);
+        continue;
+      }
       if (res?.best && res.png) {
         png = res.png;
         asset = { aspect: res.best.aspect, widthPx: res.best.widthPx, heightPx: res.best.heightPx, classification: res.best.classification, status: res.best.status, confidence: res.best.confidence };
-        assetInfo.set(it.id, { classification: res.best.classification, status: res.best.status, confidence: res.best.confidence, method: res.best.method, notes: res.best.notes });
+        assetInfo.set(it.id, {
+          classification: res.best.classification, status: res.best.status, confidence: res.best.confidence, method: res.best.method, notes: res.best.notes,
+          quality: res.best.qualityStatus ?? null, reconstruction: res.best.reconstruction ?? null,
+        });
       }
     }
     if (!png) {
@@ -396,19 +419,51 @@ async function renderWithRealProducts(
   const room = await sharp(await getFile(roomPath)).rotate().jpeg().toBuffer();
   const geometry = await analyzeRoomGeometry(room, size);
   await reportProgress(job.id, 88, "Placing every product at its real size");
-  const plan = planPlacement(geometry, inputs);
+  let plan = planPlacement(geometry, inputs);
+  // Refined scene render needs the local engine (free, on this machine). Without it: the basic preview.
+  const engine = await engineStatus();
+  const illustrative = engine.ok && mode === "complete_interior" ? planIllustrative(geometry, plan, ctx.roomType, inputs.map((i) => i.role)) : [];
+  const reserved = illustrative.filter((x) => x.kind === "sofa").map((x) => x.footprint);
+  if (reserved.length) plan = planPlacement(geometry, inputs, { reserved });
   const validation = validatePlan(geometry, plan, inputs);
   const composed = await renderPlan(room, geometry, plan, cutouts, { debug: true });
   const debugPath = composed.debug ? await putFile("renders", composed.debug, "jpg") : null;
 
   let finalImage = composed.image;
-  let fidelity: "product_composite" | "product_composite_raw" = "product_composite_raw";
+  let fidelity: "scene_refined" | "product_composite" | "product_composite_raw" = "product_composite_raw";
   let model = "compositor";
   let providerId = "compositor";
   let exact = true;
   let tried: string[] = [];
   const extraWarnings: string[] = [];
-  if (provider && !provider.info.isMock) {
+  let scene: Awaited<ReturnType<typeof renderScene>> | null = null;
+  if (engine.ok) {
+    // A CPU engine pass can take minutes: keep the job's lease alive between progress steps.
+    let last: [number, string] = [90, "Building the scene (local AI)"];
+    const beat = setInterval(() => void reportProgress(job.id, last[0], last[1]).catch(() => {}), 60_000);
+    try {
+      scene = await renderScene({
+        room, g: geometry, plan, cutouts, mode, illustrative, style: ctx.style, seed: versionNumber,
+        onProgress: (pct, msg) => {
+          last = [pct, msg];
+          return reportProgress(job.id, pct, msg);
+        },
+      });
+      finalImage = scene.image;
+      fidelity = "scene_refined";
+      model = scene.model;
+      providerId = "local";
+      exact = !scene.validation.identity.some((x) => !x.ok && !x.corrected);
+    } catch (e) {
+      tried.push(`local scene refinement: ${(e as Error).message.slice(0, 200)}`);
+      extraWarnings.push(`Basic preview: the local AI refinement failed (${(e as Error).message.slice(0, 80)}).`);
+    } finally {
+      clearInterval(beat);
+    }
+  } else {
+    extraWarnings.push(`Basic preview: product photos placed without scene refinement — ${engine.reason ?? "local AI engine unavailable"}.`);
+  }
+  if (!scene && provider && !provider.info.isMock) {
     await reportProgress(job.id, 90, "Blending light and shadows");
     try {
       const blended = await provider.render({
@@ -478,9 +533,21 @@ async function renderWithRealProducts(
     })),
     validation: { score: validation.score, checks_ok: validation.checks.filter((c) => c.ok).length, checks_total: validation.checks.length, warnings: validation.warnings },
     debug_path: debugPath,
+    mode,
+    // Scene representation: one entry per physical instance (quantity = distinct instances).
+    scene_instances: plan.items.flatMap((it) =>
+      it.instances.map((x) => ({
+        instance_id: `${it.key}#${x.index}`, product_id: it.productId, item_id: it.key, role: it.role,
+        position_cm: { x: Math.round(x.X), z: Math.round(x.Z) }, rotation: x.orientation, size_cm: { w: it.dims.widthCm, d: it.dims.depthCm, h: it.dims.heightCm },
+        anchor: x.mount, zone: x.zone, depth_cm: Math.round(x.Z), screen_px: x.rect, confidence: it.confidence,
+      })),
+    ),
+    // Non-catalog furniture drawn only to complete the room: not for sale, no price, no link.
+    illustrative: (scene?.illustrative ?? []).map((x) => ({ kind: x.kind, label: x.label, size_cm: { w: Math.round(x.w), d: Math.round(x.d), h: Math.round(x.h) }, for_sale: false })),
+    scene: scene ? { validation: scene.validation, seconds: scene.seconds, device: engine.device } : null,
   };
   const meta = {
-    provider: providerId, model, fidelity, exact_products: exact,
+    provider: providerId, model, fidelity, exact_products: exact, render_quality: scene ? "refined" : "basic_preview",
     products_placed: composed.drawn, products_missing: missing,
     room_objects: placement.geometry.objects, floor_y: geometry.floorY,
     placement, ms: Date.now() - started, tried,
@@ -488,7 +555,9 @@ async function renderWithRealProducts(
   // User-facing warnings: what was not shown as asked (details are in the Placement panel).
   const important = validation.warnings.filter((w) => PLACEMENT_WARNING.test(w)).slice(0, 6);
   if (missing.length) important.unshift(`No clean product photo to place for: ${missing.join(", ")}.`);
-  important.push(...extraWarnings);
+  if (review.length) important.unshift(`Product photo needs review (cut-out failed the quality check, not placed): ${review.join(", ")}.`);
+  important.unshift(...notPlaced);
+  important.push(...extraWarnings, ...(scene?.validation.warnings ?? []).slice(0, 4));
   // A re-render replaces the previous render's warnings instead of piling them up; the design's own warnings
   // (budget, catalog limitations) are kept.
   const prev = await q1<{ warnings: string[] | null }>("select warnings from design_versions where id=$1", [versionId]);
@@ -499,4 +568,4 @@ async function renderWithRealProducts(
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
-const RENDER_WARNING = /^(No clean product photo to place|The AI light-blending|Real-product render unavailable|Visualization failed)/;
+const RENDER_WARNING = /^(No clean product photo to place|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;

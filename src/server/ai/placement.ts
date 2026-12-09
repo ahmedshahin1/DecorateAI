@@ -131,7 +131,13 @@ export function sizeInstance(input: PlanInput, pxPerCm: number): { w: number; h:
   return { w: Math.max(6, Math.round(wCm * pxPerCm)), h: Math.max(6, Math.round(hCm * pxPerCm)), fit, conflict };
 }
 
-export function planPlacement(g: RoomGeometry, inputs: PlanInput[]): PlacementPlan {
+export type Footprint = { x0: number; x1: number; z0: number; z1: number };
+
+/**
+ * @param opts.reserved floor footprints (cm) already taken by something that is not a catalog product (e.g. an
+ *   illustrative sofa in "complete interior" mode); catalog pieces avoid them like placed furniture.
+ */
+export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[] } = {}): PlacementPlan {
   const warnings: string[] = [];
   const placed: Placed[] = [];
   const span = g.wallZ - g.nearZ;
@@ -235,6 +241,11 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[]): PlacementPl
           const fp = { x0: inst.footprint.x0 - FLOOR_CLEARANCE_CM, x1: inst.footprint.x1 + FLOOR_CLEARANCE_CM, z0: inst.footprint.z0 - FLOOR_CLEARANCE_CM, z1: inst.footprint.z1 + FLOOR_CLEARANCE_CM };
           if (placed.some((p) => p.inst.footprint && p.inst.mount === "floor" && overlaps(fp, p.inst.footprint))) pen += 100;
           if (furnitureFootprints.some((f) => overlaps(inst.footprint!, f))) pen += 60;
+          if ((opts.reserved ?? []).some((f) => overlaps(fp, f))) pen += 100;
+          // Hidden behind a nearer piece already placed (e.g. a floor lamp behind a side table): readable
+          // groups need every product visible, so heavy occlusion costs like a collision.
+          const hidden = placed.filter((p) => p.inst.mount === "floor" && p.inst.Z < inst.Z).reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect)), 0) / Math.max(1, inst.rect.w * inst.rect.h);
+          if (hidden > 0.35) pen += 60 * hidden;
           if (doorZones.some((z) => overlaps(inst.footprint!, z))) pen += 40;
           if (!onFloor(inst.X, inst.footprint.z0) || !onFloor(inst.footprint.x0, inst.footprint.z0) || !onFloor(inst.footprint.x1, inst.footprint.z0)) pen += 50;
           if (inst.footprint.z1 > g.wallZ + 2) pen += 50;

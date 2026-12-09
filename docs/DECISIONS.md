@@ -42,3 +42,18 @@
     a floor edge hidden by furniture) once set a 469 cm camera height and shrank every product. Doors must be
     door-shaped, a hidden floor edge falls back to the frame width, and camera height stays within 90–220 cm.
     Catalog sizes follow the same rule: unusual merchant values are used and flagged; only impossible ones are replaced.
+20. **Generative refinement around real pixels, not 3-D meshes** (update 7): single-photo 3-D models (TripoSR, SF3D,
+    Hunyuan3D-2) need a CUDA GPU and invent the unseen sides; re-rendered meshes also lose the merchant's exact
+    pixels. The scene engine instead places the real cut-outs in a depth-calibrated scene and lets the local
+    SD-1.5 + depth/edge ControlNet engine inpaint only contact zones, outlines and illustrative furniture; product
+    interiors are kept and relit, with an identity check that restores the original pixels when a piece drifts.
+21. **A broken cut-out is never placed** (update 7): the asset quality gate rejects flat-colour, fragmented or ragged
+    masks; another authentic photo is tried, else the product is listed as "needs review" (no whole-photo fallback).
+    Hidden parts are only estimated when the estimate validates, and are labelled as estimated geometry.
+22. **Illustrative furniture is labelled and unpriced** (update 7): `INTERIOR_MODE=complete_interior` (default) may add a
+    sofa/rug the catalog does not sell so the room reads as finished; it is listed as "not a catalog product", has no
+    price or link and never enters the subtotal. `catalog_only` turns it off.
+23. **Product semantics before placement** (update 7): category + name + variant decide function, mount and allowed
+    rooms. A variant naming a different object wins ("Mirror Only", "1 Wall Sconce") and gets its own one-piece asset
+    (`product_assets.variant_key`); sinks/fountains/samples never land in the wrong room.
+

@@ -1,4 +1,18 @@
-# Status — 2026-12-09 (update 6)
+# Status — 2026-12-09 (update 7)
+
+## Added in update 7 — photorealistic scene engine (all local, $0)
+- Product understanding before placement: function, mount and allowed rooms from category + name + variant;
+  conflicts flagged (68 catalog products), samples/test listings never placed, wrong-room products not placed.
+- Asset quality gate: broken cut-outs (flat colour, fragments, ragged edges) are never placed — other authentic
+  photos are tried, else "needs review". Hidden/cut-off parts are estimated by the local engine only when the
+  estimate validates, labelled "estimated visual geometry".
+- Per-variant asset cache ("1 Wall Sconce" of a set = one sconce, not the set).
+- Scene renderer: depth-calibrated proxy geometry + masked inpainting with depth + edge ControlNet; illustrative
+  sofa/rug in `complete_interior` mode (labelled, unpriced); product pixels kept and relit; room pixels outside the
+  edit masks unchanged; identity / count / grounding / halo / invented-object validation.
+- App: `fidelity=scene_refined` when the local engine runs; otherwise the old output, now labelled "Basic preview".
+- CPU (this container, no GPU): ≈ 3–4 min per refined render. See AI_PIPELINE.md "Update 7".
+
 
 ## Added in update 6 — product placement that respects quantity, size and the room (all local, $0)
 - Product photos are classified (isolated / styled scene / several pieces / set) and ONE matching piece is cut out

@@ -66,10 +66,12 @@ export type ImageResult = {
    * - room_edit: the room photo was edited/used for structure; products described in text
    * - product_composite: the merchant's real product photos placed into the room photo, light blended by AI
    * - product_composite_raw: the same without AI blending (no AI service available)
+   * - scene_refined: the real product photos placed in a 3-D-calibrated scene and refined by the local engine
+   *   (depth/edge-guided inpainting of contact zones and illustrative furniture; product pixels kept, relit)
    * - text_only_concept: generated from text only; the room photo was NOT used
    * - demo_composite: deterministic local demo (tests); not AI
    */
-  fidelity: "reference_edit" | "room_edit" | "text_only_concept" | "demo_composite" | "product_composite" | "product_composite_raw";
+  fidelity: "reference_edit" | "room_edit" | "text_only_concept" | "demo_composite" | "product_composite" | "product_composite_raw" | "scene_refined";
   provider: string;
   model: string;
   referencesUsed: number;

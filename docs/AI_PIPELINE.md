@@ -71,3 +71,36 @@ Tools: `pnpm catalog:process-images [--role …] [--limit N]` (batch preprocessi
 Memory: onnxruntime sessions run without the per-shape memory arena (it grew by GBs per photo); peak ≈ 2.6 GB.
 A re-render replaces the previous render's warnings on the version (design warnings such as budget notes are kept).
 
+
+### Update 7 — photorealistic scene engine (local, $0)
+The update-6 output was a planner + flat compositor: product photos pasted with drop shadows, optionally lightened by
+CPU img2img with the products re-pasted on top (so still flat). Update 7 keeps the planner and adds real product
+understanding, an asset quality gate with amodal completion, and a depth-guided generative scene pass.
+
+| Stage | File | What it does |
+|---|---|---|
+| Product understanding | `catalog/product-semantics.ts` | Role, function, mount (floor/wall/ceiling/table), allowed rooms, outdoor, set, placeable — from category + name + variant + description. A variant that names another object wins over the category ("Mirror Only" → mirror, "1 Wall Sconce" → wall light) and the conflict is recorded; sinks only in bathrooms, fountains outdoors/entrances; samples/test listings are never placed. `fitsRoom` rejects products that do not belong in the room (shown as a warning, not placed). |
+| Asset quality gate | `ai/asset-quality.ts` | From the cut-out's alpha + colours: fragments, ragged edges, soft (semi-transparent) share, box fill, colour detail. `ok` / `needs_completion` (cut by the photo edge or hidden behind another object, from `product_assets.hidden`) / `needs_review` (never placed; another authentic photo is tried, up to 3). |
+| Amodal completion | `ai/product-completion.ts` | Hidden part estimated by the local engine (SD-1.5 inpaint, edge ControlNet on the visible outline, white studio background), re-segmented by BiRefNet; only pixels inside the hidden region are added, visible merchant pixels never change. Validated (added part connects to the product, ≤ 60 % estimated, segmenter still agrees with the visible part ≥ 85 %, proportions not further from the catalog size). Stored as `completed_path` + `reconstruction` {method, confidence, estimatedShare, label "estimated visual geometry"}. |
+| Asset library | `product_assets` (migration 0004) | Per product photo + pipeline version: source hash, hidden parts, quality status/metrics, completed reference, reconstruction method/confidence, supported mounts, viewing angle. Reused across renders and edits. `pnpm catalog:process-images` preprocesses a group. |
+| Complete interior | `ai/scene-render.ts: planIllustrative` | `INTERIOR_MODE=complete_interior` (default) adds clearly labelled, unpriced illustrative furniture the catalog does not sell (a sofa behind the coffee table, a rug under the group); the planner then re-plans the catalog pieces around the reserved sofa footprint. `catalog_only` adds nothing. |
+| Scene render | `ai/scene-render.ts: renderScene` | C1 far catalog pieces → C2 illustrative furniture generated in place: masked inpaint guided by a **depth map of 3-D proxy boxes** (back rest, arms, seat) calibrated to the room's Depth-Anything map (least-squares fit on floor pixels) + room edges → C3 near pieces → D refinement: inpaint only the contact zones / product outlines (depth + edge ControlNet), product interiors kept as known content and **relit** (low-frequency luminance transfer from the refined pass, clamped). Room pixels outside the masks are byte-identical. |
+| Validation | `renderScene` (V) | Per piece identity (gradient correlation ≥ 0.8, colour shift < 22, else the original pixels are restored, relit only — one bounded correction), room preserved outside the edit masks (% changed), halo ring, floor contact darkening, Grounding DINO count check (placed vs recognisable) and invented-object check. Stored in `image_meta.placement.scene`. |
+| Engine | `local-ai/server.py` `/inpaint`, `ai/local-engine.ts` | LCM-Dreamshaper v7 + MultiControlNet [depth `control_v11f1p_sd15_depth`, canny]; CUDA when present, else CPU. Requests are cached on disk (`storage/engine-cache/<sha1>.png`), so re-rendering an unchanged scene or replacing one product only recomputes what changed. node:http with a long timeout (CPU passes exceed fetch's 300 s header limit). |
+
+Labels: `fidelity=scene_refined` ("scene refined by the local AI") vs `product_composite*` ("basic preview — product
+photos placed, no scene refinement"). Without the engine the app falls back to the basic preview and says so.
+Illustrative items are listed under the picture as "Illustrative, not catalog products (not for sale, not priced)".
+Scene representation per instance (`image_meta.placement.scene_instances`): instance id, product, position (cm),
+rotation, size, anchor/mount, zone, depth, screen box, confidence.
+
+**3-D reconstruction (assessed from the published requirements, not installed or benchmarked here):** TripoSR (MIT),
+Stable Fast 3D (Stability community licence, free under $1M revenue) and Hunyuan3D-2 (Tencent community licence, not
+licensed in the EU/UK/South Korea) build a mesh from ONE photo. They target CUDA GPUs (about 6 GB VRAM for TripoSR /
+SF3D, more for Hunyuan3D-2 with textures); from a single product photo the unseen sides are guessed and blurred, and a
+re-rendered mesh loses the exact merchant pixels that make the product recognisable. Decorate therefore uses
+depth-aware generative refinement around the real photo pixels and does not claim true 3-D. A GPU machine can add
+TripoSR later behind the asset library (`product_assets`, optional mesh field).
+
+**Measured (this container: 4 CPU cores, 15 GB RAM, no GPU):** illustrative pass ≈ 120 s, refinement pass ≈ 70 s at
+768×576 (8 LCM steps); ≈ 3–4 min per refined render, ~10× faster on a mid-range CUDA GPU.

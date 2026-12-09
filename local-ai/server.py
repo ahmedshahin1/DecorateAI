@@ -11,6 +11,8 @@ Start:   python local-ai/server.py            (listens on 127.0.0.1:7861)
 API:     GET  /health
          POST /render  JSON {image_b64, prompt, negative_prompt?, width?, height?,
                              steps?, strength?, control_scale?, seed?}
+         POST /inpaint JSON {image_b64, mask_b64, depth_b64?, prompt, strength?, depth_scale?,
+                             edge_scale?, ...}  masked generation (depth + edge ControlNets)
          ->   image/png  (headers: X-Model, X-Device, X-Seconds)
 
 Security: binds to localhost only; inputs are size-limited; no file paths or
@@ -36,6 +38,7 @@ BASE_MODEL = os.environ.get("LOCAL_AI_BASE_MODEL", "SimianLuo/LCM_Dreamshaper_v7
 CONTROLNET = os.environ.get("LOCAL_AI_CONTROLNET", "lllyasviel/control_v11p_sd15_canny")
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 DTYPE = torch.float16 if DEVICE == "cuda" else torch.float32
+CONTROLNET_DEPTH = os.environ.get("LOCAL_AI_CONTROLNET_DEPTH", "lllyasviel/control_v11f1p_sd15_depth")
 MAX_B64 = 16 * 1024 * 1024
 
 if DEVICE == "cpu":
@@ -80,6 +83,55 @@ def canny_edges(img: Image.Image, low: int = 60, high: int = 160) -> Image.Image
     return Image.fromarray((edges * 255).astype(np.uint8)).convert("RGB")
 
 
+_inpaint = None
+
+
+def get_inpaint():
+    """Masked generation with depth + edge ControlNets, sharing the loaded SD weights (+0.7 GB for depth)."""
+    global _inpaint
+    if _inpaint is None:
+        from diffusers import ControlNetModel, StableDiffusionControlNetInpaintPipeline
+        from diffusers.pipelines.controlnet import MultiControlNetModel
+
+        base = get_pipe()
+        depth = ControlNetModel.from_pretrained(CONTROLNET_DEPTH, cache_dir=MODELS_DIR, torch_dtype=DTYPE, variant="fp16")
+        comps = {k: v for k, v in base.components.items() if k != "controlnet"}
+        pipe = StableDiffusionControlNetInpaintPipeline(**comps, controlnet=MultiControlNetModel([depth, base.controlnet]))
+        pipe.set_progress_bar_config(disable=True)
+        pipe.to(DEVICE)
+        _inpaint = pipe
+    return _inpaint
+
+
+def _decode(b64: str, mode: str) -> Image.Image:
+    raw = base64.b64decode(b64.split(",")[-1], validate=False)
+    return ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert(mode)
+
+
+class InpaintRequest(BaseModel):
+    """Regenerates only the white part of `mask_b64`, guided by a depth map (near = white) and the image edges.
+
+    Used for: (1) illustrative furniture drawn into proxy boxes (strength 1), (2) harmonising the light,
+    contact shadows and edges around placed products (strength ~0.45), (3) completing hidden parts of a
+    product photo (amodal completion; the result is labelled estimated geometry by the caller).
+    """
+
+    image_b64: str = Field(max_length=MAX_B64)
+    mask_b64: str = Field(max_length=MAX_B64)
+    depth_b64: str | None = Field(default=None, max_length=MAX_B64)
+    prompt: str = Field(max_length=2000)
+    negative_prompt: str = Field(default="blurry, distorted, deformed, floating furniture, duplicate objects, text, watermark, people, cartoon, low quality", max_length=1000)
+    width: int = Field(default=768, ge=256, le=1024)
+    height: int = Field(default=576, ge=256, le=1024)
+    steps: int = Field(default=6, ge=2, le=12)
+    strength: float = Field(default=1.0, ge=0.2, le=1.0)
+    depth_scale: float = Field(default=0.7, ge=0.0, le=1.5)
+    edge_scale: float = Field(default=0.5, ge=0.0, le=1.5)
+    edges_outside_mask_only: bool = True  # free the model inside the mask (e.g. a sofa over floor boards)
+    guidance: float = Field(default=1.6, ge=1.0, le=4.0)
+    seed: int = Field(default=1, ge=0, le=2**31 - 1)
+
+
 class RenderRequest(BaseModel):
     image_b64: str = Field(max_length=MAX_B64)
     prompt: str = Field(max_length=2000)
@@ -99,7 +151,7 @@ app = FastAPI(title="Decorate local image engine")
 
 @app.get("/health")
 def health():
-    return {"ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None}
+    return {"ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None, "inpaint": True, "inpaint_loaded": _inpaint is not None}
 
 
 @app.post("/render")
@@ -135,6 +187,48 @@ def render(req: RenderRequest):
         content=buf.getvalue(),
         media_type="image/png",
         headers={"X-Model": "lcm-dreamshaper-v7+controlnet-canny", "X-Device": DEVICE, "X-Seconds": f"{time.time() - started:.1f}"},
+    )
+
+
+@app.post("/inpaint")
+def inpaint(req: InpaintRequest):
+    try:
+        img = _decode(req.image_b64, "RGB")
+        mask = _decode(req.mask_b64, "L")
+        depth = _decode(req.depth_b64, "RGB") if req.depth_b64 else None
+    except Exception:
+        raise HTTPException(status_code=422, detail="Invalid image")
+    w, h = (req.width // 8) * 8, (req.height // 8) * 8
+    img = img.resize((w, h), Image.LANCZOS)
+    mask = mask.resize((w, h), Image.BILINEAR)
+    edges = canny_edges(img)
+    if req.edges_outside_mask_only:
+        keep = np.asarray(mask, dtype=np.float32) < 128
+        edges = Image.fromarray((np.asarray(edges)[:, :, 0] * keep).astype(np.uint8)).convert("RGB")
+    depth_img = depth.resize((w, h), Image.BILINEAR) if depth is not None else Image.new("RGB", (w, h), (128, 128, 128))
+    started = time.time()
+    with _lock:
+        pipe = get_inpaint()
+        out = pipe(
+            prompt=req.prompt,
+            negative_prompt=req.negative_prompt,
+            image=img,
+            mask_image=mask,
+            control_image=[depth_img, edges],
+            num_inference_steps=req.steps,
+            strength=req.strength,
+            guidance_scale=req.guidance,
+            controlnet_conditioning_scale=[req.depth_scale if depth is not None else 0.0, req.edge_scale],
+            generator=torch.Generator(device="cpu").manual_seed(req.seed),
+            width=w,
+            height=h,
+        ).images[0]
+    buf = io.BytesIO()
+    out.save(buf, format="PNG")
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/png",
+        headers={"X-Model": "lcm-dreamshaper-v7+controlnet-depth+canny (masked)", "X-Device": DEVICE, "X-Seconds": f"{time.time() - started:.1f}"},
     )
 
 

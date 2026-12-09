@@ -16,7 +16,7 @@ import { matchColour, meanColour } from "./compose";
 import type { Instance, PlacementPlan } from "./placement";
 import { floorToImage, pointAt, type RoomGeometry } from "./room-geometry";
 
-type Layer = { input: Buffer; left: number; top: number };
+export type Layer = { input: Buffer; left: number; top: number };
 
 const esc = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 
@@ -31,7 +31,7 @@ async function clipped(img: Buffer, x: number, y: number, w: number, h: number, 
 }
 
 /** Projected footprint polygon (image px) of a floor instance. */
-function footprintPolygon(g: RoomGeometry, inst: Instance): [number, number][] | null {
+export function footprintPolygon(g: RoomGeometry, inst: Instance): [number, number][] | null {
   const f = inst.footprint;
   if (!f) return null;
   return ([[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]] as const).map(([X, Z]) => {
@@ -78,8 +78,8 @@ export async function renderPlan(
   g: RoomGeometry,
   plan: PlacementPlan,
   cutouts: Map<string, Buffer>, // item key → RGBA PNG
-  opts: { debug?: boolean } = {},
-): Promise<{ image: Buffer; productLayer: Buffer; debug: Buffer | null; drawn: number }> {
+  opts: { debug?: boolean; only?: (inst: Instance) => boolean } = {},
+): Promise<{ image: Buffer; productLayer: Buffer; debug: Buffer | null; drawn: number; instances: { key: string; index: number; layer: Layer }[] }> {
   const { W, H } = g;
   const room = await sharp(roomJpeg).rotate().resize(W, H, { fit: "cover" }).jpeg({ quality: 92 }).toBuffer();
   const floorTone = await meanColour(room, { x: W * 0.2, y: g.floorY + (H - g.floorY) * 0.3, w: W * 0.6, h: Math.max(4, (H - g.floorY) * 0.4) });
@@ -89,6 +89,7 @@ export async function renderPlan(
   type Draw = { key: string; inst: Instance; z: number; role: string };
   const draws: Draw[] = [];
   for (const it of plan.items) for (const inst of it.instances) {
+    if (opts.only && !opts.only(inst)) continue;
     // Painter's order: far → near. Wall items first; pieces on a table just after that table.
     const z = inst.mount === "wall" ? 1e6 : inst.mount === "surface" ? inst.Z - 0.5 : inst.mount === "ceiling" ? inst.Z - 0.25 : inst.Z;
     draws.push({ key: it.key, inst, z, role: it.role });
@@ -99,6 +100,7 @@ export async function renderPlan(
   const shadowSvg: string[] = [];
   const layers: Layer[] = [];
   const productLayers: Layer[] = [];
+  const instanceLayers: { key: string; index: number; layer: Layer }[] = [];
   let drawn = 0;
   for (const d of draws) {
     const src = cutouts.get(d.key);
@@ -135,12 +137,13 @@ export async function renderPlan(
     if (!layer) continue;
     layers.push(layer);
     productLayers.push(layer);
+    instanceLayers.push({ key: d.key, index: d.inst.index, layer });
     drawn++;
   }
   const image = await sharp(room).composite(layers).jpeg({ quality: 92 }).toBuffer();
   const productLayer = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(productLayers).png().toBuffer();
   const debug = opts.debug ? await debugOverlay(image, g, plan) : null;
-  return { image, productLayer, debug, drawn };
+  return { image, productLayer, debug, drawn, instances: instanceLayers };
 }
 
 /** Debug view: what the planner measured and decided. */

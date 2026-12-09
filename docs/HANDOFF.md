@@ -2,6 +2,18 @@
 
 **Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 7 (2026-12-09): photorealistic scene engine (local, $0).** Product semantics
+(`catalog/product-semantics.ts`), asset quality gate (`ai/asset-quality.ts`), amodal completion of hidden product
+parts (`ai/product-completion.ts`), asset library columns + per-variant cache (migrations 0004/0005), local engine
+`/inpaint` with depth + edge ControlNet (`local-ai/server.py`, `ai/local-engine.ts`), scene renderer with illustrative
+furniture, depth-proxy guidance, relit product pixels and validation (`ai/scene-render.ts`), wired into
+`renderWithRealProducts` (fidelity `scene_refined`; "Basic preview" label when the engine is off). See AI_PIPELINE.md
+"Update 7". Founder: `pnpm ai:setup` (downloads the depth ControlNet, ~0.7 GB) then `pnpm ai:local`.
+**Next for the scene engine:** GPU run on the founder's PC (CUDA is picked up automatically; expect ~20 s instead of
+~3–4 min), angle-matched product photos, chairs rotated toward the table (needs side views), TripoSR meshes on a GPU
+machine behind `product_assets`, per-region re-render on product replacement (today the engine cache only skips
+unchanged passes).
+
 **Done in update 6 (2026-12-09): product-placement pipeline.** Photo classification + one-piece segmentation
 (`ai/product-assets.ts`, `ai/sam.ts`, table `product_assets`), dimension normalisation (`catalog/product-dims.ts`),
 room geometry in cm (`ai/room-geometry.ts`), quantity-aware planner + validation (`ai/placement.ts`), renderer with

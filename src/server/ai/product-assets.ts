@@ -34,9 +34,12 @@ import { detect, ROLE_QUERY, type Box, type Detection } from "./detect";
 import { boxIoU, samSegment } from "./sam";
 import { normalizeDims, piecesPerUnit, type Dims } from "@/server/catalog/product-dims";
 import { getFile } from "@/lib/storage";
+import { assessQuality, type AssetQuality } from "./asset-quality";
+import { completeAsset } from "./product-completion";
+import { engineStatus } from "./local-engine";
 
 /** Bump when the processing logic changes: old rows are ignored and photos are re-processed. */
-export const ASSET_PIPELINE_VERSION = 5;
+export const ASSET_PIPELINE_VERSION = 6;
 const MAX_SIDE = 1400;
 const LEGGED = new Set(["coffee_table", "side_table", "dining_table", "console", "counter", "seating"]);
 const FLOOR_STANDING = new Set([...LEGGED, "floor_lamp", "planter", "fountain", "fireplace"]);
@@ -62,6 +65,13 @@ export type ProductAsset = {
   aspect: number;
   method: string;
   notes: string[];
+  /** Parts of the product the photo does not show: sides cut by the photo edge, boxes of objects in front. */
+  hidden?: { cutSides: ("left" | "top" | "right" | "bottom")[]; occluders: { x: number; y: number; w: number; h: number }[] } | null;
+  sourceHash?: string | null;
+  qualityStatus?: string | null;
+  quality?: unknown;
+  completedPath?: string | null;
+  reconstruction?: unknown;
 };
 
 /** Non-maximum suppression: drop boxes that mostly repeat a higher-scoring one. */
@@ -144,14 +154,14 @@ const statusFor = (c: number): AssetStatus => (c >= 0.55 ? "ready" : c >= 0.35 ?
 /** Processes ONE photo into a product reference (no DB). Exported for the evaluation script. */
 export async function processPhoto(
   photo: Buffer,
-  ctx: { role: string; name: string; dims: Dims },
+  ctx: { role: string; name: string; dims: Dims; isSet?: boolean },
   opts: { refine?: boolean } = {},
 ): Promise<{ asset: Omit<ProductAsset, "productId" | "sourceUrl" | "cutoutPath">; png: Buffer | null }> {
   // Normalise: EXIF rotation, flatten transparency, bounded size (speed; plenty for references).
   const { data: base, info } = await sharp(photo).rotate().flatten({ background: "#ffffff" }).resize(MAX_SIDE, MAX_SIDE, { fit: "inside", withoutEnlargement: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height;
   const jpeg = await sharp(base, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
-  const isSet = /\bset\b/i.test(ctx.name) || piecesPerUnit(ctx.name) > 1;
+  const isSet = ctx.isSet ?? (/\bset\b/i.test(ctx.name) || piecesPerUnit(ctx.name) > 1);
   const query = ROLE_QUERY[ctx.role] ?? "a piece of furniture";
   // Sequential on purpose: two detector runs in parallel double peak memory.
   const targets = await detect(jpeg, [query], 0.25);
@@ -244,30 +254,55 @@ export async function processPhoto(
     return inFront ? Math.max(m, interArea(o.box, unionBox) / Math.max(1, area(unionBox))) : m;
   }, 0);
   const cut = [unionBox.xmin < W * 0.01, unionBox.ymin < H * 0.01, unionBox.xmax > W * 0.99, unionBox.ymax > H * 0.99].filter(Boolean).length > 0 ? 1 : 0;
+  // What the photo hides, in cut-out pixel coordinates (used by the completion stage).
+  const ox = cx0 + left, oy = cy0 + top;
+  const cutSides = (["left", "top", "right", "bottom"] as const).filter((_, k) => [unionBox.xmin < W * 0.01, unionBox.ymin < H * 0.01, unionBox.xmax > W * 0.99, unionBox.ymax > H * 0.99][k]);
+  const occluders = others
+    .filter((o) => o.box.ymax >= unionBox.ymax - (unionBox.ymax - unionBox.ymin) * 0.1 && interArea(o.box, unionBox) > area(unionBox) * 0.03)
+    .map((o) => {
+      const x0 = Math.max(o.box.xmin, unionBox.xmin) - ox, y0 = Math.max(o.box.ymin, unionBox.ymin) - oy;
+      const x1 = Math.min(o.box.xmax, unionBox.xmax) - ox, y1 = Math.min(o.box.ymax, unionBox.ymax) - oy;
+      return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+    })
+    .filter((b) => b.w > 4 && b.h > 4);
+  const hidden = { cutSides: [...cutSides], occluders };
   const aspect = heightPx / widthPx;
   const expectedAspect = cls.classification === "set" || HANGING.has(ctx.role) || !ctx.dims.heightCm || !ctx.dims.widthCm || ctx.dims.approximate ? null : ctx.dims.heightCm / ctx.dims.widthCm;
   const conf = assetConfidence({ detScore, boxFit, occlusion, cut, aspect, expectedAspect, classification: cls.classification });
   const notes = [...cls.notes, ...conf.notes];
   return {
-    asset: { classification: cls.classification, targetCount: cls.targetCount, objectCount, box: unionBox, widthPx, heightPx, aspect, status: statusFor(conf.confidence), confidence: Number(conf.confidence.toFixed(3)), method, notes },
+    asset: { classification: cls.classification, targetCount: cls.targetCount, objectCount, box: unionBox, widthPx, heightPx, aspect, status: statusFor(conf.confidence), confidence: Number(conf.confidence.toFixed(3)), method, notes, hidden },
     png,
   };
 }
 
 const assetsDir = () => resolve(env().STORAGE_DIR, "product-assets");
 
-type Row = { source_url: string; status: AssetStatus; classification: AssetClass; target_count: number; object_count: number; confidence: number; box: Box | null; cutout_path: string | null; width_px: number; height_px: number; aspect: number; method: string; notes: string[] };
+type Row = { source_url: string; status: AssetStatus; classification: AssetClass; target_count: number; object_count: number; confidence: number; box: Box | null; cutout_path: string | null; width_px: number; height_px: number; aspect: number; method: string; notes: string[]; hidden: ProductAsset["hidden"]; source_hash: string | null; quality_status: string | null; quality: unknown; completed_path: string | null; reconstruction: unknown };
 const fromRow = (productId: string, r: Row): ProductAsset => ({
   productId, sourceUrl: r.source_url, status: r.status, classification: r.classification, targetCount: r.target_count, objectCount: r.object_count,
   confidence: Number(r.confidence), box: r.box, cutoutPath: r.cutout_path, widthPx: r.width_px ?? 0, heightPx: r.height_px ?? 0, aspect: Number(r.aspect ?? 0), method: r.method, notes: r.notes ?? [],
+  hidden: r.hidden, sourceHash: r.source_hash, qualityStatus: r.quality_status, quality: r.quality, completedPath: r.completed_path, reconstruction: r.reconstruction,
 });
 
 /** Processes (or loads) every photo of a product and returns the best usable asset, or null. */
-export async function getProductAsset(input: { productId: string; role: string; name: string; urls: string[]; dims: Dims; log?: (m: string) => void }): Promise<{ best: ProductAsset | null; all: ProductAsset[]; png: Buffer | null }> {
+export async function getProductAsset(input: {
+  productId: string;
+  role: string;
+  name: string;
+  urls: string[];
+  dims: Dims;
+  /** Non-empty when the variant is one piece of a set ("1 Wall Sconce"): its own cached reference, one piece. */
+  variantKey?: string;
+  isSet?: boolean;
+  log?: (m: string) => void;
+}): Promise<{ best: ProductAsset | null; all: ProductAsset[]; png: Buffer | null; quality?: AssetQuality }> {
   const urls = [...new Set(input.urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, 4);
-  const existing = await q<Row>("select * from product_assets where product_id=$1 and pipeline_version=$2", [input.productId, ASSET_PIPELINE_VERSION]);
+  const vk = input.variantKey ?? "";
+  const isSet = input.isSet ?? /\bset\b/i.test(input.name);
+  const existing = await q<Row>("select * from product_assets where product_id=$1 and pipeline_version=$2 and variant_key=$3", [input.productId, ASSET_PIPELINE_VERSION, vk]);
   const all: ProductAsset[] = existing.map((r) => fromRow(input.productId, r));
-  const ctx = { role: input.role, name: input.name, dims: input.dims };
+  const ctx = { role: input.role, name: input.name, dims: input.dims, isSet };
   const fetchPhoto = async (url: string) => {
     // Two attempts: a photo that fails once (timeout, reset) must not silently drop out of the comparison.
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -284,7 +319,7 @@ export async function getProductAsset(input: { productId: string; role: string; 
   };
   // Pass 1 (fast): detect + classify + SAM every photo. Stop early once a clean, confident photo is found.
   // "Clean" = confident, one piece, and (when the variant size is known) the same proportions as that size.
-  const range = HANGING.has(input.role) || /\bset\b/i.test(input.name) ? null : aspectRange(input.dims, input.role);
+  const range = HANGING.has(input.role) || isSet ? null : aspectRange(input.dims, input.role);
   const good = (a: ProductAsset) => a.status === "ready" && a.confidence >= 0.85 && a.targetCount === 1 && (!range || aspectDeviation(a.aspect, range) < 0.1);
   for (const url of urls.filter((u) => !existing.some((r) => r.source_url === u))) {
     if (all.some(good)) break;
@@ -292,14 +327,14 @@ export async function getProductAsset(input: { productId: string; role: string; 
       const photo = await fetchPhoto(url);
       if (!photo) continue;
       const { asset, png } = await processPhoto(photo, ctx, { refine: false });
-      all.push(await saveAsset(input.productId, url, asset, png));
+      all.push(await saveAsset(input.productId, url, asset, png, photo, vk));
       input.log?.(`${input.name}: ${url.split("/").pop()} → ${asset.classification}, ${asset.status} (${asset.confidence})`);
     } catch (e) {
       input.log?.(`${input.name}: ${url.split("/").pop()} failed: ${(e as Error).message.slice(0, 100)}`);
     }
   }
   await q("update products set placement_dims=$2 where id=$1", [input.productId, JSON.stringify(input.dims)]).catch(() => {});
-  const best0 = pickBest(all, urls, input.dims, input.name, input.role);
+  const best0 = pickBest(all, urls, input.dims, input.name, input.role, isSet);
   let best = best0;
   // Pass 2 (slow, once): refine the chosen photo's edges with BiRefNet.
   if (best && best.method === "sam:fast") {
@@ -308,7 +343,7 @@ export async function getProductAsset(input: { productId: string; role: string; 
       if (photo) {
         const { asset, png } = await processPhoto(photo, ctx, { refine: true });
         if (png && asset.status !== "unusable") {
-          const refined = await saveAsset(input.productId, best.sourceUrl, asset, png);
+          const refined = await saveAsset(input.productId, best.sourceUrl, asset, png, photo, vk);
           all.splice(all.indexOf(best), 1, refined);
           best = refined;
           input.log?.(`${input.name}: edges refined (${asset.method})`);
@@ -318,16 +353,94 @@ export async function getProductAsset(input: { productId: string; role: string; 
       input.log?.(`${input.name}: edge refinement skipped: ${(e as Error).message.slice(0, 100)}`);
     }
   }
-  const png = best?.cutoutPath ? await getFile(best.cutoutPath) : null;
-  return { best, all, png };
+  // Pass 3: quality gate + completion. A broken cut-out is never placed: another authentic photo is tried
+  // (bounded), and a product whose photos are all broken is returned with best=null and the reasons.
+  let png: Buffer | null = null;
+  let tried = 0;
+  while (best && tried < 3) {
+    tried++;
+    const res = await qualityAndCompletion(best, input, (m) => input.log?.(m));
+    Object.assign(best, res.asset);
+    if (res.png) {
+      png = res.png;
+      break;
+    }
+    // Rejected: process the photos not yet tried, then re-pick among the rest.
+    for (const url of urls.filter((u) => !all.some((a) => a.sourceUrl === u))) {
+      const photo = await fetchPhoto(url).catch(() => null);
+      if (!photo) continue;
+      try {
+        const { asset, png: p } = await processPhoto(photo, ctx, { refine: true });
+        all.push(await saveAsset(input.productId, url, asset, p, photo, vk));
+        input.log?.(`${input.name}: alternative photo ${url.split("/").pop()} → ${asset.classification}, ${asset.status}`);
+        break;
+      } catch (e) {
+        input.log?.(`${input.name}: ${url.split("/").pop()} failed: ${(e as Error).message.slice(0, 100)}`);
+      }
+    }
+    best = pickBest(all, urls, input.dims, input.name, input.role, isSet);
+  }
+  if (best && !png) best = null;
+  return { best, all, png, quality: all.find((a) => a.quality)?.quality as AssetQuality | undefined };
+}
+
+/**
+ * Quality gate for one asset (cached in the row). ok → the cut-out; needs_completion → the completed reference
+ * when the local engine can estimate the hidden part and the estimate validates, else the cut-out with the
+ * status kept (the pipeline warns); needs_review → null.
+ */
+async function qualityAndCompletion(a: ProductAsset, input: { productId: string; role: string; name: string; dims: Dims; variantKey?: string }, log: (m: string) => void): Promise<{ asset: Partial<ProductAsset>; png: Buffer | null }> {
+  const cut = a.cutoutPath ? await getFile(a.cutoutPath) : null;
+  if (!cut) return { asset: { qualityStatus: "needs_review" }, png: null };
+  if (a.qualityStatus === "ok") return { asset: {}, png: cut };
+  if (a.qualityStatus === "needs_review") return { asset: {}, png: null };
+  if (a.qualityStatus === "completed" && a.completedPath) return { asset: {}, png: await getFile(a.completedPath) };
+  const quality = a.quality && a.qualityStatus === "needs_completion" ? (a.quality as AssetQuality) : await assessQuality(cut, a, input.role);
+  const save = (status: string, extra: { completedPath?: string | null; reconstruction?: unknown } = {}) =>
+    q("update product_assets set quality_status=$4, quality=$5, completed_path=$6, reconstruction=$7 where product_id=$1 and source_url=$2 and pipeline_version=$3 and variant_key=$8", [
+      input.productId, a.sourceUrl, ASSET_PIPELINE_VERSION, status, JSON.stringify(quality), extra.completedPath ?? null, JSON.stringify(extra.reconstruction ?? null), input.variantKey ?? "",
+    ]).catch(() => {});
+  if (quality.status === "ok") {
+    await save("ok");
+    return { asset: { qualityStatus: "ok", quality }, png: cut };
+  }
+  if (quality.status === "needs_review") {
+    log(`${input.name}: ${a.sourceUrl.split("/").pop()} rejected by the quality gate — ${quality.reasons.join("; ")}`);
+    await save("needs_review");
+    return { asset: { qualityStatus: "needs_review", quality }, png: null };
+  }
+  // needs_completion
+  const engine = await engineStatus();
+  if (!engine.ok) {
+    await save("needs_completion");
+    log(`${input.name}: part of the product is hidden in the photo; local engine offline — placed as photographed`);
+    return { asset: { qualityStatus: "needs_completion", quality }, png: cut };
+  }
+  const range = aspectRange(input.dims, input.role);
+  const sem = (await import("@/server/catalog/product-semantics")).productSemantics({ name: input.name, categoryRole: input.role });
+  const c = await completeAsset(cut, a, { name: input.name, role: input.role, functionText: sem.function, expectedAspect: range ? Math.sqrt(range[0] * range[1]) : null }).catch((e) => {
+    log(`${input.name}: completion failed: ${(e as Error).message.slice(0, 100)}`);
+    return null;
+  });
+  if (c?.ok && c.png) {
+    const completedPath = a.cutoutPath!.replace(/\.png$/, "-completed.png");
+    await writeFile(resolve(env().STORAGE_DIR, completedPath), c.png);
+    const reconstruction = { method: c.method, confidence: c.confidence, estimatedShare: c.estimatedShare, estimated: true, label: "estimated visual geometry", notes: c.notes };
+    await save("completed", { completedPath, reconstruction });
+    log(`${input.name}: hidden part completed (${Math.round(c.estimatedShare * 100)}% estimated, confidence ${c.confidence})`);
+    return { asset: { qualityStatus: "completed", quality, completedPath, reconstruction }, png: c.png };
+  }
+  log(`${input.name}: completion not reliable — ${(c?.notes ?? ["engine error"]).join("; ")}`);
+  await save("needs_review", { reconstruction: { method: c?.method ?? "sd-inpaint", rejected: c?.notes ?? ["engine error"] } });
+  return { asset: { qualityStatus: "needs_review", quality }, png: null };
 }
 
 /**
  * Best reference for a design item: usable before ambiguous, then confidence, with a bonus for the merchant's
  * featured (first) photo, for clean isolated shots, and for proportions matching the requested variant size.
  */
-export function pickBest(all: ProductAsset[], urls: string[], dims: Dims, name: string, role = ""): ProductAsset | null {
-  const range = HANGING.has(role) || /\bset\b/i.test(name) ? null : aspectRange(dims, role);
+export function pickBest(all: ProductAsset[], urls: string[], dims: Dims, name: string, role = "", isSet = /\bset\b/i.test(name)): ProductAsset | null {
+  const range = HANGING.has(role) || isSet ? null : aspectRange(dims, role);
   // Seating is photographed from many angles, so its proportions say less about the variant.
   const weight = role === "seating" ? 0.25 : 1;
   const rank = (a: ProductAsset) =>
@@ -336,7 +449,7 @@ export function pickBest(all: ProductAsset[], urls: string[], dims: Dims, name: 
     (urls.indexOf(a.sourceUrl) === 0 ? 0.12 : 0) + // the merchant's featured photo shows THE product
     (a.classification === "isolated" ? 0.05 : 0) -
     (range && a.aspect > 0 && a.classification !== "set" ? weight * Math.min(1.5, aspectDeviation(a.aspect, range)) : 0);
-  return all.filter((a) => a.status !== "unusable" && a.cutoutPath).sort((a, b) => rank(b) - rank(a))[0] ?? null;
+  return all.filter((a) => a.status !== "unusable" && a.cutoutPath && a.qualityStatus !== "needs_review").sort((a, b) => rank(b) - rank(a))[0] ?? null;
 }
 
 /**
@@ -355,22 +468,24 @@ export function aspectRange(dims: Dims, role: string): [number, number] | null {
 export const aspectDeviation = (aspect: number, [lo, hi]: [number, number]) => (aspect < lo ? Math.log(lo / aspect) : aspect > hi ? Math.log(aspect / hi) : 0);
 
 /** Stores the cut-out PNG and the asset row (one row per product photo and pipeline version). */
-async function saveAsset(productId: string, url: string, asset: Omit<ProductAsset, "productId" | "sourceUrl" | "cutoutPath">, png: Buffer | null): Promise<ProductAsset> {
+async function saveAsset(productId: string, url: string, asset: Omit<ProductAsset, "productId" | "sourceUrl" | "cutoutPath">, png: Buffer | null, photo?: Buffer, variantKey = ""): Promise<ProductAsset> {
+  const sourceHash = photo ? createHash("sha1").update(photo).digest("hex") : (asset.sourceHash ?? null);
   let cutoutPath: string | null = null;
   if (png) {
     mkdirSync(join(assetsDir(), productId), { recursive: true });
-    cutoutPath = join("product-assets", productId, `${createHash("sha1").update(url).digest("hex").slice(0, 16)}-v${ASSET_PIPELINE_VERSION}.png`).replace(/\\/g, "/");
+    cutoutPath = join("product-assets", productId, `${createHash("sha1").update(variantKey + url).digest("hex").slice(0, 16)}-v${ASSET_PIPELINE_VERSION}.png`).replace(/\\/g, "/");
     await writeFile(resolve(env().STORAGE_DIR, cutoutPath), png);
   }
   await q(
-    `insert into product_assets(product_id, source_url, pipeline_version, status, classification, target_count, object_count, confidence, box, cutout_path, width_px, height_px, aspect, method, notes)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-     on conflict (product_id, source_url, pipeline_version) do update set status=excluded.status, classification=excluded.classification, target_count=excluded.target_count,
+    `insert into product_assets(product_id, source_url, pipeline_version, status, classification, target_count, object_count, confidence, box, cutout_path, width_px, height_px, aspect, method, notes, hidden, source_hash, variant_key)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+     on conflict (product_id, variant_key, source_url, pipeline_version) do update set status=excluded.status, classification=excluded.classification, target_count=excluded.target_count,
        object_count=excluded.object_count, confidence=excluded.confidence, box=excluded.box, cutout_path=excluded.cutout_path, width_px=excluded.width_px,
-       height_px=excluded.height_px, aspect=excluded.aspect, method=excluded.method, notes=excluded.notes, processed_at=now()`,
-    [productId, url, ASSET_PIPELINE_VERSION, asset.status, asset.classification, asset.targetCount, asset.objectCount, asset.confidence, JSON.stringify(asset.box), cutoutPath, asset.widthPx, asset.heightPx, asset.aspect, asset.method, JSON.stringify(asset.notes)],
+       height_px=excluded.height_px, aspect=excluded.aspect, method=excluded.method, notes=excluded.notes, hidden=excluded.hidden, source_hash=excluded.source_hash,
+       quality_status=null, quality=null, completed_path=null, reconstruction=null, processed_at=now()`,
+    [productId, url, ASSET_PIPELINE_VERSION, asset.status, asset.classification, asset.targetCount, asset.objectCount, asset.confidence, JSON.stringify(asset.box), cutoutPath, asset.widthPx, asset.heightPx, asset.aspect, asset.method, JSON.stringify(asset.notes), JSON.stringify(asset.hidden ?? null), sourceHash, variantKey],
   );
-  return { ...asset, productId, sourceUrl: url, cutoutPath };
+  return { ...asset, productId, sourceUrl: url, cutoutPath, sourceHash, qualityStatus: null, quality: null, completedPath: null, reconstruction: null };
 }
 
 /** Normalised dims + readiness for one design item (used by the planner). */

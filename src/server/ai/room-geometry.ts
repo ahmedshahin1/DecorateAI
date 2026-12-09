@@ -161,7 +161,7 @@ async function sameSurface(img: Buffer, W: number, H: number, y0: number, y1: nu
 }
 
 /** Relative inverse depth (0..1, larger = closer) at the photo's size. */
-async function depthMap(room: Buffer, W: number, H: number): Promise<Float32Array | null> {
+export async function depthMap(room: Buffer, W: number, H: number): Promise<Float32Array | null> {
   try {
     const t = await tf();
     const pipe = await depthModel();
