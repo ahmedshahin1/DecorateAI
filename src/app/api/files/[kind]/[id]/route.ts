@@ -20,7 +20,9 @@ export const GET = api<{ params: Promise<{ kind: string; id: string }> }>(async 
     path = new URL(req.url).searchParams.get("thumb") ? img.thumb_path : img.storage_path;
   } else if (kind === "design") {
     await assertVersionAccess(user, id);
-    path = (await q1<{ image_path: string | null }>("select image_path from design_versions where id=$1", [id]))?.image_path ?? null;
+    const v = await q1<{ image_path: string | null; image_meta: { placement?: { debug_path?: string | null } } | null }>("select image_path, image_meta from design_versions where id=$1", [id]);
+    // ?variant=debug → the placement debug overlay (floor, horizon, footprints, scale) for the same version.
+    path = new URL(req.url).searchParams.get("variant") === "debug" ? v?.image_meta?.placement?.debug_path ?? null : v?.image_path ?? null;
   }
   if (!path) throw new HttpError(404, "Not found");
   const bytes = await getFile(path);

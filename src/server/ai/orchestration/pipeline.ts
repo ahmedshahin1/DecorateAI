@@ -10,8 +10,11 @@
  */
 import sharp from "sharp";
 import { bestCutout, productInstanceCutout } from "../cutout";
-import { detect } from "../detect";
-import { composeRoom, reapplyProducts, visibleDims, type PlacedItem, type RoomObstacle } from "../compose";
+import { productAlignmentError, reapplyProducts } from "../compose";
+import { planPlacement, validatePlan, type PlanInput } from "../placement";
+import { prepareCutout, renderPlan } from "../plan-render";
+import { dimsFor, getProductAsset } from "../product-assets";
+import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
 import { parseMajorToMinor } from "@/lib/currency";
 import { getFile, putFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
@@ -327,9 +330,16 @@ const HARMONIZE_PROMPT =
   "Do not add, remove, replace or restyle any furniture. Keep the walls, windows, doors and floor unchanged.";
 
 /**
- * Real-product render: cut out each product from its catalog photo, place it in the
- * room photo (real sizes), let a free AI blend the light, then restore the exact
- * product pixels. Works with no AI at all (returns the composed photo, labelled).
+ * Real-product render (placement pipeline, see docs/AI_PIPELINE.md "Product placement"):
+ *   1. product references: each product photo is classified (isolated / staged scene / several pieces / set)
+ *      and ONE piece is segmented (Grounding DINO + SAM + BiRefNet edges) → product_assets (cached);
+ *   2. sizes: the chosen variant's catalog dimensions, validated and normalised (product-dims.ts);
+ *   3. room: depth + edges + doors → floor plane, horizon, camera height, free floor, obstacles;
+ *   4. plan: every unit of every product (quantity) placed in real centimetres, scaled by perspective;
+ *   5. validation (counts, sizes, collisions, floor contact, ambiguity) → warnings shown to the user;
+ *   6. render (shadows from real footprints) → optional free AI light blending (kept only if the AI kept
+ *      every product where it was placed).
+ * Works with no AI service at all (returns the composed photo, labelled as such).
  */
 async function renderWithRealProducts(
   job: JobRow,
@@ -341,43 +351,55 @@ async function renderWithRealProducts(
   provider: ReturnType<typeof getImageProvider>,
 ): Promise<Record<string, unknown> | null> {
   const started = Date.now();
-  await reportProgress(job.id, 76, "Cutting out the real products");
-  const placed: PlacedItem[] = [];
+  await reportProgress(job.id, 76, "Preparing the real product photos");
+  const inputs: PlanInput[] = [];
+  const cutouts = new Map<string, Buffer>();
+  const assetInfo = new Map<string, { classification: string; status: string; confidence: number; method: string; notes: string[] }>();
   const missing: string[] = [];
+  let done = 0;
   for (const it of items) {
+    const role = it.design_role ?? "decor";
     const imgs = [it.image_url_snapshot, ...(await q<{ url: string }>("select url from product_images where product_id=$1 order by position", [it.product_id])).map((r) => r.url)].filter((u): u is string => !!u);
-    // One product instance (detected), else the cleanest whole-photo cut-out.
-    const best = (await productInstanceCutout(imgs, it.design_role ?? "decor", it.name_snapshot).catch(() => null)) ?? (await bestCutout(imgs));
-    if (!best) {
+    const prod = it.product_id ? await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null }>("select width_cm::float, height_cm::float, depth_cm::float from products where id=$1", [it.product_id]) : null;
+    const dims = dimsFor(role, it.variant_label_snapshot, prod);
+    let png: Buffer | null = null;
+    let asset: PlanInput["asset"] = null;
+    if (it.product_id) {
+      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims }).catch(() => null);
+      if (res?.best && res.png) {
+        png = res.png;
+        asset = { aspect: res.best.aspect, widthPx: res.best.widthPx, heightPx: res.best.heightPx, classification: res.best.classification, status: res.best.status, confidence: res.best.confidence };
+        assetInfo.set(it.id, { classification: res.best.classification, status: res.best.status, confidence: res.best.confidence, method: res.best.method, notes: res.best.notes });
+      }
+    }
+    if (!png) {
+      // Fallback: earlier cut-out methods (single instance, else the cleanest whole-photo cut-out).
+      const best = (await productInstanceCutout(imgs, role, it.name_snapshot).catch(() => null)) ?? (await bestCutout(imgs).catch(() => null));
+      if (best) {
+        png = best.cut.png;
+        asset = { aspect: best.cut.height / best.cut.width, widthPx: best.cut.width, heightPx: best.cut.height, classification: "staged_scene", status: "ambiguous", confidence: 0.45 };
+        assetInfo.set(it.id, { classification: "unverified", status: "ambiguous", confidence: 0.45, method: "fallback cut-out", notes: ["photo could not be analysed — whole-photo cut-out used"] });
+      }
+    }
+    if (!png || !asset) {
       missing.push(it.name_snapshot);
       continue;
     }
-    const dims = visibleDims(it.variant_label_snapshot);
-    const prod = await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null }>("select width_cm, height_cm, depth_cm from products where id=$1", [it.product_id]);
-    placed.push({
-      role: it.design_role ?? "decor",
-      cutout: best.cut.png,
-      cutW: best.cut.width,
-      cutH: best.cut.height,
-      widthCm: dims.widthCm ?? (prod ? Math.max(prod.width_cm ?? 0, prod.depth_cm ?? 0) || null : null),
-      heightCm: dims.heightCm ?? prod?.height_cm ?? null,
-      quantity: it.quantity,
-    });
-    await reportProgress(job.id, 76 + Math.round((placed.length / items.length) * 8), `Cutting out the real products (${placed.length}/${items.length})`);
+    const prep = await prepareCutout(role, png);
+    cutouts.set(it.id, prep.png);
+    inputs.push({ key: it.id, productId: it.product_id ?? it.id, name: it.name_snapshot, role, quantity: it.quantity, dims, asset: { ...asset, aspect: prep.height / prep.width, widthPx: prep.width, heightPx: prep.height } });
+    done++;
+    await reportProgress(job.id, 76 + Math.round((done / items.length) * 8), `Preparing the real product photos (${done}/${items.length})`);
   }
-  if (!placed.length) return null;
-  await reportProgress(job.id, 86, "Reading your room (doors, windows, furniture)");
+  if (!inputs.length) return null;
+  await reportProgress(job.id, 86, "Measuring your room (floor, walls, doors, windows)");
   const room = await sharp(await getFile(roomPath)).rotate().jpeg().toBuffer();
-  const rm = await sharp(room).metadata();
-  const obstacles: RoomObstacle[] = (await detect(room, ["door", "window", "sofa", "armchair", "table", "cabinet", "bed", "television"], 0.3).catch(() => [])).map((d) => ({
-    label: d.label,
-    x: (d.box.xmin * size.width) / rm.width!,
-    y: (d.box.ymin * size.height) / rm.height!,
-    w: ((d.box.xmax - d.box.xmin) * size.width) / rm.width!,
-    h: ((d.box.ymax - d.box.ymin) * size.height) / rm.height!,
-  }));
-  await reportProgress(job.id, 88, "Placing the products in your room");
-  const composed = await composeRoom(room, placed, size, obstacles);
+  const geometry = await analyzeRoomGeometry(room, size);
+  await reportProgress(job.id, 88, "Placing every product at its real size");
+  const plan = planPlacement(geometry, inputs);
+  const validation = validatePlan(geometry, plan, inputs);
+  const composed = await renderPlan(room, geometry, plan, cutouts, { debug: true });
+  const debugPath = composed.debug ? await putFile("renders", composed.debug, "jpg") : null;
 
   let finalImage = composed.image;
   let fidelity: "product_composite" | "product_composite_raw" = "product_composite_raw";
@@ -385,6 +407,7 @@ async function renderWithRealProducts(
   let providerId = "compositor";
   let exact = true;
   let tried: string[] = [];
+  const extraWarnings: string[] = [];
   if (provider && !provider.info.isMock) {
     await reportProgress(job.id, 90, "Blending light and shadows");
     try {
@@ -397,29 +420,83 @@ async function renderWithRealProducts(
         ...size,
         seed: versionNumber,
       });
-      // GPU editing models (FLUX Kontext, Qwen Edit, Pollinations) redraw the scene coherently from the real
-      // product pixels: keep their result. The CPU engine only lightens the collage: restore exact products.
       if (blended.provider === "local") {
+        // The CPU engine only lightens the collage: restore the exact product pixels.
         const merged = await reapplyProducts(blended.bytes, composed.image, composed.productLayer, size);
         finalImage = merged.image;
         exact = merged.exactProducts;
       } else {
-        finalImage = await sharp(blended.bytes).resize(size.width, size.height, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer();
-        exact = false;
+        // GPU editing models redraw the scene. Keep their result only if every product is still where it was
+        // placed (same count, size and position); otherwise the exact placement is shown.
+        const err = await productAlignmentError(blended.bytes, composed.image, composed.productLayer, size);
+        if (err < 34) {
+          finalImage = await sharp(blended.bytes).resize(size.width, size.height, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer();
+          exact = false;
+        } else {
+          extraWarnings.push("The AI light-blending moved or changed some products, so the exact placement is shown instead.");
+          throw new Error(`AI blend rejected (product alignment error ${Math.round(err)})`);
+        }
       }
       fidelity = "product_composite";
       model = blended.model;
       providerId = blended.provider;
       tried = (blended as { tried?: string[] }).tried ?? [];
     } catch (e) {
-      tried = [(e as Error).message.slice(0, 300)];
+      tried = [...tried, (e as Error).message.slice(0, 300)];
     }
   }
   const path = await putFile("renders", finalImage, "jpg");
-  const meta = { provider: providerId, model, fidelity, exact_products: exact, products_placed: placed.length, products_missing: missing, room_objects: obstacles.map((o) => o.label), floor_y: composed.floorY, ms: Date.now() - started, tried };
-  await q("update design_versions set image_status='current', image_path=$2, image_meta=$3 where id=$1", [versionId, path, JSON.stringify(meta)]);
-  if (missing.length) {
-    await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`No clean product photo to place for: ${missing.join(", ")}.`])]);
-  }
+  const placement = {
+    engine: "planner-v1",
+    geometry: {
+      floor_y: geometry.floorY,
+      horizon_y: Math.round(geometry.horizonY),
+      camera_height_cm: Math.round(geometry.cameraHeightCm),
+      camera_source: geometry.cameraSource,
+      wall_distance_cm: Math.round(geometry.wallZ),
+      back_wall_width_cm: geometry.backWallWidthCm,
+      confidence: geometry.confidence,
+      method: geometry.method,
+      objects: geometry.obstacles.filter((o) => o.source === "detector").map((o) => o.label),
+    },
+    items: plan.items.map((it) => ({
+      item_id: it.key,
+      product_id: it.productId,
+      name: it.name,
+      role: it.role,
+      quantity_requested: it.quantityRequested,
+      quantity_placed: it.quantityPlaced,
+      size_cm: { w: it.dims.widthCm, d: it.dims.depthCm, h: it.dims.heightCm },
+      size_source: it.dims.source,
+      approximate: it.dims.approximate,
+      fit: it.fit,
+      size_conflict: it.sizeConflict,
+      asset: assetInfo.get(it.key) ?? null,
+      confidence: it.confidence,
+      instances: it.instances.map((x) => ({ zone: x.zone, x_cm: Math.round(x.X), z_cm: Math.round(x.Z), px: x.rect, px_per_cm: Number(x.pxPerCm.toFixed(2)), orientation: x.orientation, mount: x.mount })),
+      warnings: it.warnings,
+    })),
+    validation: { score: validation.score, checks_ok: validation.checks.filter((c) => c.ok).length, checks_total: validation.checks.length, warnings: validation.warnings },
+    debug_path: debugPath,
+  };
+  const meta = {
+    provider: providerId, model, fidelity, exact_products: exact,
+    products_placed: composed.drawn, products_missing: missing,
+    room_objects: placement.geometry.objects, floor_y: geometry.floorY,
+    placement, ms: Date.now() - started, tried,
+  };
+  // User-facing warnings: what was not shown as asked (details are in the Placement panel).
+  const important = validation.warnings.filter((w) => PLACEMENT_WARNING.test(w)).slice(0, 6);
+  if (missing.length) important.unshift(`No clean product photo to place for: ${missing.join(", ")}.`);
+  important.push(...extraWarnings);
+  // A re-render replaces the previous render's warnings instead of piling them up; the design's own warnings
+  // (budget, catalog limitations) are kept.
+  const prev = await q1<{ warnings: string[] | null }>("select warnings from design_versions where id=$1", [versionId]);
+  const kept = (prev?.warnings ?? []).filter((w) => !PLACEMENT_WARNING.test(w) && !RENDER_WARNING.test(w));
+  await q("update design_versions set image_status='current', image_path=$2, image_meta=$3, warnings=$4::jsonb where id=$1", [versionId, path, JSON.stringify(meta), JSON.stringify([...kept, ...important])]);
   return meta;
 }
+
+/** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
+const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
+const RENDER_WARNING = /^(No clean product photo to place|The AI light-blending|Real-product render unavailable|Visualization failed)/;

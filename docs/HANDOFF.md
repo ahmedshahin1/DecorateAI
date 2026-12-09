@@ -2,6 +2,19 @@
 
 **Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 6 (2026-12-09): product-placement pipeline.** Photo classification + one-piece segmentation
+(`ai/product-assets.ts`, `ai/sam.ts`, table `product_assets`), dimension normalisation (`catalog/product-dims.ts`),
+room geometry in cm (`ai/room-geometry.ts`), quantity-aware planner + validation (`ai/placement.ts`), renderer with
+footprint shadows and debug overlay (`ai/plan-render.ts`), wired into `renderWithRealProducts` (`pipeline.ts`),
+"Placement details" panel in the workspace (`?debug=1` shows the debug overlay link).
+Tools: `pnpm catalog:process-images`, `pnpm eval:placement --room <jpg>`. See AI_PIPELINE.md "Update 6".
+Verified: eval on real SFD products — living 11/11 units, 15/15 checks; dining 10/10 units, 12/12 checks; app render
+path 7/7 products, debug image + placement metadata saved. Merchant data to fix: Terra Ashtray "D 80cm", Halo
+Pendant width 1 cm, Terra Dinning Table "H 35cm" (flagged in Placement details, catalog value used).
+**Next for placement:** angle-aware product views (pick the photo whose camera angle matches the room), occlusion by
+existing furniture in the room photo, user drag-to-move with the same cm model, per-variant asset cache (today one
+chosen piece per product photo), chairs rotated to face the table (needs side-view photos or a 3D proxy).
+
 **Done in update 4:** product-photo fidelity (real-product composite renders, `ai/cutout.ts`, `ai/compose.ts`).
 **Next:** smarter placement from room analysis (detect existing furniture/free floor), rugs/soft furnishings when the
 merchant sells them, per-item drag-to-move in the canvas. **Older note —** product-photo fidelity — feed real product cut-outs to the renderer (e.g. paste

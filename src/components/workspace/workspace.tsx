@@ -279,6 +279,7 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         )}
         {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
         {after && <p className="text-muted">{isProducts ? t.productsNote : t.conceptNote}</p>}
+        {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
             <button className="btn btn-primary btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
@@ -294,6 +295,59 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         </div>
       </div>
     </section>
+  );
+}
+
+type PlacementMeta = {
+  geometry: { camera_source: string; camera_height_cm: number; wall_distance_cm: number; back_wall_width_cm: number; confidence: number };
+  items: {
+    item_id: string; name: string; quantity_requested: number; quantity_placed: number; size_cm: { w: number | null; d: number | null; h: number | null };
+    size_source: string; approximate: boolean; size_conflict: string | null; confidence: number;
+    asset: { classification: string; status: string; confidence: number } | null; warnings: string[];
+  }[];
+  validation: { score: number; warnings: string[] };
+  debug_path: string | null;
+};
+
+/** What the placement engine did for each product (quantity, size and its source, photo quality, confidence). */
+function PlacementDetails({ meta, versionId, t }: { meta: unknown; versionId: string; t: T }) {
+  const p = (meta as { placement?: PlacementMeta } | null)?.placement;
+  const [debug, setDebug] = useState(false);
+  useEffect(() => {
+    setDebug(process.env.NEXT_PUBLIC_DEBUG_PLACEMENT === "1" || new URLSearchParams(window.location.search).get("debug") === "1");
+  }, []);
+  if (!p) return null;
+  const photo = (c?: string) => (c === "isolated" ? t.photoIsolated : c === "staged_scene" ? t.photoScene : c === "multiple_instances" ? t.photoMulti : c === "set" ? t.photoSet : t.photoUnverified);
+  const cm = (v: number | null) => (v === null ? "?" : Math.round(v));
+  const cam = p.geometry.camera_source === "measured" ? t.cameraMeasured : p.geometry.camera_source === "reference" ? t.cameraReference : t.cameraAssumed;
+  return (
+    <details className="rounded border border-line bg-paper/60 p-2" data-testid="placement-details">
+      <summary className="cursor-pointer font-medium">
+        {t.placement} · {p.items.reduce((s, i) => s + i.quantity_placed, 0)}/{p.items.reduce((s, i) => s + i.quantity_requested, 0)} {t.placed} · {t.fitConfidence} {Math.round(p.validation.score * 100)}%
+      </summary>
+      <p className="mt-1 text-muted">
+        {t.roomScale}: {cam} · ≈{(p.geometry.back_wall_width_cm / 100).toFixed(1)} m × {(p.geometry.wall_distance_cm / 100).toFixed(1)} m
+      </p>
+      <ul className="mt-1 space-y-1">
+        {p.items.map((i) => (
+          <li key={i.item_id} data-testid="placement-item">
+            <span className="font-medium">{i.name}</span>{" "}
+            <span className={i.quantity_placed < i.quantity_requested ? "text-warn" : ""}>{i.quantity_placed}/{i.quantity_requested} {t.placed}</span>
+            {" · "}{t.sizeUsed} {cm(i.size_cm.w)}×{cm(i.size_cm.d)}×{cm(i.size_cm.h)} cm ({i.approximate ? t.sizeTypical : t.sizeCatalog})
+            {" · "}{photo(i.asset?.classification)}{i.asset?.status === "ambiguous" ? ` (${t.ambiguousPhoto})` : ""}
+            {" · "}{t.fitConfidence} {Math.round(i.confidence * 100)}%
+          </li>
+        ))}
+      </ul>
+      {p.validation.warnings.length > 0 && (
+        <ul className="mt-1 list-disc ps-4 text-warn">
+          {p.validation.warnings.slice(0, 8).map((w) => <li key={w}>{w}</li>)}
+        </ul>
+      )}
+      {debug && p.debug_path && (
+        <a className="mt-1 inline-block underline" href={`/api/files/design/${versionId}?variant=debug`} target="_blank" rel="noreferrer" data-testid="placement-debug">{t.debugView}</a>
+      )}
+    </details>
   );
 }
 

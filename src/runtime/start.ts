@@ -126,6 +126,8 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
 
   // Real-product renders need the cut-out model (~224 MB, once); fetch it in the background.
   import("@/server/ai/cutout").then(({ prefetchCutoutModel }) => prefetchCutoutModel(log)).catch(() => {});
+  // Product placement models (detector, segmenter, room depth; ~600 MB, once), downloaded one at a time.
+  import("@/server/ai/vision-models").then(({ prefetchVisionModels }) => prefetchVisionModels(log)).catch(() => {});
 
   // 4) Worker (same process)
   import("@/server/jobs/worker").then(({ runWorker }) => runWorker({ log: (m) => log(`[worker] ${m}`) })).catch((e) => log(`[worker] stopped: ${(e as Error).message}`));

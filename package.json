@@ -28,7 +28,9 @@
     "desktop:dist": "pnpm build && node scripts/build-runtime.mjs && node scripts/stage-app.mjs && electron-builder --config electron-builder.yml --publish never",
     "start:site": "node desktop/stage/runtime/server-entry.cjs",
     "catalog:import:prices": "tsx scripts/import-price-list.ts",
-    "catalog:import:sfd-egp": "tsx scripts/import-price-list.ts catalog-data/shaheen-farouk-designs/price-list-egp.csv --currency EGP"
+    "catalog:import:sfd-egp": "tsx scripts/import-price-list.ts catalog-data/shaheen-farouk-designs/price-list-egp.csv --currency EGP",
+    "catalog:process-images": "tsx scripts/process-product-images.ts",
+    "eval:placement": "tsx scripts/eval-placement.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

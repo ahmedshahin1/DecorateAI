@@ -1,0 +1,463 @@
+/**
+ * ROOM ANALYSIS — geometry of the client's photo in real-world units
+ * ==================================================================
+ * Camera model (level pinhole camera, the usual case for room photos):
+ *   - a floor point at image row y is at distance  Z = f · h / (y − y_h)
+ *   - an object of real height Hcm standing there spans  Hcm · (y − y_h) / h  pixels
+ *     (h = camera height above the floor, y_h = horizon row, f = focal length in px)
+ * So once y_h and h are known, every product's on-image size follows from its catalog size.
+ *
+ * How they are estimated:
+ *   1. Depth Anything V2 gives relative inverse depth. On a flat floor it changes linearly with the row;
+ *      on the back wall it is constant down each column → the floor/wall junction row (floorY).
+ *      An edge detector refines that row when both agree.
+ *   2. The ceiling behaves like the floor (linear, opposite slope). The ratio of the two slopes equals
+ *      (ceilingHeight − h)/h, which gives the camera height h; with the floor and ceiling junction rows it
+ *      gives the horizon y_h. Ceiling height is assumed to be 270 cm (typical apartment).
+ *      Without a visible ceiling, h = 140 cm and y_h are assumed and the result is marked "assumed".
+ *   3. Floor mask = pixels that fit the floor depth plane and connect to the bottom of the photo. Side
+ *      walls and furniture deviate from the plane and are excluded. Protruding regions = occupied space.
+ *   4. Doors, windows and existing furniture are also detected by name (Grounding DINO). A door's bottom edge
+ *      confirms the floor line and its height (~205 cm) gives scale when the ceiling is not visible.
+ *   5. Sanity checks (back-wall width 1.8–11 m) adjust implausible scales and lower confidence.
+ */
+import sharp from "sharp";
+import { detect } from "./detect";
+import { depthModel, tf } from "./vision-models";
+
+export type RoomObstacle = { label: string; x: number; y: number; w: number; h: number; source: "detector" | "depth" };
+
+export type RoomGeometry = {
+  W: number;
+  H: number;
+  floorY: number;
+  ceilingY: number | null;
+  horizonY: number;
+  cameraHeightCm: number;
+  ceilingHeightCm: number;
+  focalPx: number;
+  cameraSource: "measured" | "reference" | "assumed"; // reference = scale from the wall height or a door
+  floorMask: Uint8Array; // 1 = visible, unoccupied floor
+  floorRows: { y: number; xl: number; xr: number }[]; // free-floor extent per row (floorY..H-1)
+  obstacles: RoomObstacle[];
+  backWallWidthCm: number;
+  nearZ: number; // floor distance at the bottom edge (cm)
+  wallZ: number; // distance of the back wall (cm)
+  confidence: number;
+  method: string;
+  warnings: string[];
+};
+
+const CEILING_CM = 270;
+const DEFAULT_CAMERA_CM = 140;
+const HFOV_DEG = 65; // typical phone main camera (only used for front–back distances)
+
+// ---------- projection helpers (all pure) ----------
+export const ppcAt = (g: Pick<RoomGeometry, "horizonY" | "cameraHeightCm">, y: number) => Math.max(0.05, (y - g.horizonY) / g.cameraHeightCm);
+export const floorToImage = (g: RoomGeometry, X: number, Z: number) => ({ x: g.W / 2 + (X * g.focalPx) / Z, y: g.horizonY + (g.focalPx * g.cameraHeightCm) / Z });
+export const imageToFloor = (g: RoomGeometry, x: number, y: number) => {
+  const dy = Math.max(1, y - g.horizonY);
+  return { X: ((x - g.W / 2) * g.cameraHeightCm) / dy, Z: (g.focalPx * g.cameraHeightCm) / dy };
+};
+/** Image point of something `heightCm` above the floor at floor position (X, Z). */
+export const pointAt = (g: RoomGeometry, X: number, Z: number, heightCm: number) => ({ x: g.W / 2 + (X * g.focalPx) / Z, y: g.horizonY + (g.focalPx * (g.cameraHeightCm - heightCm)) / Z });
+/** Free floor extent (cm) at depth Z, from the floor mask. */
+export function floorExtentAt(g: RoomGeometry, Z: number): { Xl: number; Xr: number } | null {
+  const y = Math.round(g.horizonY + (g.focalPx * g.cameraHeightCm) / Z);
+  const row = g.floorRows.find((r) => r.y === Math.min(g.H - 1, Math.max(g.floorY, y)));
+  if (!row || row.xr <= row.xl) return null;
+  return { Xl: imageToFloor(g, row.xl, row.y).X, Xr: imageToFloor(g, row.xr, row.y).X };
+}
+
+/**
+ * Geometry from known lines (pure; used by tests and as a fallback): floor visible below `floorY` minus the
+ * given obstacles, level camera `cameraHeightCm` above the floor with its horizon at `horizonY`.
+ */
+export function geometryFromLines(p: { W: number; H: number; floorY: number; horizonY: number; cameraHeightCm?: number; obstacles?: RoomObstacle[] }): RoomGeometry {
+  const { W, H, floorY, horizonY } = p;
+  const floorMask = new Uint8Array(W * H);
+  for (let y = floorY; y < H; y++) for (let x = 0; x < W; x++) floorMask[y * W + x] = 1;
+  for (const o of p.obstacles ?? []) if (!/door|window/.test(o.label)) {
+    for (let y = Math.max(floorY, Math.round(o.y)); y < Math.min(H, Math.round(o.y + o.h)); y++) for (let x = Math.max(0, Math.round(o.x)); x < Math.min(W, Math.round(o.x + o.w)); x++) floorMask[y * W + x] = 0;
+  }
+  const floorRows: RoomGeometry["floorRows"] = [];
+  for (let y = floorY; y < H; y++) {
+    let xl = -1, xr = -1;
+    for (let x = 0; x < W; x++) if (floorMask[y * W + x]) {
+      if (xl < 0) xl = x;
+      xr = x;
+    }
+    floorRows.push({ y, xl: Math.max(0, xl), xr: Math.max(0, xr) });
+  }
+  const g: RoomGeometry = {
+    W, H, floorY, ceilingY: null, horizonY, cameraHeightCm: p.cameraHeightCm ?? DEFAULT_CAMERA_CM, ceilingHeightCm: CEILING_CM,
+    focalPx: W / 2 / Math.tan((HFOV_DEG / 2) * (Math.PI / 180)), cameraSource: "reference", floorMask, floorRows, obstacles: p.obstacles ?? [],
+    backWallWidthCm: 0, nearZ: 0, wallZ: 0, confidence: 0.75, method: "given lines", warnings: [],
+  };
+  g.backWallWidthCm = Math.round((W * g.cameraHeightCm) / Math.max(1, floorY - horizonY));
+  g.nearZ = imageToFloor(g, W / 2, H - 1).Z;
+  g.wallZ = imageToFloor(g, W / 2, floorY).Z;
+  return g;
+}
+
+// ---------- small numeric helpers ----------
+function median(a: number[]): number {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.floor(s.length / 2)]!;
+}
+function fitLine(ys: number[], vs: number[]): { a: number; b: number; resid: number } {
+  const n = ys.length;
+  if (n < 3) return { a: 0, b: vs[0] ?? 0, resid: 1 };
+  const my = ys.reduce((s, v) => s + v, 0) / n, mv = vs.reduce((s, v) => s + v, 0) / n;
+  let num = 0, den = 0;
+  for (let i = 0; i < n; i++) {
+    num += (ys[i]! - my) * (vs[i]! - mv);
+    den += (ys[i]! - my) ** 2;
+  }
+  const a = den ? num / den : 0, b = mv - a * my;
+  const resid = Math.sqrt(ys.reduce((s, y, i) => s + (vs[i]! - (a * y + b)) ** 2, 0) / n);
+  return { a, b, resid };
+}
+
+/** Strongest long horizontal edge between rows [y0, y1) in the central columns; returns row + strength. */
+async function horizontalEdge(img: Buffer, W: number, H: number, y0: number, y1: number): Promise<{ y: number; strength: number; coverage: number }> {
+  const g = await sharp(img).greyscale().resize(W, H).raw().toBuffer();
+  let best = Math.round((y0 + y1) / 2), bestScore = 0, bestCov = 0;
+  for (let y = Math.max(1, y0); y < Math.min(H - 1, y1); y++) {
+    let score = 0, cov = 0;
+    for (let x = Math.round(W * 0.2); x < Math.round(W * 0.8); x++) {
+      const d = Math.abs(g[(y + 1) * W + x]! - g[(y - 1) * W + x]!);
+      score += d;
+      if (d > 6) cov++;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = y;
+      bestCov = cov;
+    }
+  }
+  // coverage = share of the central columns crossed by the edge (a wall/ceiling line spans them all,
+  // a window frame or a picture only a part).
+  return { y: best, strength: bestScore / (W * 0.6), coverage: bestCov / (W * 0.6) };
+}
+
+/** True when the band just below row y0 has the same colour as the floor below row y1 (one continuous surface). */
+async function sameSurface(img: Buffer, W: number, H: number, y0: number, y1: number): Promise<boolean> {
+  const px = await sharp(img).removeAlpha().resize(W, H).raw().toBuffer();
+  const mean = (a: number, b: number) => {
+    const s: [number, number, number] = [0, 0, 0];
+    let n = 0;
+    for (let y = Math.max(0, a); y < Math.min(H, b); y += 2) for (let x = Math.round(W * 0.2); x < Math.round(W * 0.8); x += 4) {
+      const i = (y * W + x) * 3;
+      s[0] += px[i]!; s[1] += px[i + 1]!; s[2] += px[i + 2]!;
+      n++;
+    }
+    return s.map((v) => v / Math.max(1, n));
+  };
+  const above = mean(y0 + 3, Math.min(y1 - 2, y0 + 3 + Math.round(H * 0.04)));
+  const below = mean(y1 + 2, y1 + 2 + Math.round(H * 0.04));
+  return Math.hypot(above[0]! - below[0]!, above[1]! - below[1]!, above[2]! - below[2]!) < 22;
+}
+
+/** Relative inverse depth (0..1, larger = closer) at the photo's size. */
+async function depthMap(room: Buffer, W: number, H: number): Promise<Float32Array | null> {
+  try {
+    const t = await tf();
+    const pipe = await depthModel();
+    const raw = await t.RawImage.fromBlob(new Blob([new Uint8Array(room)]));
+    const out = await pipe(raw);
+    const pd = out.predicted_depth;
+    const [ph, pw] = pd.dims as number[];
+    const src = pd.data as Float32Array;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of src) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    const d = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const sy = Math.min(ph! - 1, Math.floor((y * ph!) / H)), sx = Math.min(pw! - 1, Math.floor((x * pw!) / W));
+      d[y * W + x] = (src[sy * pw! + sx]! - lo) / Math.max(1e-6, hi - lo);
+    }
+    return d;
+  } catch {
+    return null;
+  }
+}
+
+export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; height: number }, opts: { detectObjects?: boolean } = {}): Promise<RoomGeometry> {
+  const W = size.width, H = size.height;
+  const room = await sharp(roomJpeg).rotate().resize(W, H, { fit: "cover" }).jpeg({ quality: 92 }).toBuffer();
+  const warnings: string[] = [];
+  const methods: string[] = [];
+  const depth = await depthMap(room, W, H);
+  const edgeFloor = await horizontalEdge(room, W, H, Math.round(H * 0.42), Math.round(H * 0.85));
+  // Doors, windows, furniture by name. A door stands on the floor and is ~205 cm tall: its bottom edge is
+  // an independent floor-line cue and its height an independent scale cue.
+  let named: RoomObstacle[] = [];
+  if (opts.detectObjects !== false) {
+    try {
+      const dets = await detect(room, ["door", "window", "sofa", "armchair", "table", "cabinet", "bed", "television", "rug"], 0.3);
+      named = dets.filter((d) => !/rug/.test(d.label)).map((d) => ({ label: d.label, x: d.box.xmin, y: d.box.ymin, w: d.box.xmax - d.box.xmin, h: d.box.ymax - d.box.ymin, source: "detector" as const }));
+    } catch {
+      warnings.push("object detector unavailable — doors/windows not detected");
+    }
+  }
+  const door = pickDoor(named, W, H);
+
+  // --- 1. Floor plane & floor/wall junction from depth ---
+  const cols: number[] = [];
+  for (let x = Math.round(W * 0.3); x < Math.round(W * 0.7); x += 2) cols.push(x);
+  const rowMed = (y: number) => median(cols.map((x) => depth![y * W + x]!));
+  let fy = edgeFloor.strength > 6 ? edgeFloor.y : Math.round(H * 0.62);
+  let floorFit = { a: 0, b: 0, resid: 1 };
+  let depthOk = false;
+  if (depth) {
+    const ys: number[] = [], vs: number[] = [];
+    for (let y = Math.round(H * 0.86); y < H; y += 2) {
+      ys.push(y);
+      vs.push(rowMed(y));
+    }
+    floorFit = fitLine(ys, vs);
+    if (floorFit.a > 0 && floorFit.resid < 0.03) {
+      const tol = Math.max(0.02, floorFit.resid * 4);
+      let miss = 0, yWall = Math.round(H * 0.3);
+      for (let y = H - 1; y > H * 0.25; y--) {
+        const pred = floorFit.a * y + floorFit.b;
+        const fit = cols.filter((x) => Math.abs(depth[y * W + x]! - pred) < tol).length / cols.length;
+        miss = fit < 0.5 ? miss + 1 : 0;
+        if (miss >= 4) {
+          yWall = y + 4;
+          break;
+        }
+      }
+      // Refit the floor on its clean lower part, then decide the junction row.
+      const ys2: number[] = [], vs2: number[] = [];
+      for (let y = Math.round(yWall + (H - yWall) * 0.15); y < H; y += 2) {
+        ys2.push(y);
+        vs2.push(rowMed(y));
+      }
+      const refit = fitLine(ys2, vs2);
+      if (refit.a > 0) floorFit = refit;
+      depthOk = true;
+      const doorBottom = door ? door.y + door.h : null;
+      if (Math.abs(edgeFloor.y - yWall) < H * 0.05 && edgeFloor.strength > 4) {
+        fy = edgeFloor.y;
+        methods.push("floor line: depth+edge");
+      } else if (edgeFloor.y < yWall && edgeFloor.coverage > 0.9 && edgeFloor.strength > 8 && (await sameSurface(room, W, H, edgeFloor.y, yWall))) {
+        // Plain floors give the depth model little texture, so its junction can sit too low. A sharp edge across
+        // the whole frame with the same floor colour all the way down to the depth junction is the real junction.
+        fy = edgeFloor.y;
+        methods.push("floor line: edge (uniform floor)");
+      } else if (doorBottom && Math.abs(edgeFloor.y - doorBottom) < H * 0.03 && edgeFloor.strength > 4) {
+        // Depth disagrees but the strongest edge runs exactly along the bottom of a door → that is the floor line.
+        fy = edgeFloor.y;
+        methods.push("floor line: door+edge");
+      } else {
+        fy = yWall;
+        methods.push("floor line: depth");
+      }
+    } else {
+      warnings.push("depth did not show a clear floor plane (furniture close to the camera or steep angle)");
+      if (door && Math.abs(edgeFloor.y - (door.y + door.h)) < H * 0.03) fy = edgeFloor.y;
+      methods.push("floor line: edges");
+    }
+  } else {
+    warnings.push("depth model unavailable — room geometry from edges only");
+    methods.push("floor line: edges");
+  }
+  fy = Math.min(Math.round(H * 0.9), Math.max(Math.round(H * 0.35), fy));
+
+  // --- 2. Ceiling, camera height, horizon ---
+  let cy: number | null = null;
+  let cameraH = DEFAULT_CAMERA_CM;
+  let yh = Math.min(Math.round(H * 0.45), fy - Math.round(H * 0.08));
+  let cameraSource: RoomGeometry["cameraSource"] = "assumed";
+  const ceilEdge = await horizontalEdge(room, W, H, Math.round(H * 0.03), Math.round(fy * 0.45));
+  if (depth && depthOk && ceilEdge.strength > 5 && ceilEdge.coverage > 0.6 && ceilEdge.y > H * 0.04) {
+    const ys: number[] = [], vs: number[] = [];
+    for (let y = 0; y < ceilEdge.y - 2; y++) {
+      ys.push(y);
+      vs.push(rowMed(y));
+    }
+    const ceil = fitLine(ys, vs);
+    if (ceil.a < 0 && ceil.resid < 0.04 && ys.length >= 6) {
+      const R = floorFit.a / Math.abs(ceil.a);
+      let h = CEILING_CM / (1 + R);
+      if (h > 60 && h < 240) {
+        // Monocular depth slopes are noisy: people photograph rooms from ~110–170 cm. Outside that band the
+        // estimate is blended with the typical 140 cm instead of trusted blindly.
+        if (h < 110 || h > 170) {
+          warnings.push(`camera height from depth (${Math.round(h)} cm) is unusual — blended with a typical 140 cm`);
+          h = Math.min(170, Math.max(110, (h + DEFAULT_CAMERA_CM) / 2));
+        }
+        cy = ceilEdge.y;
+        cameraH = h;
+        // The wall spans ceiling→floor = 270 cm, so the horizon sits h cm above the floor line on the wall.
+        yh = (fy * (CEILING_CM - h) + cy * h) / CEILING_CM;
+        cameraSource = "measured";
+        methods.push("camera: depth slopes + ceiling");
+      }
+    }
+  }
+  if (cameraSource === "assumed") {
+    const doorOnWall = door && Math.abs(door.y + door.h - fy) < H * 0.04 ? door : null;
+    if (ceilEdge.strength > 5 && ceilEdge.coverage > 0.6 && ceilEdge.y > H * 0.04 && ceilEdge.y < fy - H * 0.2) {
+      // Ceiling line visible but no depth slopes: wall spans ceiling→floor = 270 cm at the wall.
+      cy = ceilEdge.y;
+      const ppcWall = (fy - cy) / CEILING_CM;
+      yh = fy - DEFAULT_CAMERA_CM * ppcWall;
+      cameraSource = "reference";
+      methods.push("camera: wall height (ceiling line) + assumed 140 cm camera");
+    } else if (doorOnWall) {
+      // A door standing on the back wall: ~205 cm tall → pixels per cm at the wall.
+      const ppcWall = doorOnWall.h / 205;
+      yh = fy - DEFAULT_CAMERA_CM * ppcWall;
+      cameraSource = "reference";
+      methods.push("camera: door height (205 cm) + assumed 140 cm camera");
+    } else {
+      warnings.push("ceiling not visible — camera height assumed (140 cm); sizes are approximate");
+      methods.push("camera: assumed");
+    }
+  }
+  yh = Math.min(fy - H * 0.06, Math.max(-H * 0.5, yh));
+  const focalPx = W / 2 / Math.tan((HFOV_DEG / 2) * (Math.PI / 180));
+
+  // --- 3. Floor mask (depth plane + connectivity), free extents, occupied space ---
+  const floorMask = new Uint8Array(W * H);
+  const protrude = new Uint8Array(W * H);
+  if (depth && depthOk) {
+    const tol = Math.max(0.025, floorFit.resid * 5);
+    for (let y = fy; y < H; y++) {
+      const pred = floorFit.a * y + floorFit.b;
+      for (let x = 0; x < W; x++) {
+        const d = depth[y * W + x]!;
+        if (Math.abs(d - pred) < tol) floorMask[y * W + x] = 1;
+        else if (d > pred + tol * 1.5) protrude[y * W + x] = 1;
+      }
+    }
+  } else {
+    for (let y = fy; y < H; y++) for (let x = 0; x < W; x++) floorMask[y * W + x] = 1;
+  }
+  // Keep only floor connected to the bottom-centre region (flood fill on a 4-px grid).
+  const G = 4, gw = Math.ceil(W / G), gh = Math.ceil(H / G);
+  const grid = new Uint8Array(gw * gh), seen = new Uint8Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const x = Math.min(W - 1, gx * G + 1), y = Math.min(H - 1, gy * G + 1);
+    grid[gy * gw + gx] = floorMask[y * W + x]!;
+  }
+  const stack: number[] = [];
+  for (let gx = Math.round(gw * 0.2); gx < Math.round(gw * 0.8); gx++) for (let gy = gh - 3; gy < gh; gy++) if (grid[gy * gw + gx]) stack.push(gy * gw + gx);
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (seen[i]) continue;
+    seen[i] = 1;
+    const gx = i % gw, gy = (i / gw) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = gx + dx, ny = gy + dy;
+      if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && grid[ny * gw + nx] && !seen[ny * gw + nx]) stack.push(ny * gw + nx);
+    }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (floorMask[y * W + x] && !seen[Math.floor(y / G) * gw + Math.floor(x / G)]) floorMask[y * W + x] = 0;
+
+  // Obstacles from depth: connected protruding regions that touch the floor.
+  const obstacles: RoomObstacle[] = [];
+  const pg = new Uint8Array(gw * gh), lab = new Int32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    let c = 0;
+    for (let yy = gy * G; yy < Math.min(H, gy * G + G); yy++) for (let xx = gx * G; xx < Math.min(W, gx * G + G); xx++) c += protrude[yy * W + xx]!;
+    pg[gy * gw + gx] = c > (G * G) / 2 ? 1 : 0;
+  }
+  let nextId = 1;
+  for (let i = 0; i < gw * gh; i++) {
+    if (!pg[i] || lab[i]) continue;
+    const st = [i];
+    lab[i] = nextId;
+    let x0 = gw, y0 = gh, x1 = -1, y1 = -1, n = 0;
+    while (st.length) {
+      const j = st.pop()!;
+      n++;
+      const gx = j % gw, gy = (j / gw) | 0;
+      x0 = Math.min(x0, gx); x1 = Math.max(x1, gx); y0 = Math.min(y0, gy); y1 = Math.max(y1, gy);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = gx + dx, ny = gy + dy;
+        if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && pg[ny * gw + nx] && !lab[ny * gw + nx]) {
+          lab[ny * gw + nx] = nextId;
+          st.push(ny * gw + nx);
+        }
+      }
+    }
+    nextId++;
+    // Ignore slivers and regions hugging the image sides (usually side walls).
+    if (n * G * G > W * H * 0.004 && x0 > 1 && x1 < gw - 2) obstacles.push({ label: "existing object", x: x0 * G, y: y0 * G, w: (x1 - x0 + 1) * G, h: (y1 - y0 + 1) * G, source: "depth" });
+  }
+  obstacles.push(...named);
+  // Remove detected furniture footprints from the free floor.
+  for (const o of obstacles) if (!/door|window/.test(o.label) && o.y + o.h > fy) {
+    for (let y = Math.max(fy, Math.round(o.y)); y < Math.min(H, Math.round(o.y + o.h)); y++) for (let x = Math.max(0, Math.round(o.x)); x < Math.min(W, Math.round(o.x + o.w)); x++) floorMask[y * W + x] = 0;
+  }
+  const floorRows: RoomGeometry["floorRows"] = [];
+  for (let y = fy; y < H; y++) {
+    let xl = -1, xr = -1;
+    for (let x = 0; x < W; x++) if (floorMask[y * W + x]) {
+      if (xl < 0) xl = x;
+      xr = x;
+    }
+    floorRows.push({ y, xl: Math.max(0, xl), xr: Math.max(0, xr) });
+  }
+
+  // --- 4. Sanity: back-wall width must be a plausible room width ---
+  const geom: RoomGeometry = {
+    W, H, floorY: fy, ceilingY: cy, horizonY: yh, cameraHeightCm: cameraH, ceilingHeightCm: CEILING_CM, focalPx, cameraSource,
+    floorMask, floorRows, obstacles, backWallWidthCm: 0, nearZ: 0, wallZ: 0, confidence: 0, method: methods.join("; "), warnings,
+  };
+  const wallRow = floorRows.find((r) => r.y >= fy + 2 && r.xr > r.xl) ?? { xl: 0, xr: W - 1, y: fy };
+  const sane = backWallWidth({ rowPx: wallRow.xr - wallRow.xl, W, cameraHeightCm: geom.cameraHeightCm, floorY: fy, horizonY: yh });
+  geom.cameraHeightCm = sane.cameraHeightCm;
+  warnings.push(...sane.warnings);
+  geom.backWallWidthCm = Math.round(sane.widthCm);
+  geom.nearZ = imageToFloor(geom, W / 2, H - 1).Z;
+  geom.wallZ = imageToFloor(geom, W / 2, fy).Z;
+  geom.confidence = Number(((cameraSource === "measured" ? 0.85 : cameraSource === "reference" ? 0.75 : 0.55) * (depthOk ? 1 : 0.7) * (warnings.some((w) => w.includes("implausible")) ? 0.7 : 1) * (warnings.some((w) => w.includes("unusual")) ? 0.85 : 1)).toFixed(2));
+  return geom;
+}
+
+/**
+ * The door used as a scale / floor-line cue. Grounding DINO sometimes labels a whole wall, a window or a
+ * wardrobe "door", so only door-shaped boxes count: taller than wide (h/w 1.4–4.5), narrower than 45 % of the
+ * frame, at least 20 % of the frame tall, with the bottom edge in the lower part of the picture.
+ */
+export function pickDoor(named: RoomObstacle[], W: number, H: number): RoomObstacle | undefined {
+  return named
+    .filter((o) => {
+      const ratio = o.h / Math.max(1, o.w);
+      return o.label.includes("door") && o.y + o.h > H * 0.35 && o.y + o.h < H * 0.92 && o.h > H * 0.2 && o.w < W * 0.45 && ratio > 1.4 && ratio < 4.5;
+    })
+    .sort((a, b) => b.h - a.h)[0];
+}
+
+/**
+ * Back-wall width sanity check. The width is read from the floor row at the wall line; when furniture or a bad
+ * floor mask hides most of that row, the visible frame width is used instead of rescaling the whole room from a
+ * fragment. A still-implausible width (< 1.8 m or > 11 m) rescales the camera height, which is then kept within
+ * 90–220 cm so one bad cue cannot shrink or blow up every product.
+ */
+export function backWallWidth(p: { rowPx: number; W: number; cameraHeightCm: number; floorY: number; horizonY: number }): { widthCm: number; cameraHeightCm: number; warnings: string[] } {
+  const warnings: string[] = [];
+  const perPx = p.cameraHeightCm / Math.max(1, p.floorY - p.horizonY);
+  let width = p.rowPx * perPx;
+  let cameraHeightCm = p.cameraHeightCm;
+  if (width < 180 && p.rowPx < p.W * 0.5 && p.W * perPx >= 180) {
+    width = Math.min(900, p.W * perPx);
+    warnings.push("floor edge along the back wall is mostly hidden — wall width taken from the visible frame");
+  }
+  if (width > 1100 || width < 180) {
+    const target = Math.min(900, Math.max(250, width));
+    const wanted = (cameraHeightCm * target) / width;
+    cameraHeightCm = Math.min(220, Math.max(90, wanted));
+    warnings.push(`measured back-wall width ${Math.round(width)} cm was implausible — scale adjusted${cameraHeightCm !== wanted ? " (camera height capped, sizes approximate)" : ""}`);
+    width = (width * cameraHeightCm) / p.cameraHeightCm;
+  }
+  return { widthCm: width, cameraHeightCm, warnings };
+}

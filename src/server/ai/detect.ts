@@ -23,37 +23,7 @@ export const ROLE_QUERY: Record<string, string> = {
   mirror: "a mirror", wall_art: "a wall art piece", decor: "a vase", fireplace: "a fireplace",
 };
 
-const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || ".data/models");
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- transformers.js is loaded lazily */
-let detectorPromise: Promise<any> | null = null;
-let idle: NodeJS.Timeout | null = null;
-
-async function detector(): Promise<any> {
-  if (!detectorPromise) {
-    detectorPromise = (async () => {
-      const tf = await import("@huggingface/transformers");
-      tf.env.cacheDir = join(modelsDir(), "transformers");
-      tf.env.allowRemoteModels = true;
-      return tf.pipeline("zero-shot-object-detection", "onnx-community/grounding-dino-tiny-ONNX", { dtype: "q8" });
-    })().catch((e) => {
-      detectorPromise = null;
-      throw e;
-    });
-  }
-  if (idle) clearTimeout(idle);
-  idle = setTimeout(async () => {
-    const p = detectorPromise;
-    detectorPromise = null;
-    try {
-      await (await p)?.dispose?.();
-    } catch {
-      /* already gone */
-    }
-  }, 90_000);
-  idle.unref?.();
-  return detectorPromise;
-}
+import { detectorModel, tf } from "./vision-models";
 
 /** Detects the given labels in an image (Buffer). Results cached by image hash + labels. */
 export async function detect(image: Buffer, labels: string[], threshold = 0.25): Promise<Detection[]> {
@@ -62,9 +32,8 @@ export async function detect(image: Buffer, labels: string[], threshold = 0.25):
   const key = createHash("sha1").update(image).update(labels.join("|")).update(String(threshold)).digest("hex");
   const file = join(dir, `${key}.json`);
   if (existsSync(file)) return JSON.parse(await readFile(file, "utf8")) as Detection[];
-  const tf = await import("@huggingface/transformers");
-  const det = await detector();
-  const raw = await tf.RawImage.fromBlob(new Blob([new Uint8Array(image)]));
+  const det = await detectorModel();
+  const raw = await (await tf()).RawImage.fromBlob(new Blob([new Uint8Array(image)]));
   // Grounding DINO takes ONE prompt with period-separated phrases ("door. window. sofa.").
   const prompt = labels.map((l) => l.replace(/\.$/, "").trim()).join(". ") + ".";
   const out = (await det(raw, [prompt], { threshold })) as Detection[];

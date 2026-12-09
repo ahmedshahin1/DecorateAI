@@ -17,7 +17,15 @@ import sharp from "sharp";
 import { env } from "@/config/env";
 import { safeFetch } from "@/lib/safe-fetch";
 
-const MODEL_URL = "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx";
+/**
+ * Edge model. LOCAL_AI_QUALITY=high (default) uses BiRefNet full (MIT, 973 MB, sharper edges, ~17 s/photo on CPU);
+ * "balanced" uses BiRefNet-lite (224 MB, ~11 s). Product photos are processed once and cached, so quality wins.
+ */
+const QUALITY = () => (process.env.LOCAL_AI_QUALITY === "balanced" ? "balanced" : "high");
+const MODEL = () =>
+  QUALITY() === "high"
+    ? { file: "birefnet_full.onnx", url: "https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/main/onnx/model.onnx" }
+    : { file: "birefnet_lite.onnx", url: "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx" };
 const HF_HOSTS = ["huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs-us-1.hf.co", "us.aws.cdn.hf.co", "eu.aws.cdn.hf.co", "us.gcp.cdn.hf.co", "cdn.hf.co", "cas-bridge.xethub.hf.co", "transfer.xethub.hf.co"];
 const SIZE = 1024;
 const MEAN = [0.485, 0.456, 0.406];
@@ -34,9 +42,10 @@ let sessionPromise: Promise<any> | null = null;
 async function ensureModel(): Promise<string> {
   const dir = modelsDir();
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, "birefnet_lite.onnx");
+  const { file: name, url } = MODEL();
+  const file = join(dir, name);
   if (existsSync(file)) return file;
-  const res = await safeFetch(MODEL_URL, { allowedHosts: HF_HOSTS, timeoutMs: 15 * 60_000 });
+  const res = await safeFetch(url, { allowedHosts: HF_HOSTS, timeoutMs: 30 * 60_000 });
   if (!res.ok || !res.body) throw new Error(`Cut-out model download failed (HTTP ${res.status})`);
   const tmp = `${file}.part`;
   await pipeline(Readable.fromWeb(res.body as any), createWriteStream(tmp));
@@ -132,16 +141,15 @@ function scheduleRelease() {
   idleTimer.unref?.();
 }
 
-/** Runs BiRefNet and returns the product as a tightly-cropped RGBA PNG. */
-export async function segment(input: Buffer, opts: { crop?: boolean } = {}): Promise<Cutout> {
+/**
+ * BiRefNet soft foreground alpha (0–255) for an RGB image, at the image's own size.
+ * Used to refine the edges of SAM masks; `segment` below uses it for whole-photo cut-outs.
+ */
+export async function birefnetAlpha(rgbBase: Buffer, W: number, H: number, keepMain = false): Promise<Buffer> {
   const ort = await import("onnxruntime-node");
   const s = await session();
   scheduleRelease();
-  // Decode once to plain RGB (EXIF-rotated, transparency flattened on white); use the REAL decoded size.
-  const { data: base, info } = await sharp(input).rotate().flatten({ background: "#ffffff" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const W = info.width;
-  const H = info.height;
-  const rgb = await sharp(base, { raw: { width: W, height: H, channels: 3 } }).resize(SIZE, SIZE, { fit: "fill" }).raw().toBuffer();
+  const rgb = await sharp(rgbBase, { raw: { width: W, height: H, channels: 3 } }).resize(SIZE, SIZE, { fit: "fill" }).raw().toBuffer();
   const data = new Float32Array(3 * SIZE * SIZE);
   for (let i = 0; i < SIZE * SIZE; i++) {
     for (let c = 0; c < 3; c++) data[c * SIZE * SIZE + i] = (rgb[i * 3 + c]! / 255 - MEAN[c]!) / STD[c]!;
@@ -150,9 +158,17 @@ export async function segment(input: Buffer, opts: { crop?: boolean } = {}): Pro
   const logits = out[s.outputNames[0]].data as Float32Array;
   const mask = Buffer.alloc(SIZE * SIZE);
   for (let i = 0; i < SIZE * SIZE; i++) mask[i] = Math.round(255 / (1 + Math.exp(-logits[i]!)));
-  keepMainObject(mask, SIZE);
-  // Keep the mask single-channel (sharp would otherwise expand it to RGB).
-  const alpha = await sharp(mask, { raw: { width: SIZE, height: SIZE, channels: 1 } }).resize(W, H, { fit: "fill" }).extractChannel(0).raw().toBuffer();
+  if (keepMain) keepMainObject(mask, SIZE);
+  return sharp(mask, { raw: { width: SIZE, height: SIZE, channels: 1 } }).resize(W, H, { fit: "fill" }).extractChannel(0).raw().toBuffer();
+}
+
+/** Runs BiRefNet on a whole photo and returns the product as a tightly-cropped RGBA PNG. */
+export async function segment(input: Buffer, opts: { crop?: boolean } = {}): Promise<Cutout> {
+  // Decode once to plain RGB (EXIF-rotated, transparency flattened on white); use the REAL decoded size.
+  const { data: base, info } = await sharp(input).rotate().flatten({ background: "#ffffff" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  const alpha = await birefnetAlpha(base, W, H, true);
   const rgba = Buffer.alloc(W * H * 4);
   let minX = W, minY = H, maxX = -1, maxY = -1;
   for (let i = 0; i < W * H; i++) {
@@ -211,7 +227,7 @@ export async function productCutout(imageUrl: string): Promise<Cutout> {
  * How "studio-like" a photo is: low colour variation along the borders means a plain
  * background (catalog shot) — those cut out cleanly. Lower score = better.
  */
-async function backgroundScore(buf: Buffer): Promise<number> {
+export async function backgroundScore(buf: Buffer): Promise<number> {
   const { data, info } = await sharp(buf).rotate().flatten({ background: "#ffffff" }).resize(96, 96, { fit: "fill" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const px: number[][] = [];
   for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {

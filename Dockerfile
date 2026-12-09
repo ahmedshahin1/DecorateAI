@@ -24,7 +24,8 @@ RUN python3 -m venv /opt/ai \
 WORKDIR /app
 COPY --from=build /src/desktop/stage /app
 # Hugging Face runs containers as uid 1000 (the "node" user in this image).
-RUN mkdir -p /data && chown -R node:node /data /app
+# /opt/models/transformers: placement models (detector, segmenter, depth) download there on first start.
+RUN mkdir -p /data /opt/models/transformers && chown -R node:node /data /app /opt/models/transformers
 USER node
 ENV NODE_ENV=production \
     PORT=7860 \
@@ -33,6 +34,7 @@ ENV NODE_ENV=production \
     LOCAL_AI_PYTHON=/opt/ai/bin/python \
     LOCAL_AI_MODELS_DIR=/opt/models \
     IMAGE_PROVIDER=auto \
-    LLM_MODE=auto
+    LLM_MODE=auto \
+    LOCAL_AI_QUALITY=balanced
 EXPOSE 7860
 CMD ["node", "runtime/server-entry.cjs"]

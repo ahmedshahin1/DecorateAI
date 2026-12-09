@@ -24,3 +24,21 @@
 13. **Real-product composite renders** (update 4): text prompts cannot reproduce a specific SKU, so renders paste the
     merchant's own photos (BiRefNet-lite cut-outs, MIT) into the room photo at real sizes; AI is limited to blending
     light, and product pixels are restored afterwards. Honest by construction; works even with no AI service.
+14. **Placement in real centimetres, not screen slots** (update 6): products are laid out on the floor plane in cm
+    (camera model from Depth Anything V2 + floor/ceiling lines + door height), then projected. This is what makes
+    quantity (every unit is an instance), size (px/cm from distance) and collisions measurable and testable.
+    Rejected: per-role screen fractions (old compose.ts — sizes drifted with the photo, quantities capped at 2).
+15. **One piece per product photo, verified** (update 6): Grounding DINO decides what the photo contains (isolated,
+    styled scene, several pieces, set); SAM segments exactly one piece from point prompts; BiRefNet only refines
+    edges where it agrees with SAM. Each reference gets a confidence and a ready/ambiguous/unusable status that is
+    shown to the user. Rejected: whole-photo matting (merged the three tables of a multi-product photo into one).
+16. **Height-first sizing inside the catalog box** (update 6): the catalog W×D×H bounds the silhouette; tall pieces
+    fit by height, wide-low pieces by width; photos that cannot fit are flagged, never stretched.
+17. **AI blending must keep the placement** (update 6): a GPU edit is kept only if the products are still where they
+    were placed (alignment check); otherwise the exact composite is shown — quantities and sizes stay truthful.
+18. **ONNX sessions without the CPU memory arena** (update 6): the arena grew per input shape (each product photo has
+    another size) and the process reached 13.5 GB; without it peak is ~2.6 GB on 16 GB machines.
+19. **Scale cues are checked, never trusted blindly** (update 6): one bad cue (a wall or window detected as a "door",
+    a floor edge hidden by furniture) once set a 469 cm camera height and shrank every product. Doors must be
+    door-shaped, a hidden floor edge falls back to the frame width, and camera height stays within 90–220 cm.
+    Catalog sizes follow the same rule: unusual merchant values are used and flagged; only impossible ones are replaced.

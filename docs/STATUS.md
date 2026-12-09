@@ -1,4 +1,16 @@
-# Status — 2026-12-02 (update 3)
+# Status — 2026-12-09 (update 6)
+
+## Added in update 6 — product placement that respects quantity, size and the room (all local, $0)
+- Product photos are classified (isolated / styled scene / several pieces / set) and ONE matching piece is cut out
+  (Grounding DINO + SAM + BiRefNet); assets cached in `product_assets`. Unclear photos are flagged, not guessed.
+- Catalog sizes parsed and normalised (W/L/D/H, mm/cm/m/in, sets); missing sizes use a labelled typical size.
+- Room analysis in centimetres (depth + edges + doors): floor line, free floor, horizon, camera height, obstacles.
+- Planner places **every unit** requested (2 chairs → 2 chairs, 3 pendants → 3), role-aware layout (chairs around
+  the table, side tables flanking, lamps beside, planters in corners, art centred on free wall, pendants over the
+  table), no overlaps, doorways kept clear; perspective sizing from real dimensions.
+- Validation + confidence per item; "Placement details" panel in the workspace; debug overlay with `?debug=1`.
+- Verified on real SFD products: living scene 11/11 units placed (15/15 checks), dining scene 10/10 (12/12);
+  app render path 7/7 products, nothing missing. Unit tests 51/51.
 
 **Stage:** working AI prototype with REAL free AI end-to-end (verified 2026-12-02):
 free LLM planner (Pollinations keyless) + AI render of the uploaded room photo (local LCM-Dreamshaper +

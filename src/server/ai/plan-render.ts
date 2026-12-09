@@ -1,0 +1,191 @@
+/**
+ * Renders a PlacementPlan (placement.ts) into the room photo, plus an optional debug overlay.
+ *
+ *  - Every planned instance is drawn (quantity-aware), farthest first, so nearer pieces overlap farther ones.
+ *  - Pieces on a table are drawn right after the table they stand on.
+ *  - Floor shadows are the product's real footprint projected onto the floor (perspective-correct
+ *    quadrilateral, blurred) plus a darker contact line at the base.
+ *  - The second of a pair is mirrored so pairs read as a designed arrangement.
+ *  - Pendants get a cord up to the ceiling. Wall pieces get a soft drop shadow.
+ *  - Product colours are nudged toward the room's light (compose.ts matchColour).
+ * The debug overlay shows what the planner saw: floor mask, horizon / floor / ceiling lines, a 50 cm floor
+ * grid, detected objects, each footprint and box with size, scale and confidence.
+ */
+import sharp from "sharp";
+import { matchColour, meanColour } from "./compose";
+import type { Instance, PlacementPlan } from "./placement";
+import { floorToImage, pointAt, type RoomGeometry } from "./room-geometry";
+
+type Layer = { input: Buffer; left: number; top: number };
+
+const esc = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
+
+/** Clips an RGBA image to the canvas (sharp requires overlays inside the image). */
+async function clipped(img: Buffer, x: number, y: number, w: number, h: number, W: number, H: number): Promise<Layer | null> {
+  const left = Math.max(0, Math.round(x)), top = Math.max(0, Math.round(y));
+  const cropL = left - Math.round(x), cropT = top - Math.round(y);
+  const cw = Math.min(w - cropL, W - left), ch = Math.min(h - cropT, H - top);
+  if (cw < 3 || ch < 3) return null;
+  const out = cropL || cropT || cw !== w || ch !== h ? await sharp(img).extract({ left: cropL, top: cropT, width: cw, height: ch }).png().toBuffer() : img;
+  return { input: out, left, top };
+}
+
+/** Projected footprint polygon (image px) of a floor instance. */
+function footprintPolygon(g: RoomGeometry, inst: Instance): [number, number][] | null {
+  const f = inst.footprint;
+  if (!f) return null;
+  return ([[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]] as const).map(([X, Z]) => {
+    const p = floorToImage(g, X, Math.max(5, Z));
+    return [p.x, p.y] as [number, number];
+  });
+}
+
+/**
+ * Prepares a cut-out for placement. Pendants: the photo includes the cord/rod above the shade; the catalog
+ * height is the shade's, so thin rows at the top are trimmed (the renderer draws its own cord to the ceiling).
+ */
+export async function prepareCutout(role: string, png: Buffer): Promise<{ png: Buffer; width: number; height: number; trimmedTop: number }> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height;
+  if (role !== "pendant_light" && role !== "lighting") return { png, width: W, height: H, trimmedTop: 0 };
+  const rowW = new Array<number>(H).fill(0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3]! > 128) rowW[y]!++;
+  const max = Math.max(...rowW);
+  // The shade = the largest block of wide rows (≥35% of the widest row, small gaps allowed). Everything above
+  // it (cord, rod, ceiling cup, brackets) is removed; anything below (bulb, tassel) is kept.
+  let best = { start: 0, area: -1 }, start = -1, area = 0, gap = 0;
+  for (let y = 0; y <= H; y++) {
+    const wide = y < H && rowW[y]! >= max * 0.35;
+    if (wide) {
+      if (start < 0) start = y;
+      area += rowW[y]!;
+      gap = 0;
+    } else if (start >= 0 && (++gap > Math.max(2, H * 0.02) || y === H)) {
+      if (area > best.area) best = { start, area };
+      start = -1;
+      area = 0;
+      gap = 0;
+    }
+  }
+  const top = best.area > 0 ? best.start : 0;
+  if (top <= H * 0.08) return { png, width: W, height: H, trimmedTop: 0 };
+  const out = await sharp(png).extract({ left: 0, top, width: W, height: H - top }).png().toBuffer();
+  return { png: out, width: W, height: H - top, trimmedTop: top };
+}
+
+export async function renderPlan(
+  roomJpeg: Buffer,
+  g: RoomGeometry,
+  plan: PlacementPlan,
+  cutouts: Map<string, Buffer>, // item key → RGBA PNG
+  opts: { debug?: boolean } = {},
+): Promise<{ image: Buffer; productLayer: Buffer; debug: Buffer | null; drawn: number }> {
+  const { W, H } = g;
+  const room = await sharp(roomJpeg).rotate().resize(W, H, { fit: "cover" }).jpeg({ quality: 92 }).toBuffer();
+  const floorTone = await meanColour(room, { x: W * 0.2, y: g.floorY + (H - g.floorY) * 0.3, w: W * 0.6, h: Math.max(4, (H - g.floorY) * 0.4) });
+  const wallTone = await meanColour(room, { x: W * 0.25, y: g.floorY * 0.35, w: W * 0.5, h: Math.max(4, g.floorY * 0.4) });
+  const light = [0, 1, 2].map((c) => (floorTone[c]! + wallTone[c]! * 2) / 3) as [number, number, number];
+
+  type Draw = { key: string; inst: Instance; z: number; role: string };
+  const draws: Draw[] = [];
+  for (const it of plan.items) for (const inst of it.instances) {
+    // Painter's order: far → near. Wall items first; pieces on a table just after that table.
+    const z = inst.mount === "wall" ? 1e6 : inst.mount === "surface" ? inst.Z - 0.5 : inst.mount === "ceiling" ? inst.Z - 0.25 : inst.Z;
+    draws.push({ key: it.key, inst, z, role: it.role });
+  }
+  draws.sort((a, b) => b.z - a.z);
+
+  const coloured = new Map<string, Buffer>();
+  const shadowSvg: string[] = [];
+  const layers: Layer[] = [];
+  const productLayers: Layer[] = [];
+  let drawn = 0;
+  for (const d of draws) {
+    const src = cutouts.get(d.key);
+    if (!src) continue;
+    if (!coloured.has(d.key)) coloured.set(d.key, await matchColour(src, light));
+    const r = d.inst.rect;
+    let img = await sharp(coloured.get(d.key)!).resize(Math.max(3, r.w), Math.max(3, r.h), { fit: "fill" }).png().toBuffer();
+    if (d.inst.orientation === "mirrored") img = await sharp(img).flop().png().toBuffer();
+
+    // Shadows go into one SVG layer per instance (drawn just before the product, so nearer pieces cover them).
+    const shadow: string[] = [];
+    if (d.inst.mount === "floor") {
+      const poly = footprintPolygon(g, d.inst);
+      if (poly) shadow.push(`<polygon points="${poly.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")}" fill="black" fill-opacity="0.30"/>`);
+      shadow.push(`<ellipse cx="${r.x + r.w / 2}" cy="${d.inst.baseY}" rx="${r.w * 0.46}" ry="${Math.max(3, r.w * 0.045)}" fill="black" fill-opacity="0.45"/>`);
+    } else if (d.inst.mount === "surface") {
+      shadow.push(`<ellipse cx="${r.x + r.w / 2}" cy="${d.inst.baseY}" rx="${r.w * 0.45}" ry="${Math.max(2, r.w * 0.07)}" fill="black" fill-opacity="0.35"/>`);
+    } else if (d.inst.mount === "wall") {
+      shadow.push(`<rect x="${r.x + 4}" y="${r.y + 6}" width="${r.w}" height="${r.h}" fill="black" fill-opacity="0.18"/>`);
+    } else if (d.inst.mount === "ceiling") {
+      const top = pointAt(g, d.inst.X, d.inst.Z, g.ceilingHeightCm);
+      const cx = r.x + r.w / 2;
+      if (top.y < r.y) shadow.push(`<line x1="${cx}" y1="${Math.max(0, top.y)}" x2="${cx}" y2="${r.y + 2}" stroke="#2b2b2b" stroke-width="${Math.max(1.2, r.w / 60)}" stroke-opacity="0.85"/>`);
+    }
+    if (shadow.length) {
+      const blur = d.inst.mount === "ceiling" ? 0 : Math.max(1.5, r.w / 45);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${shadow.join("")}</svg>`;
+      let s = sharp(Buffer.from(svg));
+      if (blur) s = s.blur(blur);
+      layers.push({ input: await s.png().toBuffer(), left: 0, top: 0 });
+      shadowSvg.push(...shadow);
+    }
+    const layer = await clipped(img, r.x, r.y, r.w, r.h, W, H);
+    if (!layer) continue;
+    layers.push(layer);
+    productLayers.push(layer);
+    drawn++;
+  }
+  const image = await sharp(room).composite(layers).jpeg({ quality: 92 }).toBuffer();
+  const productLayer = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(productLayers).png().toBuffer();
+  const debug = opts.debug ? await debugOverlay(image, g, plan) : null;
+  return { image, productLayer, debug, drawn };
+}
+
+/** Debug view: what the planner measured and decided. */
+export async function debugOverlay(image: Buffer, g: RoomGeometry, plan: PlacementPlan): Promise<Buffer> {
+  const { W, H } = g;
+  // Free floor (green tint).
+  const tint = Buffer.alloc(W * H * 4);
+  for (let i = 0; i < W * H; i++) if (g.floorMask[i]) {
+    tint[i * 4 + 1] = 200;
+    tint[i * 4 + 3] = 70;
+  }
+  const s: string[] = [];
+  const line = (y: number, color: string, label: string) => {
+    s.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="${color}" stroke-width="2" stroke-dasharray="8 6"/>`);
+    s.push(`<text x="6" y="${y - 4}" fill="${color}" font-size="14" font-family="sans-serif" stroke="black" stroke-width="0.6">${esc(label)}</text>`);
+  };
+  // 50 cm floor grid in perspective.
+  for (let Z = Math.ceil(g.nearZ / 50) * 50; Z <= g.wallZ; Z += 50) {
+    const a = floorToImage(g, -800, Z), b = floorToImage(g, 800, Z);
+    s.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="white" stroke-opacity="0.35" stroke-width="1"/>`);
+  }
+  for (let X = -800; X <= 800; X += 50) {
+    const a = floorToImage(g, X, Math.max(1, g.nearZ * 0.8)), b = floorToImage(g, X, g.wallZ);
+    s.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="white" stroke-opacity="0.35" stroke-width="1"/>`);
+  }
+  line(g.horizonY, "#ff4d4d", `horizon (camera ${Math.round(g.cameraHeightCm)} cm, ${g.cameraSource})`);
+  line(g.floorY, "#ffd400", `floor line · wall ${Math.round(g.wallZ)} cm away · width ≈${g.backWallWidthCm} cm`);
+  if (g.ceilingY !== null) line(g.ceilingY, "#4da6ff", "ceiling line");
+  for (const o of g.obstacles) {
+    s.push(`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#ff9900" stroke-width="2"/>`);
+    s.push(`<text x="${o.x + 3}" y="${o.y + 14}" fill="#ff9900" font-size="13" font-family="sans-serif">${esc(o.label)}</text>`);
+  }
+  for (const it of plan.items) for (const inst of it.instances) {
+    const r = inst.rect;
+    const poly = footprintPolygon(g, inst);
+    if (poly) s.push(`<polygon points="${poly.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ")}" fill="#00e5ff" fill-opacity="0.25" stroke="#00e5ff" stroke-width="1.5"/>`);
+    s.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="${inst.penalty >= 40 ? "#ff3b30" : "#00e5ff"}" stroke-width="2"/>`);
+    const dims = `${Math.round(it.dims.widthCm ?? 0)}×${Math.round(it.dims.heightCm ?? 0)}cm${it.dims.approximate ? "~" : ""}`;
+    const label = `${it.name.slice(0, 22)} ${inst.index + 1}/${it.quantityRequested} · ${dims} · ${inst.pxPerCm.toFixed(2)}px/cm · ${it.confidence}`;
+    s.push(`<rect x="${r.x}" y="${r.y + r.h + 2}" width="${Math.min(W - r.x, label.length * 6.4)}" height="16" fill="black" fill-opacity="0.6"/>`);
+    s.push(`<text x="${r.x + 3}" y="${r.y + r.h + 14}" fill="white" font-size="11" font-family="sans-serif">${esc(label)}</text>`);
+  }
+  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${s.join("")}</svg>`);
+  return sharp(image)
+    .composite([{ input: tint, raw: { width: W, height: H, channels: 4 }, left: 0, top: 0 }, { input: svg, left: 0, top: 0 }])
+    .jpeg({ quality: 85 })
+    .toBuffer();
+}
