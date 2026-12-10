@@ -1,0 +1,1831 @@
+[
+ {
+  "product": "Torché Lamp",
+  "productId": "dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5",
+  "sku": "La71010",
+  "variantId": "e4c9636b-be03-49ee-ad5d-2f3a54434e10",
+  "variant": "Size: H 110cm",
+  "role": "floor_lamp",
+  "function": "floor-standing lamp",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-23.png",
+   "classification": "multiple_instances",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "ready",
+   "shapeClass": "round",
+   "strategy": "revolve",
+   "path": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/efdab22029c8-631eb09c-v6.glb",
+   "views": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/efdab22029c8-631eb09c-v6-views.jpg",
+   "stats": {
+    "vertices": 19596,
+    "faces": 38400,
+    "raw_faces": 38400,
+    "watertight": false,
+    "size_cm": {
+     "w": 34.5,
+     "h": 110,
+     "d": 34.5
+    },
+    "catalog_cm": {
+     "w": null,
+     "h": 110,
+     "d": null
+    },
+    "deviation_pct": {
+     "h": 0
+    },
+    "dimension_errors": {
+     "h": {
+      "catalog_cm": 110,
+      "mesh_cm": 110,
+      "error_cm": 0,
+      "error_pct": 0
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "surface of revolution from the photo silhouette, catalog height as construction scale",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.23,
+     "asset_total": 9.7
+    },
+    "symmetry": {
+     "centred_rows": 0.852,
+     "solid_rows": 1,
+     "mirror_iou": 0.907,
+     "half_profiles_agree": 0.24
+    },
+    "profile_side": "both",
+    "rings": 200,
+    "segments": 97,
+    "top_ellipse_px": 0,
+    "photo_elevation_deg": 0,
+    "view": {
+     "azimuth": 0,
+     "elevation": 0
+    },
+    "texture": "163x554 baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top rim",
+    "delight": {
+     "shading_spread_removed": 0.032,
+     "strength": 0.8,
+     "lateral_shading_removed": 0.106
+    },
+    "notes": [
+     "axis drifts 8 px between parts (photo lean / perspective) — radius = half-width per row"
+    ],
+    "hollow": false,
+    "sweep_deg": 360,
+    "assumed": [
+     "back half mirrored from the front (rotational symmetry)"
+    ],
+    "scale_by": "height",
+    "extended_cm": 0,
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "revolve",
+    "mask_gap": 0.009
+   },
+   "quality": {
+    "silhouetteIoU": 0.88,
+    "colourDelta": 38.4,
+    "reasons": [],
+    "estimated": "back half mirrored from the front (rotational symmetry)"
+   },
+   "dims": {
+    "w": null,
+    "h": 110,
+    "d": null,
+    "approximate": false
+   },
+   "confidence": 0.88,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-32.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "different finish from the merchant's featured photo (ΔE 47, dark share 70%)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-3.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "cut-out has a gap (5% of its height empty — part of the product lost)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-12.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "cut-out has a gap (1% of its height empty — part of the product lost)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-23.png",
+     "strategy": "revolve",
+     "params": {
+      "hollow": false,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "ready",
+     "reasons": [],
+     "silhouetteIoU": 0.88,
+     "dimensionErrors": {
+      "h": {
+       "catalog": 110,
+       "mesh": 110,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      }
+     },
+     "seconds": 2.2,
+     "photoRank": 1,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Geometra Planter Pots",
+  "productId": "c4b34735-e097-4e28-8707-40fe8ef15c61",
+  "sku": "p1414",
+  "variantId": "0d26a6b0-a00d-42fb-8f63-0213952f7858",
+  "variant": "Size: W 50cm L 50cm H 75cm",
+  "role": "planter",
+  "function": "plant pot / planter",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/ChatGPT-Image-Jan-22-2026-09_54_36-AM.png",
+   "classification": "multiple_instances",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "approximate",
+   "shapeClass": "box",
+   "strategy": "hull",
+   "path": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/a0c93d104011-888f6fb3-v6.glb",
+   "views": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/a0c93d104011-888f6fb3-v6-views.jpg",
+   "stats": {
+    "vertices": 19989,
+    "faces": 37000,
+    "raw_faces": 37000,
+    "watertight": false,
+    "size_cm": {
+     "w": 50,
+     "h": 74.4,
+     "d": 50
+    },
+    "catalog_cm": {
+     "w": 50,
+     "h": 75,
+     "d": 50
+    },
+    "deviation_pct": {
+     "w": 0,
+     "h": -0.8,
+     "d": 0
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 50,
+      "mesh_cm": 50,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "h": {
+      "catalog_cm": 75,
+      "mesh_cm": 74.4,
+      "error_cm": -0.6,
+      "error_pct": -0.8
+     },
+     "d": {
+      "catalog_cm": 50,
+      "mesh_cm": 50,
+      "error_cm": 0,
+      "error_pct": 0
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "front-silhouette prism (visual hull), catalog W×H×D as construction size",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.32,
+     "asset_total": 57.5
+    },
+    "texture": "240x366 baseColor = authentic product photo (de-lit), projected per face (front/back, sides); sides reuse the front view (square plan)",
+    "delight": {
+     "shading_spread_removed": 0.032,
+     "strength": 0.7
+    },
+    "notes": [
+     "planter opening carved (wall ≈ 2.5 cm, depth 56 cm — assumed)"
+    ],
+    "view": {
+     "azimuth": 0,
+     "elevation": 0
+    },
+    "assumed": [
+     "straight prism in depth (side outline not photographed)",
+     "side faces textured like the front (square-plan piece, W = L)",
+     "opening wall thickness and depth"
+    ],
+    "voxels": [
+     80,
+     120,
+     80
+    ],
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "hull",
+    "mask_gap": 0
+   },
+   "quality": {
+    "silhouetteIoU": 0.969,
+    "colourDelta": 43.2,
+    "reasons": [],
+    "estimated": "straight prism in depth (side outline not photographed); side faces textured like the front (square-plan piece, W = L); opening wall thickness and depth"
+   },
+   "dims": {
+    "w": 50,
+    "h": 75,
+    "d": 50,
+    "approximate": false
+   },
+   "confidence": 0.78,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/ChatGPT-Image-Jan-22-2026-09_54_36-AM.png",
+     "strategy": "hull",
+     "params": {
+      "depth_cm": 50,
+      "fourfold": true,
+      "opening": true
+     },
+     "shapeClass": "box",
+     "status": "approximate",
+     "reasons": [],
+     "silhouetteIoU": 0.969,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 50,
+       "mesh": 50,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      },
+      "h": {
+       "catalog": 75,
+       "mesh": 74.4,
+       "errorPct": -0.8,
+       "tolerancePct": 5,
+       "ok": true
+      },
+      "d": {
+       "catalog": 50,
+       "mesh": 50,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      }
+     },
+     "seconds": 1.7,
+     "photoRank": 1,
+     "why": "front-silhouette prism at the catalog 50×75×50 cm"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Columnar Tables",
+  "productId": "a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158",
+  "sku": null,
+  "variantId": "e0cfa479-723b-4919-8f1f-734736840674",
+  "variant": "Size: D 30cm H 55cm",
+  "role": "side_table",
+  "function": "small table beside seating or a bed",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Columnar-Tables-3.jpg",
+   "classification": "multiple_instances",
+   "quality": "completed",
+   "reconstruction2d": {
+    "label": "estimated visual geometry",
+    "notes": [
+     "18% of the silhouette estimated (hidden in the photo) — not product data"
+    ],
+    "method": "local SD-1.5 inpaint (amodal completion) + BiRefNet re-segmentation",
+    "estimated": true,
+    "confidence": 0.79,
+    "estimatedShare": 0.183
+   }
+  },
+  "mesh": {
+   "status": "ready",
+   "shapeClass": "round",
+   "strategy": "revolve",
+   "path": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/7108c1f8bc5e-b4958331-v6.glb",
+   "views": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/7108c1f8bc5e-b4958331-v6-views.jpg",
+   "stats": {
+    "vertices": 19596,
+    "faces": 38400,
+    "raw_faces": 38400,
+    "watertight": false,
+    "size_cm": {
+     "w": 31.8,
+     "h": 55,
+     "d": 31.8
+    },
+    "catalog_cm": {
+     "w": 30,
+     "h": 55,
+     "d": 30
+    },
+    "deviation_pct": {
+     "w": 6.2,
+     "h": 0,
+     "d": 6.2
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 30,
+      "mesh_cm": 31.8,
+      "error_cm": 1.8,
+      "error_pct": 6.2
+     },
+     "h": {
+      "catalog_cm": 55,
+      "mesh_cm": 55,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 30,
+      "mesh_cm": 31.8,
+      "error_cm": 1.8,
+      "error_pct": 6.2
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "surface of revolution from the photo silhouette, catalog height as construction scale",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.22,
+     "asset_total": 169.2
+    },
+    "symmetry": {
+     "centred_rows": 0.987,
+     "solid_rows": 0.982,
+     "mirror_iou": 0.954,
+     "half_profiles_agree": 0.505
+    },
+    "profile_side": "per-row larger half (one side occluded)",
+    "rings": 200,
+    "segments": 97,
+    "top_ellipse_px": 0,
+    "photo_elevation_deg": 0,
+    "view": {
+     "azimuth": 0,
+     "elevation": 0
+    },
+    "texture": "212x384 baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top rim",
+    "delight": {
+     "shading_spread_removed": 0.14,
+     "strength": 0.8,
+     "lateral_shading_removed": 0.805
+    },
+    "notes": [
+     "49% of rows asymmetric — radius taken from the unoccluded side"
+    ],
+    "hollow": false,
+    "sweep_deg": 360,
+    "assumed": [
+     "back half mirrored from the front (rotational symmetry)"
+    ],
+    "scale_by": "height",
+    "extended_cm": 0,
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "revolve",
+    "mask_gap": 0
+   },
+   "quality": {
+    "silhouetteIoU": 0.932,
+    "colourDelta": 14.5,
+    "reasons": [],
+    "estimated": "back half mirrored from the front (rotational symmetry)"
+   },
+   "dims": {
+    "w": 30,
+    "h": 55,
+    "d": 30,
+    "approximate": false
+   },
+   "confidence": 0.93,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Columnar-Tables-1.jpg",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "cut-out has a gap (10% of its height empty — part of the product lost)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Columnar-Tables-3.jpg",
+     "strategy": "revolve",
+     "params": {
+      "hollow": false,
+      "scale_by": "diameter"
+     },
+     "shapeClass": "round",
+     "status": "approximate",
+     "reasons": [],
+     "silhouetteIoU": 0.924,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 30,
+       "mesh": 30,
+       "errorPct": 0,
+       "tolerancePct": 12,
+       "ok": true
+      },
+      "h": {
+       "catalog": 55,
+       "mesh": 55,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 30,
+       "mesh": 30,
+       "errorPct": 0,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 2,
+     "photoRank": 1,
+     "why": "round; one end hidden in the photo → catalog diameter as scale, hidden end extended"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Columnar-Tables-3.jpg",
+     "strategy": "revolve",
+     "params": {
+      "hollow": false,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "ready",
+     "reasons": [],
+     "silhouetteIoU": 0.932,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 30,
+       "mesh": 31.8,
+       "errorPct": 6,
+       "tolerancePct": 12,
+       "ok": true
+      },
+      "h": {
+       "catalog": 55,
+       "mesh": 55,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 30,
+       "mesh": 31.8,
+       "errorPct": 6,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 1.5,
+     "photoRank": 1,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Nero Side Table",
+  "productId": "18aa9db9-7037-4069-aa7c-17918c26217a",
+  "sku": "TB 410020",
+  "variantId": "7a5aba33-930a-461b-b6c6-070620421cb6",
+  "variant": "Size: W 38cm H 40cm",
+  "role": "side_table",
+  "function": "small table beside seating or a bed",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb4100020.jpg",
+   "classification": "isolated",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "ready",
+   "shapeClass": "round",
+   "strategy": "revolve",
+   "path": "product-meshes/18aa9db9-7037-4069-aa7c-17918c26217a/aace3ba5feb0-3751acd2-v6.glb",
+   "views": "product-meshes/18aa9db9-7037-4069-aa7c-17918c26217a/aace3ba5feb0-3751acd2-v6-views.jpg",
+   "stats": {
+    "vertices": 19596,
+    "faces": 38400,
+    "raw_faces": 38400,
+    "watertight": false,
+    "size_cm": {
+     "w": 39.6,
+     "h": 40,
+     "d": 39.6
+    },
+    "catalog_cm": {
+     "w": 38,
+     "h": 40,
+     "d": 38
+    },
+    "deviation_pct": {
+     "w": 4.3,
+     "h": 0,
+     "d": 4.3
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 38,
+      "mesh_cm": 39.6,
+      "error_cm": 1.6,
+      "error_pct": 4.3
+     },
+     "h": {
+      "catalog_cm": 40,
+      "mesh_cm": 40,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 38,
+      "mesh_cm": 39.6,
+      "error_cm": 1.6,
+      "error_pct": 4.3
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "surface of revolution from the photo silhouette, catalog height as construction scale",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.49,
+     "asset_total": 8.8
+    },
+    "symmetry": {
+     "centred_rows": 1,
+     "solid_rows": 1,
+     "mirror_iou": 0.978,
+     "half_profiles_agree": 0.993
+    },
+    "profile_side": "both",
+    "rings": 200,
+    "segments": 97,
+    "top_ellipse_px": 52,
+    "photo_elevation_deg": 14.5,
+    "view": {
+     "azimuth": 0,
+     "elevation": 14.5
+    },
+    "texture": "417x534 baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top ellipse",
+    "delight": {
+     "shading_spread_removed": 0.114,
+     "strength": 0.8,
+     "lateral_shading_removed": 1.443
+    },
+    "notes": [],
+    "hollow": false,
+    "sweep_deg": 360,
+    "assumed": [
+     "back half mirrored from the front (rotational symmetry)"
+    ],
+    "scale_by": "height",
+    "extended_cm": 0,
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "revolve",
+    "mask_gap": 0
+   },
+   "quality": {
+    "silhouetteIoU": 0.949,
+    "colourDelta": 33.7,
+    "reasons": [],
+    "estimated": "back half mirrored from the front (rotational symmetry)"
+   },
+   "dims": {
+    "w": 38,
+    "h": 40,
+    "d": 38,
+    "approximate": false
+   },
+   "confidence": 0.95,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb4100020.jpg",
+     "strategy": "revolve",
+     "params": {
+      "hollow": false,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "ready",
+     "reasons": [],
+     "silhouetteIoU": 0.949,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 38,
+       "mesh": 39.6,
+       "errorPct": 4.2,
+       "tolerancePct": 12,
+       "ok": true
+      },
+      "h": {
+       "catalog": 40,
+       "mesh": 40,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 38,
+       "mesh": 39.6,
+       "errorPct": 4.2,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 1.8,
+     "photoRank": 1,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Atlas Table",
+  "productId": "835cc0e9-9dcc-4d8f-99d5-18513bd0a10e",
+  "sku": "TB410052",
+  "variantId": "058c45c3-ffda-48a0-96db-6dc037872bac",
+  "variant": "Size: W 100cm L 100cm H 50cm",
+  "role": "coffee_table",
+  "function": "low table in front of seating",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Atlas-Table.webp",
+   "classification": "staged_scene",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "approximate",
+   "shapeClass": "table_slab",
+   "strategy": "slab_table",
+   "path": "product-meshes/835cc0e9-9dcc-4d8f-99d5-18513bd0a10e/33b24658b4d4-cf012a68-v6.glb",
+   "views": "product-meshes/835cc0e9-9dcc-4d8f-99d5-18513bd0a10e/33b24658b4d4-cf012a68-v6-views.jpg",
+   "stats": {
+    "vertices": 180,
+    "faces": 60,
+    "raw_faces": 60,
+    "watertight": false,
+    "size_cm": {
+     "w": 100,
+     "h": 50,
+     "d": 100
+    },
+    "catalog_cm": {
+     "w": 100,
+     "h": 50,
+     "d": 100
+    },
+    "deviation_pct": {
+     "w": 0,
+     "h": 0,
+     "d": 0
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 100,
+      "mesh_cm": 100,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "h": {
+      "catalog_cm": 50,
+      "mesh_cm": 50,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 100,
+      "mesh_cm": 100,
+      "error_cm": 0,
+      "error_pct": 0
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "slab-and-leg table: top + 4 legs at the catalog W×D×H, slab and leg proportions measured from the photo",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.23,
+     "asset_total": 9.5
+    },
+    "texture": "two 256² swatches cut from the authentic photo (slab and legs, de-lit, mirror-tiled), box-projected",
+    "delight": {
+     "shading_spread_removed": 0.086,
+     "strength": 0.7
+    },
+    "view": {
+     "azimuth": 45,
+     "elevation": 7
+    },
+    "measured": {
+     "top_thickness_cm": 15,
+     "leg_cm": 25.7
+    },
+    "assumed": [
+     "legs flush with the corners",
+     "square leg section",
+     "parts read from a three-quarter view"
+    ],
+    "notes": [],
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "slab_table",
+    "mask_gap": 0.0037
+   },
+   "quality": {
+    "silhouetteIoU": 0.653,
+    "colourDelta": 14.5,
+    "reasons": [],
+    "estimated": "legs flush with the corners; square leg section; parts read from a three-quarter view"
+   },
+   "dims": {
+    "w": 100,
+    "h": 50,
+    "d": 100,
+    "approximate": false
+   },
+   "confidence": 0.52,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Atlas-Table.webp",
+     "strategy": "slab_table",
+     "params": {},
+     "shapeClass": "table_slab",
+     "status": "approximate",
+     "reasons": [],
+     "silhouetteIoU": 0.653,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 100,
+       "mesh": 100,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      },
+      "h": {
+       "catalog": 50,
+       "mesh": 50,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      },
+      "d": {
+       "catalog": 100,
+       "mesh": 100,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      }
+     },
+     "seconds": 1.6,
+     "photoRank": 1,
+     "why": "slab-and-leg table at the catalog size, proportions measured from the photo"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Oliva Limestone Set",
+  "productId": "672a6724-844d-4f3b-87bf-ca281b6ebc7f",
+  "sku": null,
+  "variantId": "55fa81fe-42b3-4fcb-a07d-1bc68243baa3",
+  "variant": "Size: Tableau (L 100cm W 70cm)",
+  "role": "wall_art",
+  "function": "decorative wall object",
+  "mount": "wall",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Oliva-Limestone-Set.jpg",
+   "classification": "staged_scene",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "ready",
+   "shapeClass": "wall_flat",
+   "strategy": "panel",
+   "path": "product-meshes/672a6724-844d-4f3b-87bf-ca281b6ebc7f/6b645fc44e89-9f232f7a-v6.glb",
+   "views": "product-meshes/672a6724-844d-4f3b-87bf-ca281b6ebc7f/6b645fc44e89-9f232f7a-v6-views.jpg",
+   "stats": {
+    "vertices": 36,
+    "faces": 12,
+    "raw_faces": 12,
+    "watertight": false,
+    "size_cm": {
+     "w": 70,
+     "h": 100,
+     "d": 6
+    },
+    "catalog_cm": {
+     "w": 70,
+     "h": 100,
+     "d": 6
+    },
+    "deviation_pct": {
+     "w": 0,
+     "h": 0,
+     "d": 0
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 70,
+      "mesh_cm": 70,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "h": {
+      "catalog_cm": 100,
+      "mesh_cm": 100,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 6,
+      "mesh_cm": 6,
+      "error_cm": 0,
+      "error_pct": 0
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "artwork",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "thin wall panel: rectified artwork on a slab of the catalog face size",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 1.74,
+     "asset_total": 10.6
+    },
+    "texture": "717x1024 baseColor = the authentic artwork, perspective-rectified from the photo, lightly de-lit",
+    "delight": {
+     "shading_spread_removed": 0.067,
+     "strength": 0.5
+    },
+    "view": {
+     "azimuth": 0,
+     "elevation": 0
+    },
+    "orientation": "portrait",
+    "rectification": {
+     "corners_px": [
+      [
+       7,
+       5
+      ],
+      [
+       346,
+       12
+      ],
+      [
+       348,
+       529
+      ],
+      [
+       4,
+       533
+      ]
+     ],
+     "uncovered_share": 0.135
+    },
+    "assumed": [
+     "panel thickness 6 cm (not in the catalog)"
+    ],
+    "notes": [],
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "panel",
+    "mask_gap": 0
+   },
+   "quality": {
+    "silhouetteIoU": 0.838,
+    "colourDelta": 65.6,
+    "reasons": [],
+    "estimated": "panel thickness 6 cm (not in the catalog)"
+   },
+   "dims": {
+    "w": 100,
+    "h": 70,
+    "d": 6,
+    "approximate": false
+   },
+   "confidence": 0.84,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Oliva-Limestone-Set.jpg",
+     "strategy": "panel",
+     "params": {
+      "thickness_cm": 6
+     },
+     "shapeClass": "wall_flat",
+     "status": "ready",
+     "reasons": [],
+     "silhouetteIoU": 0.838,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 70,
+       "mesh": 70,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      },
+      "h": {
+       "catalog": 100,
+       "mesh": 100,
+       "errorPct": 0,
+       "tolerancePct": 5,
+       "ok": true
+      }
+     },
+     "seconds": 3.5,
+     "photoRank": 1,
+     "why": "rectified artwork on a 6 cm panel"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Alabaster Planter Pots",
+  "productId": "e2d82451-1557-41b8-9e98-095b489473ef",
+  "sku": "p1358",
+  "variantId": "ca14b70a-514c-4e2c-8adc-461e9edeffac",
+  "variant": "Size: H 80cm D 60cm",
+  "role": "planter",
+  "function": "plant pot / planter",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots.png",
+   "classification": "multiple_instances",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "approximate",
+   "shapeClass": "round",
+   "strategy": "revolve",
+   "path": "product-meshes/e2d82451-1557-41b8-9e98-095b489473ef/bbae952cedd3-d7d057d9-v6.glb",
+   "views": "product-meshes/e2d82451-1557-41b8-9e98-095b489473ef/bbae952cedd3-d7d057d9-v6-views.jpg",
+   "stats": {
+    "vertices": 25416,
+    "faces": 50112,
+    "raw_faces": 50112,
+    "watertight": false,
+    "size_cm": {
+     "w": 59.9,
+     "h": 80,
+     "d": 59.9
+    },
+    "catalog_cm": {
+     "w": 60,
+     "h": 80,
+     "d": 60
+    },
+    "deviation_pct": {
+     "w": -0.1,
+     "h": 0,
+     "d": -0.1
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 60,
+      "mesh_cm": 59.9,
+      "error_cm": -0.1,
+      "error_pct": -0.1
+     },
+     "h": {
+      "catalog_cm": 80,
+      "mesh_cm": 80,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 60,
+      "mesh_cm": 59.9,
+      "error_cm": -0.1,
+      "error_pct": -0.1
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "surface of revolution from the photo silhouette, catalog height as construction scale",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.22,
+     "asset_total": 10
+    },
+    "symmetry": {
+     "centred_rows": 0.373,
+     "solid_rows": 0.749,
+     "mirror_iou": 0.788,
+     "half_profiles_agree": 0.422
+    },
+    "profile_side": "per-row larger half (one side occluded)",
+    "rings": 237,
+    "segments": 97,
+    "top_ellipse_px": 11,
+    "photo_elevation_deg": 5.7,
+    "view": {
+     "azimuth": 0,
+     "elevation": 5.7
+    },
+    "texture": "225x263 baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top ellipse",
+    "delight": {
+     "shading_spread_removed": 0.044,
+     "strength": 0.8,
+     "lateral_shading_removed": 0.077
+    },
+    "notes": [
+     "57% of rows asymmetric — radius taken from the unoccluded side",
+     "bottom 13 cm hidden in the photo — scale from the catalog diameter, profile extended (assumed)",
+     "hollow container: opening kept (wall 1.8 cm, inner depth 64 cm — assumed)"
+    ],
+    "hollow": true,
+    "sweep_deg": 360,
+    "assumed": [
+     "back half mirrored from the front (rotational symmetry)",
+     "wall thickness and inner depth of the opening",
+     "hidden bottom 13 cm extended from the visible profile"
+    ],
+    "scale_by": "diameter",
+    "extended_cm": 12.6,
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "revolve",
+    "mask_gap": 0
+   },
+   "quality": {
+    "silhouetteIoU": 0.869,
+    "colourDelta": 36.9,
+    "reasons": [],
+    "estimated": "back half mirrored from the front (rotational symmetry); wall thickness and inner depth of the opening; hidden bottom 13 cm extended from the visible profile"
+   },
+   "dims": {
+    "w": 60,
+    "h": 80,
+    "d": 60,
+    "approximate": false
+   },
+   "confidence": 0.7,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots-2.jpg",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "different finish from the merchant's featured photo (ΔE 49, dark share 20%)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots.png",
+     "strategy": "revolve",
+     "params": {
+      "hollow": true,
+      "scale_by": "diameter"
+     },
+     "shapeClass": "round",
+     "status": "approximate",
+     "reasons": [],
+     "silhouetteIoU": 0.869,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 60,
+       "mesh": 59.9,
+       "errorPct": -0.2,
+       "tolerancePct": 12,
+       "ok": true
+      },
+      "h": {
+       "catalog": 80,
+       "mesh": 80,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 60,
+       "mesh": 59.9,
+       "errorPct": -0.2,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 1.6,
+     "photoRank": 1,
+     "why": "round; one end hidden in the photo → catalog diameter as scale, hidden end extended"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots.png",
+     "strategy": "revolve",
+     "params": {
+      "hollow": true,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "needs_review",
+     "reasons": [
+      "width 71.3 cm vs catalog 60 cm (+18.8%, tolerance ±12%)",
+      "depth 71.3 cm vs catalog 60 cm (+18.8%, tolerance ±12%)"
+     ],
+     "silhouetteIoU": 0.882,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 60,
+       "mesh": 71.3,
+       "errorPct": 18.8,
+       "tolerancePct": 12,
+       "ok": false
+      },
+      "h": {
+       "catalog": 80,
+       "mesh": 80,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 60,
+       "mesh": 71.3,
+       "errorPct": 18.8,
+       "tolerancePct": 12,
+       "ok": false
+      }
+     },
+     "seconds": 1.4,
+     "photoRank": 1,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Alabaster Planter Pots",
+  "productId": "e2d82451-1557-41b8-9e98-095b489473ef",
+  "sku": "p1360",
+  "variantId": "71a616bd-7ede-4f37-9ffe-e2075b7e8084",
+  "variant": "Size: H 50cm D 50cm",
+  "role": "planter",
+  "function": "plant pot / planter",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots.png",
+   "classification": "multiple_instances",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "needs_review",
+   "shapeClass": "round",
+   "strategy": "revolve",
+   "path": "product-meshes/e2d82451-1557-41b8-9e98-095b489473ef/648326593a2e-bd7399ed-v6.glb",
+   "views": "product-meshes/e2d82451-1557-41b8-9e98-095b489473ef/648326593a2e-bd7399ed-v6-views.jpg",
+   "stats": {
+    "vertices": 21633,
+    "faces": 42624,
+    "raw_faces": 42624,
+    "watertight": false,
+    "size_cm": {
+     "w": 39.3,
+     "h": 50,
+     "d": 39.3
+    },
+    "catalog_cm": {
+     "w": 50,
+     "h": 50,
+     "d": 50
+    },
+    "deviation_pct": {
+     "w": -21.3,
+     "h": 0,
+     "d": -21.3
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 50,
+      "mesh_cm": 39.3,
+      "error_cm": -10.7,
+      "error_pct": -21.3
+     },
+     "h": {
+      "catalog_cm": 50,
+      "mesh_cm": 50,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 50,
+      "mesh_cm": 39.3,
+      "error_cm": -10.7,
+      "error_pct": -21.3
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "surface of revolution from the photo silhouette, catalog height as construction scale",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.13,
+     "asset_total": 84.9
+    },
+    "symmetry": {
+     "centred_rows": 0.985,
+     "solid_rows": 1,
+     "mirror_iou": 0.967,
+     "half_profiles_agree": 0.843
+    },
+    "profile_side": "both",
+    "rings": 198,
+    "segments": 97,
+    "top_ellipse_px": 0,
+    "photo_elevation_deg": 0,
+    "view": {
+     "azimuth": 0,
+     "elevation": 0
+    },
+    "texture": "156x198 baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top rim",
+    "delight": {
+     "shading_spread_removed": 0.034,
+     "strength": 0.8,
+     "lateral_shading_removed": 0.105
+    },
+    "notes": [
+     "axis drifts 8 px between parts (photo lean / perspective) — radius = half-width per row",
+     "hollow container: opening kept (wall 1.2 cm, inner depth 40 cm — assumed)"
+    ],
+    "hollow": true,
+    "sweep_deg": 360,
+    "assumed": [
+     "back half mirrored from the front (rotational symmetry)",
+     "wall thickness and inner depth of the opening"
+    ],
+    "scale_by": "height",
+    "extended_cm": 0,
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "revolve",
+    "mask_gap": 0
+   },
+   "quality": {
+    "silhouetteIoU": 0.964,
+    "colourDelta": 21.6,
+    "reasons": [
+     "width 39.3 cm vs catalog 50 cm (-21.4%, tolerance ±12%)",
+     "depth 39.3 cm vs catalog 50 cm (-21.4%, tolerance ±12%)",
+     "width 42.6 cm vs catalog 50 cm (-14.8%, tolerance ±12%)",
+     "over a quarter of the product is hidden in this photo (43%)",
+     "width 40.5 cm vs catalog 50 cm (-19%, tolerance ±12%)",
+     "depth 40.5 cm vs catalog 50 cm (-19%, tolerance ±12%)"
+    ],
+    "estimated": "back half mirrored from the front (rotational symmetry); wall thickness and inner depth of the opening"
+   },
+   "dims": {
+    "w": 50,
+    "h": 50,
+    "d": 50,
+    "approximate": false
+   },
+   "confidence": 0.48,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots.png",
+     "strategy": "revolve",
+     "params": {
+      "hollow": true,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "needs_review",
+     "reasons": [
+      "width 39.3 cm vs catalog 50 cm (-21.4%, tolerance ±12%)",
+      "depth 39.3 cm vs catalog 50 cm (-21.4%, tolerance ±12%)"
+     ],
+     "silhouetteIoU": 0.964,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 50,
+       "mesh": 39.3,
+       "errorPct": -21.4,
+       "tolerancePct": 12,
+       "ok": false
+      },
+      "h": {
+       "catalog": 50,
+       "mesh": 50,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 50,
+       "mesh": 39.3,
+       "errorPct": -21.4,
+       "tolerancePct": 12,
+       "ok": false
+      }
+     },
+     "seconds": 1.4,
+     "photoRank": 1,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots.png",
+     "strategy": "triposr",
+     "params": {},
+     "shapeClass": "round",
+     "status": "needs_review",
+     "reasons": [
+      "width 42.6 cm vs catalog 50 cm (-14.8%, tolerance ±12%)"
+     ],
+     "silhouetteIoU": 0.939,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 50,
+       "mesh": 42.6,
+       "errorPct": -14.8,
+       "tolerancePct": 12,
+       "ok": false
+      },
+      "h": {
+       "catalog": 50,
+       "mesh": 50,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 50,
+       "mesh": 44.2,
+       "errorPct": -11.6,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 75.2,
+     "photoRank": 1,
+     "why": "learned image-to-3D (unseen sides inferred), repaired and validated"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Alabaster-Planter-Pots-2.jpg",
+     "strategy": "revolve",
+     "params": {
+      "hollow": true,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "needs_review",
+     "reasons": [
+      "over a quarter of the product is hidden in this photo (43%)",
+      "width 40.5 cm vs catalog 50 cm (-19%, tolerance ±12%)",
+      "depth 40.5 cm vs catalog 50 cm (-19%, tolerance ±12%)"
+     ],
+     "silhouetteIoU": 0.868,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 50,
+       "mesh": 40.5,
+       "errorPct": -19,
+       "tolerancePct": 12,
+       "ok": false
+      },
+      "h": {
+       "catalog": 50,
+       "mesh": 50,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 50,
+       "mesh": 40.5,
+       "errorPct": -19,
+       "tolerancePct": 12,
+       "ok": false
+      }
+     },
+     "seconds": 1.4,
+     "photoRank": 2,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    }
+   ]
+  }
+ },
+ {
+  "product": "Soluna Lamp",
+  "productId": "939746a5-84ca-4b36-a26e-17ccaf7fbe74",
+  "sku": "710007",
+  "variantId": "513ee6ec-982d-4914-95ec-8d5a4ca18dbb",
+  "variant": "Size: W 30cm H 170cm",
+  "role": "floor_lamp",
+  "function": "floor-standing lamp",
+  "mount": "floor",
+  "semanticsConflicts": [],
+  "photo": {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp-2-1.png",
+   "classification": "staged_scene",
+   "quality": "ok",
+   "reconstruction2d": null
+  },
+  "mesh": {
+   "status": "ready",
+   "shapeClass": "round",
+   "strategy": "revolve",
+   "path": "product-meshes/939746a5-84ca-4b36-a26e-17ccaf7fbe74/69e67c1ca370-9052a70f-v6.glb",
+   "views": "product-meshes/939746a5-84ca-4b36-a26e-17ccaf7fbe74/69e67c1ca370-9052a70f-v6-views.jpg",
+   "stats": {
+    "vertices": 19596,
+    "faces": 38400,
+    "raw_faces": 38400,
+    "watertight": false,
+    "size_cm": {
+     "w": 33.5,
+     "h": 170,
+     "d": 33.5
+    },
+    "catalog_cm": {
+     "w": 30,
+     "h": 170,
+     "d": 30
+    },
+    "deviation_pct": {
+     "w": 11.5,
+     "h": 0,
+     "d": 11.5
+    },
+    "dimension_errors": {
+     "w": {
+      "catalog_cm": 30,
+      "mesh_cm": 33.5,
+      "error_cm": 3.5,
+      "error_pct": 11.5
+     },
+     "h": {
+      "catalog_cm": 170,
+      "mesh_cm": 170,
+      "error_cm": 0,
+      "error_pct": 0
+     },
+     "d": {
+      "catalog_cm": 30,
+      "mesh_cm": 33.5,
+      "error_cm": 3.5,
+      "error_pct": 11.5
+     }
+    },
+    "material": {
+     "roughness": 0.75,
+     "metalness": 0
+    },
+    "materials": [
+     {
+      "name": "product",
+      "roughness": 0.75,
+      "metalness": 0
+     }
+    ],
+    "parts": 1,
+    "device": "cpu",
+    "method": "surface of revolution from the photo silhouette, catalog height as construction scale",
+    "base_tilt_corrected_deg": 0,
+    "depth_corrected": null,
+    "timings_s": {
+     "total": 0.65,
+     "asset_total": 11.1
+    },
+    "symmetry": {
+     "centred_rows": 0.835,
+     "solid_rows": 0.976,
+     "mirror_iou": 0.924,
+     "half_profiles_agree": 0.657
+    },
+    "profile_side": "per-row larger half (one side occluded)",
+    "rings": 200,
+    "segments": 97,
+    "top_ellipse_px": 16,
+    "photo_elevation_deg": 9.8,
+    "view": {
+     "azimuth": 0,
+     "elevation": 9.8
+    },
+    "texture": "188x970 baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top ellipse",
+    "delight": {
+     "shading_spread_removed": 0.1,
+     "strength": 0.8,
+     "lateral_shading_removed": 0.11
+    },
+    "notes": [
+     "34% of rows asymmetric — radius taken from the unoccluded side"
+    ],
+    "hollow": false,
+    "sweep_deg": 360,
+    "assumed": [
+     "back half mirrored from the front (rotational symmetry)"
+    ],
+    "scale_by": "height",
+    "extended_cm": 0,
+    "scaled_by": "catalog size used as construction constraint",
+    "strategy": "revolve",
+    "mask_gap": 0.0082
+   },
+   "quality": {
+    "silhouetteIoU": 0.942,
+    "colourDelta": 40.2,
+    "reasons": [],
+    "estimated": "back half mirrored from the front (rotational symmetry)"
+   },
+   "dims": {
+    "w": 30,
+    "h": 170,
+    "d": 30,
+    "approximate": false
+   },
+   "confidence": 0.94,
+   "attempts": [
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp-1-1.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "different finish from the merchant's featured photo (ΔE 16, dark share 23%)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp-2-1.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "cut-out has a gap (11% of its height empty — part of the product lost)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp-4-1.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "cut-out has a gap (24% of its height empty — part of the product lost)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp-3-1.png",
+     "strategy": "-",
+     "params": {},
+     "shapeClass": "-",
+     "status": "needs_review",
+     "reasons": [
+      "different finish from the merchant's featured photo (ΔE 19, dark share 25%)"
+     ],
+     "seconds": 0,
+     "photoRank": 0,
+     "why": "photo not used"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp2.png",
+     "strategy": "revolve",
+     "params": {
+      "hollow": false,
+      "scale_by": "diameter"
+     },
+     "shapeClass": "round",
+     "status": "approximate",
+     "reasons": [],
+     "silhouetteIoU": 0.924,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 30,
+       "mesh": 29.8,
+       "errorPct": -0.7,
+       "tolerancePct": 12,
+       "ok": true
+      },
+      "h": {
+       "catalog": 170,
+       "mesh": 170,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 30,
+       "mesh": 29.8,
+       "errorPct": -0.7,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 1.9,
+     "photoRank": 1,
+     "why": "round; one end hidden in the photo → catalog diameter as scale, hidden end extended"
+    },
+    {
+     "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp2.png",
+     "strategy": "revolve",
+     "params": {
+      "hollow": false,
+      "scale_by": "height"
+     },
+     "shapeClass": "round",
+     "status": "ready",
+     "reasons": [],
+     "silhouetteIoU": 0.942,
+     "dimensionErrors": {
+      "w": {
+       "catalog": 30,
+       "mesh": 33.5,
+       "errorPct": 11.7,
+       "tolerancePct": 12,
+       "ok": true
+      },
+      "h": {
+       "catalog": 170,
+       "mesh": 170,
+       "errorPct": 0,
+       "tolerancePct": 3,
+       "ok": true
+      },
+      "d": {
+       "catalog": 30,
+       "mesh": 33.5,
+       "errorPct": 11.7,
+       "tolerancePct": 12,
+       "ok": true
+      }
+     },
+     "seconds": 1.9,
+     "photoRank": 1,
+     "why": "round: surface of revolution from the silhouette at the catalog height"
+    }
+   ]
+  }
+ }
+]

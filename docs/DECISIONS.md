@@ -70,3 +70,11 @@
 27. **A mesh that fails validation is never rendered** (update 8): silhouette, catalog proportions and depth checks;
     `needs_review` meshes leave the item out of the 3-D render with a visible note. The 2-D path remains only as a
     fallback and is labelled "2D Preview".
+28. **Build each product from its shape, not one model for everything** (update 9): a turned pot is a surface of
+    revolution, a square planter is a prism, wall art is a panel, a table is a slab on legs; TripoSR stays for organic
+    pieces (≤ 1 run per product). Simple constructions follow the photo exactly and take catalog sizes as hard
+    constraints; TripoSR guesses the unseen depth. No new model was downloaded.
+29. **"Approximate" is a status, not a pass** (update 9): a mesh with an estimated part (hidden bottom, straight depth
+    not photographed) is rendered with a visible "Approximate 3-D" note; any failed check (size off beyond the class
+    tolerance, silhouette, hidden share) is `needs_review` and not rendered. Tolerances are never loosened to let a
+    product through (the Alabaster H50 photo/catalog conflict stays `needs_review`).

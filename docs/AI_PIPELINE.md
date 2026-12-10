@@ -125,3 +125,22 @@ positions / rotations, a rotation strip, scene JSON). Results: `docs/acceptance/
 **Honest limits:** single-photo meshes infer the unseen back (TripoSR) or mirror it (revolution); texture on the top
 of round pieces is stretched from the photo's top row; colour follows the chosen photo (the catalog has no colour
 variants); CPU rendering through SwiftShader. Products the engine cannot validate are left out, not faked.
+
+### Update 9 — shape-aware reconstruction, repair and honest statuses (local, $0)
+Update 8 sent everything that was not round to TripoSR and scaled it uniformly; square pots came out 34 % too shallow,
+wall art 56 cm deep, tables too low. Update 9 chooses how to build each product from its shape, builds from the best of
+several photos, repairs and validates every axis, and retries within a fixed budget.
+
+| Stage | File | What it does |
+|---|---|---|
+| Photos | `ai/product-assets.ts: getReconstructionRefs` | Up to 3 authentic photos of the **same variant** (other colour variants excluded) ranked by: whole piece visible (no cut-off / internal gaps), isolated, sharp, large. `variantSizeRank` picks the right piece in multi-size photos only when the sizes have the same proportions (else null — never guessed). |
+| Probe | `local-ai/mesh_strategies.py: probe`, `/mesh3d/probe` | Outline symmetry, top ellipse (globe tops are not rims), straight sides, legs, aspect, thickness hints. |
+| Shape class + plan | `ai/mesh-strategy.ts: shapeClass, planStrategies` | Catalog text + probe → `round`, `box`, `legged_table`, `wall_flat`, `organic`. Ordered strategies per class; asymmetric outlines are never revolved. |
+| Builders | `local-ai/mesh_strategies.py`, `/mesh3d/build` | `revolve` (per-row axis when the photo axis drifts; per-vertex sampling with mirroring only where the photo has no pixel; lateral de-lighting), `hull` (straight prism from the outline, triplanar UV, welded), `slab_table` (top + legs from a ¾ view), `panel` (thin wall piece, depth from the catalog or 6 cm stated), TripoSR (≤ 1 per product). Each 0.1–1.7 s except TripoSR (≈ 35–45 s). |
+| Repair | `mesh_strategies.py: repair` (also used by `reconstruct3d.py`) | Degenerate/duplicate faces removed, small holes closed, floating parts dropped, normals fixed, flat base, origin at the base centre. |
+| Size | builders | Catalog height is exact; W/D from the photo (or exact when the builder takes them from the catalog). Per-axis error vs the catalog (`stats.dimension_errors`). Hidden bottoms are extended from the visible profile and reported (`extended_cm`). |
+| Material | builders | De-lit texture (per-channel lateral shading profile divided out on turned pieces, `stats.delight`), roughness 0.75, metalness 0 unless the photo shows a metal surface. Preview views use neutral white light so colour is judged fairly. |
+| Validation | `ai/mesh-assets.ts: validate` | Per-axis size within the class tolerance (`TOLERANCE`; wall pieces may match either orientation), silhouette IoU vs the photo (occluded parts filled; hidden bottom cropped), share of the piece hidden in the photo, parts count. |
+| Selection | `ai/mesh-assets.ts: getProductMesh` | ≤ 3 refs × plan, ≤ 6 builds; best of `ready` > `approximate` > `needs_review`. Stored with `attempts`, `shape_class`, `strategy`, `variant_label` (migration 0007, pipeline v6). `RENDERABLE = {ready, approximate}`; approximate items get the warning "Approximate 3-D — …". |
+
+Results and before/after sheets: `docs/acceptance/update9/`.

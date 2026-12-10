@@ -2,6 +2,17 @@
 
 **Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 9 (2026-12-10): 3-D reconstruction quality.** Strategy planner (`ai/mesh-strategy.ts`), builders +
+repair (`local-ai/mesh_strategies.py`, engine `/mesh3d/probe` and `/mesh3d/build`), multi-photo refs
+(`ai/product-assets.ts: getReconstructionRefs`), selection/validation/retries (`ai/mesh-assets.ts: getProductMesh`),
+migration 0007 (attempts, shape class, strategy), "Approximate 3-D" warnings in `pipeline.ts`, `--retry` in
+`pnpm catalog:reconstruct-3d`. Restart the engine after pulling (`pnpm ai:local`); run `pnpm db:migrate`.
+Results: `docs/acceptance/update9/README.md`.
+**Next for 3-D:** Alabaster H50 needs a correct photo or catalog size; Atlas top notch (needs a top-notch builder or
+a second photo); hidden-bottom texture smear on Alabaster H80; run `pnpm catalog:reconstruct-3d --retry` over the
+whole catalog and review the `needs_review` list; chairs/sofas still go to TripoSR (thin shells); GPU would cut
+first-time preparation (≈ 1–3 min per product on CPU, ≈ 5 min with TripoSR).
+
 **Done in update 8 (2026-12-10): SFD-only 3-D reconstruction engine (local, $0).** Mesh library
 (`ai/mesh-assets.ts`, table `product_meshes`, migration 0006), engine endpoint `POST /reconstruct3d`
 (`local-ai/reconstruct3d.py`: surface of revolution for round products, TripoSR for the rest, vendored in

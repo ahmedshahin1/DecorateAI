@@ -1,0 +1,188 @@
+{
+ "lines": [
+  [
+   "Atlas Table",
+   "W 100cm",
+   1,
+   1
+  ],
+  [
+   "Nero Side Table",
+   "W 38cm H 40cm",
+   2,
+   2
+  ],
+  [
+   "Columnar Tables",
+   "D 30cm H 55cm",
+   1,
+   2
+  ],
+  [
+   "Torché Lamp",
+   "H 110cm",
+   1,
+   1
+  ],
+  [
+   "Geometra Planter Pots",
+   "W 50cm L 50cm H 75cm",
+   1,
+   1
+  ],
+  [
+   "Alabaster Planter Pots",
+   "H 80cm D 60cm",
+   1,
+   2
+  ],
+  [
+   "Oliva Limestone Set",
+   "Tableau",
+   1,
+   1
+  ]
+ ],
+ "excluded": [],
+ "room": "/tmp/claude-0/-home-user-DecorateAI/14a221b5-fe87-5e5d-893b-28f9de3a49ca/scratchpad/rooms/empty_room.jpg",
+ "geometry": {
+  "W": 1024,
+  "H": 768,
+  "floorY": 518,
+  "ceilingY": null,
+  "horizonY": 292.6341463414634,
+  "cameraHeightCm": 140,
+  "ceilingHeightCm": 270,
+  "focalPx": 803.679015484155,
+  "cameraSource": "reference",
+  "obstacles": [
+   {
+    "label": "door",
+    "x": 97,
+    "y": 187,
+    "w": 150,
+    "h": 330,
+    "source": "detector"
+   }
+  ],
+  "backWallWidthCm": 636,
+  "nearZ": 237.19047503105813,
+  "wallZ": 499.2551459825811,
+  "confidence": 0.75,
+  "method": "floor line: depth+edge; camera: door height (205 cm) + assumed 140 cm camera",
+  "warnings": []
+ },
+ "light": {
+  "keyDir": [
+   0.31317204301075263,
+   0.8496863799283154,
+   -0.65
+  ],
+  "keyIntensity": 1.9026041348549834,
+  "keyColor": "#d2cec9",
+  "sky": "#ccc6be",
+  "ground": "#b99676",
+  "hemiIntensity": 1.1945312295496322,
+  "topIntensity": 0.45,
+  "envIntensity": 0.45,
+  "estimatedFrom": "brightest region at 70% / 30% of the photo (back light), mean luminance 0.72"
+ },
+ "prepSeconds": 0,
+ "A": {
+  "seconds": 2,
+  "renderMs": 2035,
+  "counts": {
+   "Atlas Table": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Nero Side Table": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   },
+   "Columnar Tables": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Torché Lamp": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Geometra Planter Pots": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Alabaster Planter Pots": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Oliva Limestone Set": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   }
+  },
+  "collisions": [],
+  "unauthorized": 0,
+  "planWarnings": []
+ },
+ "B": {
+  "seconds": 1,
+  "renderMs": 1435,
+  "counts": {
+   "Atlas Table": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Nero Side Table": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   },
+   "Columnar Tables": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   },
+   "Torché Lamp": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Geometra Planter Pots": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Alabaster Planter Pots": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   },
+   "Oliva Limestone Set": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   }
+  },
+  "collisions": [],
+  "unauthorized": 0,
+  "planWarnings": []
+ },
+ "rotation": {
+  "instance": "Geometra Planter Pots#0",
+  "yaws": [
+   0,
+   90,
+   180,
+   270
+  ]
+ }
+}

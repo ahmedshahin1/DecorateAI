@@ -174,7 +174,11 @@ async function silhouetteIoU(
   let filled = 0, real = 0;
   for (let y = 0; y < N; y++) {
     let x0 = -1, x1 = -1;
-    for (let x = 0; x < N; x++) if (realB(y * N + x)) (x0 < 0 && (x0 = x), (x1 = x));
+    for (let x = 0; x < N; x++) {
+      if (!realB(y * N + x)) continue;
+      if (x0 < 0) x0 = x;
+      x1 = x;
+    }
     for (let x = 0; x < N; x++) {
       const i = y * N + x;
       inB[i] = realB(i) ? 1 : opts.fillSpans && x0 >= 0 && x >= x0 && x <= x1 ? 2 : 0;

@@ -1,4 +1,19 @@
-# Status — 2026-12-10 (update 8)
+# Status — 2026-12-10 (update 9)
+
+## Added in update 9 — 3-D product reconstruction quality (all local, $0)
+- Each SFD product is built the way its shape needs: revolution (turned lamps, tables, pots), straight prism
+  (square planters), slab + legs (tables), thin panel (wall art), TripoSR only for organic pieces. Up to 3 photos of
+  the same variant are ranked; ≤ 6 builds and ≤ 1 TripoSR run per product; every mesh is repaired and validated
+  per axis against the catalog size and against the photo silhouette.
+- Statuses: `ready`, `approximate` (rendered with an "Approximate 3-D" note saying what was estimated),
+  `needs_review` (not rendered, reason shown). Tolerances are never loosened to pass a product.
+- Textures de-lit (no dark side on turned pieces); metalness only when the photo shows metal; product previews use
+  neutral light. Wall pieces no longer get a shadow column printed under them.
+- Regression on 9 variants (Torché, Geometra, Columnar, Nero, Atlas, Oliva, Alabaster H80 + H50, Soluna):
+  before 5 rendered (3 of them with an axis 18–34 % off) / 3 needs_review / 1 not built → after 5 ready, 3 approximate,
+  1 needs_review (Alabaster H50: the photo is 21 % narrower than the catalog's D 50 — data conflict, reported).
+  Room comparison A (2-D) / B (update-8 meshes, 5 of 7 products) / C (update-9 meshes, all 7), same quantities.
+  Images and numbers: `docs/acceptance/update9/`.
 
 ## Added in update 8 — SFD-only 3-D reconstruction engine (all local, $0)
 - Real-product renders are now **3-D** by default: each catalog product is a textured mesh (GLB: vertices, faces,
