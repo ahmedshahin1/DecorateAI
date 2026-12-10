@@ -28,7 +28,7 @@ import type { Dims } from "@/server/catalog/product-dims";
 import { render3d, renderProductViews } from "@/server/render3d/engine";
 import { postJson } from "./local-engine";
 
-export const MESH_PIPELINE_VERSION = 3;
+export const MESH_PIPELINE_VERSION = 4;
 
 export type MeshStatus = "ready" | "needs_review" | "failed";
 export type ProductMesh = {
@@ -62,6 +62,8 @@ export type MeshStats = {
   watertight?: boolean;
   symmetry?: { ok: boolean; centred_rows: number; solid_rows: number; mirror_iou: number; reason: string | null };
   source_image?: "primary" | "fallback";
+  footprint_fill?: number;
+  base_tilt_corrected_deg?: number;
 };
 export type MeshQuality = { silhouetteIoU: number; colourDelta: number; reasons: string[]; estimated: string };
 
@@ -205,6 +207,9 @@ export async function getProductMesh(input: {
   // Depth is the axis a single photo does not show: a large miss either way means the inferred shape is wrong.
   if (dims.d && !dims.approximate && input.dims.depthCm && Math.abs(dev.d ?? 0) > 40)
     reasons.push(`reconstructed depth ${j.stats.size_cm.d} cm vs catalog ${dims.d} cm (${(dev.d ?? 0) > 0 ? "+" : ""}${dev.d}%)`);
+  // Open shell (the back never built): the top-down footprint does not close.
+  if (j.stats.footprint_fill !== undefined && j.stats.footprint_fill < 0.85)
+    reasons.push(`open shell — the back of the product was not reconstructed (closed footprint ${Math.round(j.stats.footprint_fill * 100)}%)`);
   // Wall pieces are flat.
   if (["wall_art", "mirror"].includes(input.role) && j.stats.size_cm.d > Math.max(20, 0.35 * j.stats.size_cm.w))
     reasons.push(`a wall piece reconstructed ${j.stats.size_cm.d} cm deep (flat product expected)`);

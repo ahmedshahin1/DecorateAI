@@ -154,6 +154,24 @@ def _level_base(v: np.ndarray) -> tuple[np.ndarray, float]:
     return v @ _rot(ax, az).T, float(ax)
 
 
+def footprint_fill(mesh: trimesh.Trimesh, n: int = 64) -> float:
+    """
+    Top-down footprint of the surface, holes filled, as a share of its convex hull. A closed object (solid or a closed
+    ring like a hollow pot) is ~1; an open shell — a single-photo failure where the back was never built — is low.
+    """
+    from scipy import ndimage
+    from skimage.morphology import convex_hull_image
+
+    pts = trimesh.sample.sample_surface(mesh, 30000)[0][:, [0, 2]]
+    lo, hi = pts.min(0), pts.max(0)
+    ij = np.clip(((pts - lo) / np.maximum(hi - lo, 1e-9) * (n - 1)).round().astype(int), 0, n - 1)
+    occ = np.zeros((n, n), bool)
+    occ[ij[:, 1], ij[:, 0]] = True
+    occ = ndimage.binary_fill_holes(ndimage.binary_dilation(occ, iterations=1))
+    hull = convex_hull_image(occ)
+    return float(occ.sum() / max(1, hull.sum()))
+
+
 def _rot(ax_deg: float, az_deg: float) -> np.ndarray:
     a, b = math.radians(ax_deg), math.radians(az_deg)
     Rx = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
@@ -235,6 +253,7 @@ def reconstruct(
         doubleSided=False,
     )
     out = trimesh.Trimesh(vertices=v, faces=faces, visual=trimesh.visual.TextureVisuals(uv=uvs, material=material), process=False)
+    fill = footprint_fill(out)
     glb = out.export(file_type="glb")
     # Views for the report: the model's own input image (for identity comparison).
     buf = io.BytesIO()
@@ -256,6 +275,7 @@ def reconstruct(
             "scaled_by": scaled_by,
             "deviation_pct": deviation,
             "base_tilt_corrected_deg": round(tilt, 1),
+            "footprint_fill": round(fill, 3),
             "depth_corrected": depth_fix,
             "mc_resolution": mc_resolution,
             "timings_s": timings,

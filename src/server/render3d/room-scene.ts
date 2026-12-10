@@ -105,6 +105,11 @@ export function buildScene(g: RoomGeometry, plan: PlacementPlan, meshes: Map<str
     for (const inst of it.instances) {
       const id = `${it.key}#${inst.index}`;
       const p = toWorld(g, inst, m.sizeCm);
+      // A piece on another piece stands on that piece's real (mesh) top, not on the planner's catalog height.
+      // (supportKey = the support item's key + its instance index)
+      const sk = inst.mount === "surface" ? inst.supportKey : undefined;
+      const support = sk ? [...meshes.entries()].find(([k]) => sk.startsWith(k) && /^\d+$/.test(sk.slice(k.length)))?.[1] : undefined;
+      if (support) p.y = support.sizeCm.h / 100;
       let yaw = 0;
       if (inst.mount === "floor") {
         const faceAnchor = ["seating", "side_table", "bench"].includes(it.role) && plan.anchor.role && Math.hypot(p.x - anchor.x, p.z - anchor.z) > 0.3;
