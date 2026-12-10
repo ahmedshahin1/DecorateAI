@@ -28,7 +28,7 @@ import type { Dims } from "@/server/catalog/product-dims";
 import { render3d, renderProductViews } from "@/server/render3d/engine";
 import { postJson } from "./local-engine";
 
-export const MESH_PIPELINE_VERSION = 2;
+export const MESH_PIPELINE_VERSION = 3;
 
 export type MeshStatus = "ready" | "needs_review" | "failed";
 export type ProductMesh = {
@@ -202,7 +202,12 @@ export async function getProductMesh(input: {
   const reasons: string[] = [];
   if (sil.iou < 0.7) reasons.push(`front view of the mesh matches the product photo only ${Math.round(sil.iou * 100)}%`);
   const dev = j.stats.deviation_pct ?? {};
-  if (dims.d && !dims.approximate && (dev.d ?? 0) < -50) reasons.push(`reconstruction is much thinner than the catalog depth (${j.stats.size_cm.d} vs ${dims.d} cm)`);
+  // Depth is the axis a single photo does not show: a large miss either way means the inferred shape is wrong.
+  if (dims.d && !dims.approximate && input.dims.depthCm && Math.abs(dev.d ?? 0) > 40)
+    reasons.push(`reconstructed depth ${j.stats.size_cm.d} cm vs catalog ${dims.d} cm (${(dev.d ?? 0) > 0 ? "+" : ""}${dev.d}%)`);
+  // Wall pieces are flat.
+  if (["wall_art", "mirror"].includes(input.role) && j.stats.size_cm.d > Math.max(20, 0.35 * j.stats.size_cm.w))
+    reasons.push(`a wall piece reconstructed ${j.stats.size_cm.d} cm deep (flat product expected)`);
   const other = j.stats.scaled_by.includes("height") ? dev.w : dev.h;
   if (other !== undefined && Math.abs(other) > 40 && !dims.approximate) reasons.push(`proportions differ from the catalog size (${other > 0 ? "+" : ""}${other}%)`);
   // A piece that is round in plan cannot be twice as deep as it is wide (or half): a sign of an inferred-depth error.

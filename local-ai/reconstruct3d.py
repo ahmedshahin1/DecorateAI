@@ -126,21 +126,39 @@ def _orient(mesh_vertices: np.ndarray) -> np.ndarray:
 
 def _level_base(v: np.ndarray) -> tuple[np.ndarray, float]:
     """
-    Products are photographed from slightly above, so the reconstructed base can be tilted forward/back. Fit the plane
-    through the lowest points (bottom 4 % of height) and rotate about X so it is horizontal (max 20°).
+    A product photographed from above is reconstructed tilted by the camera's elevation (tops facing the camera).
+    Search the tilt about X (forward/back, up to 60°) and Z (sideways, up to 16°) that gives the largest flat contact
+    with the floor — the convex-hull area of the vertices within 1.5 % of the height of the lowest point — preferring
+    the smallest rotation on near-ties. Returns the levelled vertices and the forward tilt corrected (degrees).
     """
-    h = v[:, 1].max() - v[:, 1].min()
-    low = v[v[:, 1] < v[:, 1].min() + 0.04 * h]
-    if len(low) < 20:
-        return v, 0.0
-    A = np.c_[low[:, 2], np.ones(len(low))]
-    slope, _ = np.linalg.lstsq(A, low[:, 1], rcond=None)[0]
-    ang = math.atan(slope)
-    if abs(ang) > math.radians(20):
-        return v, 0.0
-    c, s = math.cos(-ang), math.sin(-ang)
-    R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
-    return v @ R.T, math.degrees(ang)
+    from scipy.spatial import ConvexHull
+
+    sub = v[:: max(1, len(v) // 12000)]
+    best = (-1.0, 0.0, 0.0)
+    for ax in range(-60, 61, 2):
+        for az in range(-16, 17, 4):
+            R = _rot(ax, az)
+            w = sub @ R.T
+            h = w[:, 1].max() - w[:, 1].min()
+            low = w[w[:, 1] < w[:, 1].min() + 0.015 * h][:, [0, 2]]
+            if len(low) < 8:
+                continue
+            try:
+                area = ConvexHull(low).volume  # 2-D hull: "volume" is the area
+            except Exception:
+                continue
+            score = area / (h * h + 1e-9) * (1 - 0.0015 * (abs(ax) + abs(az)))
+            if score > best[0]:
+                best = (score, ax, az)
+    _, ax, az = best
+    return v @ _rot(ax, az).T, float(ax)
+
+
+def _rot(ax_deg: float, az_deg: float) -> np.ndarray:
+    a, b = math.radians(ax_deg), math.radians(az_deg)
+    Rx = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    Rz = np.array([[math.cos(b), -math.sin(b), 0], [math.sin(b), math.cos(b), 0], [0, 0, 1]])
+    return Rz @ Rx
 
 
 def reconstruct(
