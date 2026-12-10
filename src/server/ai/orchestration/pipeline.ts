@@ -557,7 +557,9 @@ async function renderWithRealProducts(
   if (missing.length) important.unshift(`No clean product photo to place for: ${missing.join(", ")}.`);
   if (review.length) important.unshift(`Product photo needs review (cut-out failed the quality check, not placed): ${review.join(", ")}.`);
   important.unshift(...notPlaced);
-  important.push(...extraWarnings, ...(scene?.validation.warnings ?? []).slice(0, 4));
+  // The detector-based visibility check is kept in the metadata only: it under-detects small pieces (low recall),
+  // so it would mostly produce false alarms in the user's warnings.
+  important.push(...extraWarnings, ...(scene?.validation.warnings ?? []).filter((w) => !/clearly recognisable/.test(w)).slice(0, 4));
   // A re-render replaces the previous render's warnings instead of piling them up; the design's own warnings
   // (budget, catalog limitations) are kept.
   const prev = await q1<{ warnings: string[] | null }>("select warnings from design_versions where id=$1", [versionId]);

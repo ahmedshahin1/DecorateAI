@@ -12,6 +12,10 @@
   edit masks unchanged; identity / count / grounding / halo / invented-object validation.
 - App: `fidelity=scene_refined` when the local engine runs; otherwise the old output, now labelled "Basic preview".
 - CPU (this container, no GPU): ≈ 3–4 min per refined render. See AI_PIPELINE.md "Update 7".
+- Verified: living (14 units) and dining (10 units) on real SFD products, all quantities placed, room pixels outside
+  the edit masks unchanged (0–0.4 % changed), identity checks 1.00 structure / < 1.5 colour shift on every piece,
+  no invented objects; 2 products with broken photos excluded and reported. App render path: `scene_refined`,
+  7/7 products. Unit 71/71, e2e 1/1, build ✔. Images: `docs/acceptance/update7/`.
 
 
 ## Added in update 6 — product placement that respects quantity, size and the room (all local, $0)
