@@ -27,10 +27,21 @@ import { q, q1 } from "@/server/db";
 import type { Dims } from "@/server/catalog/product-dims";
 import { render3d, renderProductViews } from "@/server/render3d/engine";
 import { postJson } from "./local-engine";
+import { checkDims, planStrategies, shapeClass, TOLERANCE, type Candidate, type Probe, type ShapeClass } from "./mesh-strategy";
+import { getReconstructionRefs, type RefCandidate } from "./product-assets";
 
-export const MESH_PIPELINE_VERSION = 5;
+export const MESH_PIPELINE_VERSION = 6;
 
-export type MeshStatus = "ready" | "needs_review" | "failed";
+/** Reconstruction states. Transient: pending → processing → reconstructing → repairing → validating. Final: ready
+ *  (validated), approximate (validated, but part of the geometry is assumed — stated), needs_review (every bounded
+ *  attempt failed validation: never rendered), failed (no attempt could run). */
+export type MeshStatus = "pending" | "processing" | "reconstructing" | "repairing" | "validating" | "ready" | "approximate" | "needs_review" | "failed";
+export const RENDERABLE: ReadonlySet<MeshStatus> = new Set(["ready", "approximate"]);
+const FINAL: ReadonlySet<MeshStatus> = new Set(["ready", "approximate", "needs_review", "failed"]);
+export type MeshAttempt = {
+  photo: string; strategy: string; params: Record<string, unknown>; shapeClass: string; status: MeshStatus; reasons: string[];
+  silhouetteIoU?: number; dimensionErrors?: Record<string, unknown>; seconds: number; photoRank: number; why: string;
+};
 export type ProductMesh = {
   productId: string;
   variantKey: string;
@@ -46,6 +57,10 @@ export type ProductMesh = {
   quality: MeshQuality | null;
   method: string;
   confidence: number;
+  shapeClass?: string | null;
+  strategy?: string | null;
+  attempts?: MeshAttempt[];
+  variantLabel?: string | null;
 };
 export type MeshStats = {
   vertices: number;
@@ -65,6 +80,13 @@ export type MeshStats = {
   footprint_fill?: number;
   mask_gap?: number;
   base_tilt_corrected_deg?: number;
+  view?: { azimuth: number; elevation: number };
+  dimension_errors?: Record<string, unknown>;
+  assumed?: string[];
+  notes?: string[];
+  repair?: Record<string, unknown>;
+  strategy?: string;
+  materials?: { name: string; roughness: number; metalness: number }[];
 };
 export type MeshQuality = { silhouetteIoU: number; colourDelta: number; reasons: string[]; estimated: string };
 
@@ -95,10 +117,12 @@ export async function engine3dStatus(): Promise<{ ok: boolean; device: string | 
 type Row = {
   product_id: string; variant_key: string; source_url: string; source_hash: string; status: MeshStatus; mesh_path: string | null; texture_path: string | null;
   input_path: string | null; views_path: string | null; dims_cm: ProductMesh["dimsCm"]; stats: MeshStats | null; quality: MeshQuality | null; method: string; confidence: number;
+  shape_class?: string | null; strategy?: string | null; attempts?: MeshAttempt[] | null; variant_label?: string | null;
 };
 const fromRow = (r: Row): ProductMesh => ({
   productId: r.product_id, variantKey: r.variant_key, sourceUrl: r.source_url, sourceHash: r.source_hash, status: r.status, meshPath: r.mesh_path, texturePath: r.texture_path,
   inputPath: r.input_path, viewsPath: r.views_path, dimsCm: r.dims_cm, stats: r.stats, quality: r.quality, method: r.method, confidence: Number(r.confidence),
+  shapeClass: r.shape_class ?? null, strategy: r.strategy ?? null, attempts: r.attempts ?? [], variantLabel: r.variant_label ?? null,
 });
 
 /**
@@ -119,10 +143,11 @@ export function meshDims(role: string, dims: Dims): ProductMesh["dimsCm"] {
   return { w, h, d, approximate: !!dims.approximate };
 }
 
-/** Front-view silhouette IoU (mesh render vs photo cut-out), both cropped to their box and resized to 128². */
-async function silhouetteIoU(glb: Buffer, refPng: Buffer): Promise<{ iou: number; colourDelta: number; front: Buffer }> {
+/** Silhouette IoU (mesh render vs photo cut-out) from the camera the builder reports (front, or the photo's own
+ *  three-quarter / elevated view), both cropped to their box and resized to 128². */
+async function silhouetteIoU(glb: Buffer, refPng: Buffer, view: { azimuth: number; elevation: number } = { azimuth: 0, elevation: 0 }): Promise<{ iou: number; colourDelta: number; front: Buffer }> {
   const r = await render3d({
-    width: 384, height: 384, camera: { kind: "orbit", azimuthDeg: 0, elevationDeg: 0, fovDeg: 20 },
+    width: 384, height: 384, camera: { kind: "orbit", azimuthDeg: view.azimuth, elevationDeg: view.elevation, fovDeg: 20 },
     lights: { keyDir: [0.2, 0.6, 1], keyIntensity: 1.2, hemiIntensity: 1.1, topIntensity: 0 }, instances: [{ id: "p", mesh: "p", position: [0, 0, 0] }], meshes: { p: glb },
   });
   const norm = async (png: Buffer) => {
@@ -149,117 +174,200 @@ async function silhouetteIoU(glb: Buffer, refPng: Buffer): Promise<{ iou: number
   return { iou: uni ? inter / uni : 0, colourDelta, front: r.image };
 }
 
+type Built = { glb: Buffer; stats: MeshStats; texture: Buffer; input: Buffer };
+
+async function engineCall(path: string, body: unknown): Promise<unknown> {
+  const res = await postJson(`${env().LOCAL_AI_URL}${path}`, JSON.stringify(body), env().LOCAL_AI_REFINE_TIMEOUT_MS);
+  if (res.status !== 200) throw new Error(`engine HTTP ${res.status}: ${res.body.toString().slice(0, 160)}`);
+  return JSON.parse(res.body.toString());
+}
+
+async function build(c: Candidate, png: Buffer, dims: ProductMesh["dimsCm"], mat: { roughness: number; metalness: number }, role: string): Promise<Built> {
+  const j = (c.strategy === "triposr"
+    ? await engineCall("/reconstruct3d", { image_b64: png.toString("base64"), dims_cm: { w: dims.w, h: dims.h, d: dims.d }, fit: FIT_WIDTH.has(role) ? "width" : "height", method: "triposr", mc_resolution: 192, texture_size: 1024, ...mat })
+    : await engineCall("/mesh3d/build", { image_b64: png.toString("base64"), strategy: c.strategy, dims_cm: { w: dims.w, h: dims.h, d: dims.d }, params: c.params, ...mat })) as { glb_b64: string; input_b64: string; texture_b64: string; stats: MeshStats };
+  return { glb: Buffer.from(j.glb_b64, "base64"), stats: j.stats, texture: Buffer.from(j.texture_b64, "base64"), input: Buffer.from(j.input_b64, "base64") };
+}
+
+/** Validation of one built candidate: identity (silhouette from the builder's view), verified dimensions per axis
+ *  with the shape class's tolerance, topology (gaps, open shells), wall flatness, round-plan plausibility. */
+async function validate(b: Built, refPng: Buffer, cls: ShapeClass, c: Candidate, input: { role: string; dims: Dims }, dims: ProductMesh["dimsCm"]) {
+  const tol = TOLERANCE[c.strategy === "triposr" ? "organic" : cls];
+  const sil = await silhouetteIoU(b.glb, refPng, b.stats.view ?? { azimuth: 0, elevation: 0 });
+  const reasons: string[] = [];
+  if (sil.iou < tol.iou) reasons.push(`silhouette matches the product photo only ${Math.round(sil.iou * 100)}% (needs ≥ ${Math.round(tol.iou * 100)}%)`);
+  const dc = checkDims(b.stats.size_cm, input.dims, tol, { depthVerified: !!input.dims.depthCm && cls !== "wall_flat" && cls !== "wall_halfround" });
+  for (const [k, e] of Object.entries(dc.errors))
+    if (!e.ok) reasons.push(`${({ w: "width", h: "height", d: "depth" } as Record<string, string>)[k]} ${e.mesh} cm vs catalog ${e.catalog} cm (${e.errorPct > 0 ? "+" : ""}${e.errorPct}%, tolerance ±${e.tolerancePct}%)`);
+  if ((b.stats.mask_gap ?? 0) > 0.01) reasons.push(`the cut-out is missing part of the product (${Math.round((b.stats.mask_gap ?? 0) * 100)}% of its height empty)`);
+  if (b.stats.footprint_fill !== undefined && b.stats.footprint_fill < 0.85) reasons.push(`open shell — the back was not reconstructed (closed footprint ${Math.round(b.stats.footprint_fill * 100)}%)`);
+  if (["wall_art", "mirror"].includes(input.role) && b.stats.size_cm.d > Math.max(10, 0.2 * b.stats.size_cm.w)) reasons.push(`a wall piece ${b.stats.size_cm.d} cm deep (flat product expected)`);
+  if (c.strategy === "triposr" && ROUND.has(input.role) && !input.dims.depthCm) {
+    const ratio = b.stats.size_cm.d / Math.max(1, b.stats.size_cm.w);
+    if (ratio > 1.6 || ratio < 0.6) reasons.push(`depth/width ${ratio.toFixed(2)} implausible for a round piece`);
+  }
+  if (sil.colourDelta > 70) reasons.push(`colour differs from the photo (Δ ${Math.round(sil.colourDelta)})`);
+  const status: MeshStatus = reasons.length ? "needs_review" : c.approximate ? "approximate" : "ready";
+  const confidence = Number((sil.iou * (status === "ready" ? 1 : status === "approximate" ? 0.8 : 0.5) * (dims.approximate ? 0.85 : 1)).toFixed(2));
+  return { status, reasons, sil, dimErrors: dc.errors, confidence };
+}
+
 /**
- * Returns the product's validated 3-D mesh, reconstructing it on first use (≈40 s on a 4-core CPU, seconds on a GPU).
- * `refPng` is the validated cut-out from the 2-D asset library (`getProductAsset`).
+ * Returns the product variant's 3-D mesh, building it on first use. Repair-and-retry, bounded:
+ *   every authentic photo of the product is ranked for reconstruction (`getReconstructionRefs`); for the best photos
+ *   the shape class is read from the catalog + silhouette and its strategies are tried in order; each result is
+ *   repaired (engine side) and validated; the first `ready` result wins, else the best `approximate` one. Only when
+ *   every attempt fails is the product `needs_review` (never rendered) — with the exact reason of each attempt.
+ * Reuse: one row per product × variant × pipeline version; a validated mesh is never rebuilt by a room render.
+ * `retry: true` re-runs only rows that ended needs_review / failed.
  */
 export async function getProductMesh(input: {
   productId: string;
   variantKey?: string;
+  variantLabel?: string | null;
+  siblingLabels?: string[];
+  urls?: string[];
   name: string;
   role: string;
   dims: Dims;
   refPng: Buffer;
-  /** The authentic cut-out before any generative completion. A round product is rebuilt from it (its hidden side
-   *  follows from symmetry); `refPng` (possibly completed) feeds the image-to-3D model otherwise. */
   isolatedPng?: Buffer | null;
   sourceUrl: string;
   materials?: string[];
   force?: boolean;
+  retry?: boolean;
+  maxBuilds?: number;
   log?: (m: string) => void;
 }): Promise<{ mesh: ProductMesh | null; glb: Buffer | null }> {
-  const vk = input.variantKey ?? "";
-  const hash = createHash("sha1").update(input.refPng).update(input.isolatedPng ?? "").digest("hex");
+  const vk = `${input.variantKey ?? ""}|${input.variantLabel ?? ""}`;
   const existing = await q1<Row>("select * from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version=$3", [input.productId, vk, MESH_PIPELINE_VERSION]);
-  if (existing && existing.source_hash === hash && !input.force) {
+  if (existing && FINAL.has(existing.status) && !input.force && !(input.retry && !RENDERABLE.has(existing.status))) {
     const m = fromRow(existing);
-    return { mesh: m, glb: m.status === "ready" && m.meshPath ? await getFile(m.meshPath) : null };
+    return { mesh: m, glb: RENDERABLE.has(m.status) && m.meshPath ? await getFile(m.meshPath) : null };
   }
+  const t0 = Date.now();
   const dims = meshDims(input.role, input.dims);
-  // Catalog material tags are often a list for the whole range (e.g. marble, wood, brass): a metal finish only when
-  // every tag is a metal.
+  const stage = async (status: MeshStatus, msg: string) => {
+    input.log?.(`${input.name}: ${msg}`);
+    await q(
+      `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, variant_label, stage_message)
+       values ($1,$2,$3,$4,'',$5,$6,$7)
+       on conflict (product_id, variant_key, pipeline_version) do update set status=excluded.status, stage_message=excluded.stage_message, processed_at=now()`,
+      [input.productId, vk, MESH_PIPELINE_VERSION, input.sourceUrl, status, input.variantLabel ?? null, msg],
+    ).catch(() => {});
+  };
+  await stage("processing", "ranking the product's photos for 3-D reconstruction");
+  // Catalog material tags are often a list for the whole range (marble, wood, brass): metal only when every tag is.
   const mats = input.materials ?? [];
   const matKey = mats.length && mats.every((m) => /metal|brass|steel|iron|gold|copper|alumin/i.test(m)) ? "metal" : mats.length && mats.every((m) => /glass/i.test(m)) ? "glass" : "default";
-  const round = roundHint(input.role, input.name);
-  const primary = round && input.isolatedPng ? input.isolatedPng : input.refPng;
-  input.log?.(`${input.name}: reconstructing 3-D mesh${round ? " (round product: surface of revolution if the silhouette is symmetric)" : " (TripoSR)"}…`);
-  const body = JSON.stringify({
-    image_b64: primary.toString("base64"),
-    ...(primary !== input.refPng ? { fallback_image_b64: input.refPng.toString("base64") } : {}),
-    dims_cm: { w: dims.w, h: dims.h, d: dims.d },
-    fit: FIT_WIDTH.has(input.role) ? "width" : "height",
-    method: "auto",
-    round_hint: round,
-    mc_resolution: 192,
-    texture_size: 1024,
-    ...MATERIAL[matKey],
-  });
-  const res = await postJson(`${env().LOCAL_AI_URL}/reconstruct3d`, body, env().LOCAL_AI_REFINE_TIMEOUT_MS);
-  if (res.status !== 200) throw new Error(`3-D reconstruction failed (engine HTTP ${res.status}: ${res.body.toString().slice(0, 120)})`);
-  const j = JSON.parse(res.body.toString()) as { glb_b64: string; input_b64: string; texture_b64: string; stats: MeshStats };
-  const glb = Buffer.from(j.glb_b64, "base64");
+  const mat = MATERIAL[matKey]!;
 
-  // Validation against the product photo and the catalog.
-  const used = j.stats.source_image === "fallback" ? input.refPng : primary;
-  const sil = await silhouetteIoU(glb, used);
-  const reasons: string[] = [];
-  if (sil.iou < 0.7) reasons.push(`front view of the mesh matches the product photo only ${Math.round(sil.iou * 100)}%`);
-  const dev = j.stats.deviation_pct ?? {};
-  // Depth is the axis a single photo does not show: a large miss either way means the inferred shape is wrong.
-  if (dims.d && !dims.approximate && input.dims.depthCm && Math.abs(dev.d ?? 0) > 40)
-    reasons.push(`reconstructed depth ${j.stats.size_cm.d} cm vs catalog ${dims.d} cm (${(dev.d ?? 0) > 0 ? "+" : ""}${dev.d}%)`);
-  // Open shell (the back never built): the top-down footprint does not close.
-  if (j.stats.footprint_fill !== undefined && j.stats.footprint_fill < 0.85)
-    reasons.push(`open shell — the back of the product was not reconstructed (closed footprint ${Math.round(j.stats.footprint_fill * 100)}%)`);
-  // A horizontal gap in the cut-out means segmentation lost part of the product (a white base on a white wall):
-  // the mesh would be in two pieces with nothing joining them.
-  if ((j.stats.mask_gap ?? 0) > 0.01)
-    reasons.push(`the product cut-out is missing part of the product (${Math.round((j.stats.mask_gap ?? 0) * 100)}% of its height is empty), so the 3-D model would be broken in two`);
-  // Wall pieces are flat.
-  if (["wall_art", "mirror"].includes(input.role) && j.stats.size_cm.d > Math.max(20, 0.35 * j.stats.size_cm.w))
-    reasons.push(`a wall piece reconstructed ${j.stats.size_cm.d} cm deep (flat product expected)`);
-  const other = j.stats.scaled_by.includes("height") ? dev.w : dev.h;
-  if (other !== undefined && Math.abs(other) > 40 && !dims.approximate) reasons.push(`proportions differ from the catalog size (${other > 0 ? "+" : ""}${other}%)`);
-  // A piece that is round in plan cannot be twice as deep as it is wide (or half): a sign of an inferred-depth error.
-  const ratio = j.stats.size_cm.d / Math.max(1, j.stats.size_cm.w);
-  if (ROUND.has(input.role) && !input.dims.depthCm && (ratio > 1.6 || ratio < 0.6))
-    reasons.push(`depth/width ${ratio.toFixed(2)} is implausible for a round piece (inferred depth unreliable)`);
-  const confidence = Number((sil.iou * (reasons.length ? 0.6 : 1) * (dims.approximate ? 0.85 : 1)).toFixed(2));
-  const status: MeshStatus = reasons.length ? "needs_review" : "ready";
+  // Reference photos: every authentic photo, ranked; the caller's validated cut-out as a last resort.
+  let refs: RefCandidate[] = [];
+  if (input.urls?.length) {
+    try {
+      refs = await getReconstructionRefs({ productId: input.productId, role: input.role, name: input.name, urls: input.urls, dims: input.dims, variantLabel: input.variantLabel ?? null, siblingLabels: input.siblingLabels ?? [], log: input.log });
+    } catch (e) {
+      input.log?.(`${input.name}: photo ranking failed (${(e as Error).message.slice(0, 100)}) — using the validated cut-out`);
+    }
+  }
+  const usable = refs.filter((r) => !r.excluded);
+  const pool: { png: Buffer; url: string; rank: number; why: string[]; hiddenBottom: boolean }[] = usable.slice(0, 3).map((r, i) => ({
+    png: r.png, url: r.asset.sourceUrl, rank: i + 1, why: r.why,
+    hiddenBottom: (r.asset.hidden?.occluders ?? []).some((o) => o.y + o.h >= r.asset.heightPx * 0.9) || (r.asset.hidden?.cutSides ?? []).includes("bottom"),
+  }));
+  if (!pool.length) pool.push({ png: input.isolatedPng ?? input.refPng, url: input.sourceUrl, rank: 1, why: ["validated cut-out from the asset library"], hiddenBottom: false });
+  const attempts: MeshAttempt[] = refs.filter((r) => r.excluded).map((r) => ({ photo: r.asset.sourceUrl, strategy: "-", params: {}, shapeClass: "-", status: "needs_review" as MeshStatus, reasons: [r.excluded!], seconds: 0, photoRank: 0, why: "photo not used" }));
 
-  // Files: mesh, texture, model input, 6-view contact sheet.
+  type Best = { b: Built; v: Awaited<ReturnType<typeof validate>>; c: Candidate; cls: ShapeClass; ref: (typeof pool)[number]; why: string[] };
+  let best: Best | null = null;
+  let builds = 0, learned = 0;
+  const maxBuilds = input.maxBuilds ?? 6;
+  outer: for (const ref of pool) {
+    let probe: Probe | null = null;
+    try {
+      probe = (await engineCall("/mesh3d/probe", { image_b64: ref.png.toString("base64") })) as Probe;
+    } catch {
+      /* the selector works from catalog facts alone */
+    }
+    const sc = shapeClass({ role: input.role, name: input.name, variantLabel: input.variantLabel, siblingLabels: input.siblingLabels, probe });
+    const plan = planStrategies(sc.cls, { role: input.role, name: input.name, dims: input.dims, probe, hiddenBottom: ref.hiddenBottom });
+    for (const c of plan) {
+      if (builds >= maxBuilds) break outer;
+      if (c.strategy === "triposr" && learned >= 1) continue; // ≈40 s on CPU: at most once per product
+      // An approximate result is kept only until a fully validated one is found; image-to-3D is not run after it.
+      if (best && best.v.status === "approximate" && c.strategy === "triposr") continue;
+      builds++;
+      if (c.strategy === "triposr") learned++;
+      const t = Date.now();
+      await stage("reconstructing", `${c.strategy} from photo ${ref.rank} (${ref.url.split("/").pop()}) — ${c.why}`);
+      let b: Built;
+      try {
+        b = await build(c, ref.png, dims, mat, input.role);
+      } catch (e) {
+        attempts.push({ photo: ref.url, strategy: c.strategy, params: c.params, shapeClass: sc.cls, status: "failed", reasons: [(e as Error).message.slice(0, 200)], seconds: (Date.now() - t) / 1000, photoRank: ref.rank, why: c.why });
+        continue;
+      }
+      if (b.stats.repair) await stage("repairing", `repaired: ${JSON.stringify(b.stats.repair)}`);
+      await stage("validating", `validating ${c.strategy} (silhouette, catalog size, topology)`);
+      const v = await validate(b, ref.png, sc.cls, c, input, dims);
+      attempts.push({ photo: ref.url, strategy: c.strategy, params: c.params, shapeClass: sc.cls, status: v.status, reasons: v.reasons, silhouetteIoU: Number(v.sil.iou.toFixed(3)), dimensionErrors: v.dimErrors, seconds: Number(((Date.now() - t) / 1000).toFixed(1)), photoRank: ref.rank, why: c.why });
+      input.log?.(`${input.name}:   → ${v.status}${v.reasons.length ? " — " + v.reasons.join("; ") : ""} (silhouette ${Math.round(v.sil.iou * 100)}%)`);
+      const better = !best || (v.status === "ready" && best.v.status !== "ready") || (v.status === "approximate" && best.v.status === "needs_review") || (v.status === best.v.status && v.sil.iou > best.v.sil.iou);
+      if (better) best = { b, v, c, cls: sc.cls, ref, why: sc.why };
+      if (v.status === "ready") break outer;
+    }
+    if (best && RENDERABLE.has(best.v.status)) break;
+  }
+
+  if (!best) {
+    await q(
+      `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, variant_label, attempts, quality, dims_cm, method, confidence, stage_message)
+       values ($1,$2,$3,$4,'', 'failed', $5, $6, $7, $8, 'none', 0, 'no attempt could run')
+       on conflict (product_id, variant_key, pipeline_version) do update set status='failed', attempts=excluded.attempts, quality=excluded.quality, stage_message=excluded.stage_message, processed_at=now()`,
+      [input.productId, vk, MESH_PIPELINE_VERSION, input.sourceUrl, input.variantLabel ?? null, JSON.stringify(attempts), JSON.stringify({ silhouetteIoU: 0, colourDelta: 0, reasons: attempts.flatMap((a) => a.reasons), estimated: "" }), JSON.stringify(dims)],
+    );
+    return { mesh: null, glb: null };
+  }
+  const { b, v, c } = best;
+  const status = v.status;
+  const hash = createHash("sha1").update(best.ref.png).update(c.strategy).update(JSON.stringify(c.params)).digest("hex");
   const dir = join("product-meshes", input.productId).replace(/\\/g, "/");
   mkdirSync(resolve(env().STORAGE_DIR, dir), { recursive: true });
-  const base = `${dir}/${hash.slice(0, 12)}${vk ? "-" + vk.replace(/[^a-z0-9]+/gi, "_") : ""}-v${MESH_PIPELINE_VERSION}`;
-  const views = await renderProductViews(glb, 320);
-  const tiles = await Promise.all(views.map((v) => sharp(v.png).flatten({ background: "#f3f0ea" }).jpeg().toBuffer()));
+  const base = `${dir}/${hash.slice(0, 12)}-${createHash("sha1").update(vk).digest("hex").slice(0, 8)}-v${MESH_PIPELINE_VERSION}`;
+  const views = await renderProductViews(b.glb, 320);
+  const tiles = await Promise.all(views.map((x) => sharp(x.png).flatten({ background: "#f3f0ea" }).jpeg().toBuffer()));
   const sheet = await sharp({ create: { width: 960, height: 640, channels: 3, background: "#ffffff" } })
-    .composite(tiles.map((b, i) => ({ input: b, left: (i % 3) * 320, top: Math.floor(i / 3) * 320 })))
+    .composite(tiles.map((t, i) => ({ input: t, left: (i % 3) * 320, top: Math.floor(i / 3) * 320 })))
     .jpeg({ quality: 86 })
     .toBuffer();
-  await writeFile(resolve(env().STORAGE_DIR, `${base}.glb`), glb);
-  await writeFile(resolve(env().STORAGE_DIR, `${base}-texture.png`), Buffer.from(j.texture_b64, "base64"));
-  await writeFile(resolve(env().STORAGE_DIR, `${base}-input.png`), Buffer.from(j.input_b64, "base64"));
+  await writeFile(resolve(env().STORAGE_DIR, `${base}.glb`), b.glb);
+  await writeFile(resolve(env().STORAGE_DIR, `${base}-texture.png`), b.texture);
+  await writeFile(resolve(env().STORAGE_DIR, `${base}-input.png`), b.input);
   await writeFile(resolve(env().STORAGE_DIR, `${base}-views.jpg`), sheet);
-  await writeFile(resolve(env().STORAGE_DIR, `${base}-front.png`), sil.front);
+  await writeFile(resolve(env().STORAGE_DIR, `${base}-front.png`), v.sil.front);
+  const stats: MeshStats = { ...b.stats, timings_s: { ...(b.stats.timings_s ?? {}), asset_total: Number(((Date.now() - t0) / 1000).toFixed(1)) } };
   const quality: MeshQuality = {
-    silhouetteIoU: Number(sil.iou.toFixed(3)),
-    colourDelta: Number(sil.colourDelta.toFixed(1)),
-    reasons,
-    estimated: "sides and back not visible in the photo are inferred by the reconstruction model (estimated geometry)",
+    silhouetteIoU: Number(v.sil.iou.toFixed(3)),
+    colourDelta: Number(v.sil.colourDelta.toFixed(1)),
+    reasons: status === "needs_review" ? attempts.filter((a) => a.status === "needs_review" || a.status === "failed").flatMap((a) => a.reasons) : v.reasons,
+    estimated: (b.stats.assumed ?? []).join("; ") || "sides not visible in the photo are inferred",
   };
+  const method = `${c.strategy}: ${b.stats.method}`;
   await q(
-    `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, mesh_path, texture_path, input_path, views_path, dims_cm, stats, quality, method, confidence)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+    `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, mesh_path, texture_path, input_path, views_path, dims_cm, stats, quality, method, confidence, variant_label, shape_class, strategy, attempts, stage_message)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
      on conflict (product_id, variant_key, pipeline_version) do update set source_url=excluded.source_url, source_hash=excluded.source_hash, status=excluded.status,
        mesh_path=excluded.mesh_path, texture_path=excluded.texture_path, input_path=excluded.input_path, views_path=excluded.views_path, dims_cm=excluded.dims_cm,
-       stats=excluded.stats, quality=excluded.quality, method=excluded.method, confidence=excluded.confidence, processed_at=now()`,
-    [input.productId, vk, MESH_PIPELINE_VERSION, input.sourceUrl, hash, status, `${base}.glb`, `${base}-texture.png`, `${base}-input.png`, `${base}-views.jpg`, JSON.stringify(dims), JSON.stringify(j.stats), JSON.stringify(quality), j.stats.method, confidence],
+       stats=excluded.stats, quality=excluded.quality, method=excluded.method, confidence=excluded.confidence, variant_label=excluded.variant_label,
+       shape_class=excluded.shape_class, strategy=excluded.strategy, attempts=excluded.attempts, stage_message=excluded.stage_message, processed_at=now()`,
+    [input.productId, vk, MESH_PIPELINE_VERSION, best.ref.url, hash, status, `${base}.glb`, `${base}-texture.png`, `${base}-input.png`, `${base}-views.jpg`, JSON.stringify(dims), JSON.stringify(stats), JSON.stringify(quality), method, v.confidence, input.variantLabel ?? null, best.cls, c.strategy, JSON.stringify(attempts), `${status} after ${attempts.length} attempt(s): ${best.why.join("; ")}`],
   );
-  input.log?.(`${input.name}: mesh ${status} — ${j.stats.vertices} vertices, ${j.stats.faces} faces, ${j.stats.size_cm.w}×${j.stats.size_cm.d}×${j.stats.size_cm.h} cm, silhouette ${Math.round(sil.iou * 100)}%${reasons.length ? " — " + reasons.join("; ") : ""}`);
+  input.log?.(`${input.name}: mesh ${status} — ${c.strategy} (${best.cls}) from photo ${best.ref.rank}, ${b.stats.vertices} vertices, ${b.stats.size_cm.w}×${b.stats.size_cm.d}×${b.stats.size_cm.h} cm, silhouette ${Math.round(v.sil.iou * 100)}%, ${attempts.length} attempt(s), ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   const mesh = fromRow({
-    product_id: input.productId, variant_key: vk, source_url: input.sourceUrl, source_hash: hash, status, mesh_path: `${base}.glb`, texture_path: `${base}-texture.png`,
-    input_path: `${base}-input.png`, views_path: `${base}-views.jpg`, dims_cm: dims, stats: j.stats, quality, method: j.stats.method, confidence,
+    product_id: input.productId, variant_key: vk, source_url: best.ref.url, source_hash: hash, status, mesh_path: `${base}.glb`, texture_path: `${base}-texture.png`,
+    input_path: `${base}-input.png`, views_path: `${base}-views.jpg`, dims_cm: dims, stats, quality, method, confidence: v.confidence,
+    shape_class: best.cls, strategy: c.strategy, attempts, variant_label: input.variantLabel ?? null,
   });
-  return { mesh, glb: status === "ready" ? glb : null };
+  return { mesh, glb: RENDERABLE.has(status) ? b.glb : null };
 }

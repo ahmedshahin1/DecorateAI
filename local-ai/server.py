@@ -18,6 +18,9 @@ API:     GET  /health
                              round_hint?, mc_resolution?, texture_size?, roughness?, metalness?}
          ->   JSON {glb_b64, input_b64, texture_b64, stats}  real textured 3-D mesh: surface of revolution
               for round products with a symmetric silhouette, otherwise TripoSR (MIT) image-to-3D
+         POST /mesh3d/probe JSON {image_b64}  -> silhouette analysis for the strategy selector
+         POST /mesh3d/build JSON {image_b64, strategy: revolve|hull|panel|slab_table, dims_cm, params}
+         ->   JSON {glb_b64, input_b64, texture_b64, stats}  product-specific builders (mesh_strategies.py)
 
 Security: binds to localhost only; inputs are size-limited; no file paths or
 URLs are accepted from callers.
@@ -28,6 +31,7 @@ import base64
 import io
 import os
 import threading
+from typing import Any
 import time
 
 import sys
@@ -160,8 +164,73 @@ app = FastAPI(title="Decorate local image engine")
 def health():
     return {
         "ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None,
-        "inpaint": True, "inpaint_loaded": _inpaint is not None, "reconstruct3d": True,
+        "inpaint": True, "inpaint_loaded": _inpaint is not None, "reconstruct3d": True, "mesh_strategies": True,
     }
+
+
+class MeshProbeRequest(BaseModel):
+    image_b64: str = Field(max_length=MAX_B64)
+
+
+class MeshBuildRequest(BaseModel):
+    image_b64: str = Field(max_length=MAX_B64)
+    strategy: str = Field(pattern="^(revolve|hull|panel|slab_table)$")
+    dims_cm: dict[str, float | None] = Field(default_factory=dict)
+    params: dict[str, Any] = Field(default_factory=dict)
+    roughness: float = Field(default=0.75, ge=0.0, le=1.0)
+    metalness: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+_BUILD_PARAMS = {
+    "revolve": {"side", "sweep", "hollow", "scale_by", "delight_strength"},
+    "hull": {"depth_cm", "fourfold", "opening"},
+    "panel": {"thickness_cm"},
+    "slab_table": set(),
+}
+
+
+def _decode_png(b64: str) -> bytes:
+    try:
+        raw = base64.b64decode(b64.split(",")[-1], validate=False)
+        Image.open(io.BytesIO(raw)).verify()
+        return raw
+    except Exception:
+        raise HTTPException(status_code=422, detail="Invalid image")
+
+
+@app.post("/mesh3d/probe")
+def mesh_probe(req: MeshProbeRequest):
+    import mesh_strategies as ms
+
+    try:
+        return ms.probe(_decode_png(req.image_b64))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@app.post("/mesh3d/build")
+def mesh_build(req: MeshBuildRequest):
+    import mesh_strategies as ms
+
+    raw = _decode_png(req.image_b64)
+    params = {k: v for k, v in req.params.items() if k in _BUILD_PARAMS[req.strategy]}
+    kw: dict[str, Any] = {"dims_cm": req.dims_cm, "roughness": req.roughness, **params}
+    if req.strategy in ("revolve", "hull"):
+        kw["metalness"] = req.metalness
+    try:
+        res = getattr(ms, req.strategy)(raw, **kw)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    res["stats"]["strategy"] = req.strategy
+    res["stats"]["mask_gap"] = mask_gap_of(raw)
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    return {"glb_b64": b64(res["glb"]), "input_b64": b64(res["input_png"]), "texture_b64": b64(res["texture_png"]), "stats": res["stats"]}
+
+
+def mask_gap_of(raw: bytes) -> float:
+    from reconstruct3d import mask_gap
+
+    return mask_gap(raw)
 
 
 class Reconstruct3DRequest(BaseModel):

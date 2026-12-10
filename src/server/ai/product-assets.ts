@@ -88,7 +88,7 @@ const interArea = (a: Box, b: Box) => Math.max(0, Math.min(a.xmax, b.xmax) - Mat
  * Decides how to read a photo from its detections (pure function, unit-tested).
  * Returns the boxes to segment and the classification.
  */
-export function classifyPhoto(targets: Detection[], others: Detection[], opts: { isSet: boolean; plainBackground: boolean; W: number; H: number; expectedAspect?: number | null }) {
+export function classifyPhoto(targets: Detection[], others: Detection[], opts: { isSet: boolean; plainBackground: boolean; W: number; H: number; expectedAspect?: number | null; sizeRank?: { index: number; count: number } | null }) {
   const notes: string[] = [];
   const t = nms(targets);
   if (!t.length) return { classification: "no_target" as AssetClass, chosen: [] as Box[], rivals: [] as Box[], targetCount: 0, notes: ["product type not detected in this photo"] };
@@ -117,7 +117,16 @@ export function classifyPhoto(targets: Detection[], others: Detection[], opts: {
       // Variants of different shapes are often photographed together: prefer the piece whose proportions
       // match the requested size (h/w from the catalog), when known.
       const shape = opts.expectedAspect ? -0.35 * Math.abs(Math.log((b.ymax - b.ymin) / Math.max(1, b.xmax - b.xmin) / opts.expectedAspect)) : 0;
-      return d.score + (area(b) / big) * 0.15 - cut * 0.2 - (occluded ? 0.2 : 0) + shape;
+      // Several sizes of one product photographed together (2 lamp heights, 4 pot sizes): the requested variant's
+      // rank among its siblings (by catalog height) should match the piece's rank by height in the photo.
+      let rank = 0;
+      if (opts.sizeRank && opts.sizeRank.count > 1) {
+        const byH = [...instances].sort((x, y) => x.box.ymax - x.box.ymin - (y.box.ymax - y.box.ymin));
+        const r = byH.indexOf(d) / Math.max(1, byH.length - 1);
+        const want = opts.sizeRank.index / (opts.sizeRank.count - 1);
+        rank = -(instances.length === opts.sizeRank.count ? 0.6 : 0.3) * Math.abs(r - want) * Math.max(1, byH.length - 1);
+      }
+      return d.score + (area(b) / big) * 0.15 - cut * 0.2 - (occluded ? 0.2 : 0) + shape + rank;
     };
     const best = [...instances].sort((a, b) => scoreOf(b) - scoreOf(a))[0]!;
     chosen = [best.box];
@@ -156,7 +165,7 @@ const statusFor = (c: number): AssetStatus => (c >= 0.55 ? "ready" : c >= 0.35 ?
 /** Processes ONE photo into a product reference (no DB). Exported for the evaluation script. */
 export async function processPhoto(
   photo: Buffer,
-  ctx: { role: string; name: string; dims: Dims; isSet?: boolean },
+  ctx: { role: string; name: string; dims: Dims; isSet?: boolean; sizeRank?: { index: number; count: number } | null },
   opts: { refine?: boolean } = {},
 ): Promise<{ asset: Omit<ProductAsset, "productId" | "sourceUrl" | "cutoutPath">; png: Buffer | null }> {
   // Normalise: EXIF rotation, flatten transparency, bounded size (speed; plenty for references).
@@ -174,7 +183,7 @@ export async function processPhoto(
   const others = nms(clutterAll).filter((o) => !tBoxes.some((t) => boxIoU(t.box, o.box) > 0.5));
   const objectCount = tBoxes.length + others.length;
   const expected = !isSet && !HANGING.has(ctx.role) && ctx.dims.heightCm && ctx.dims.widthCm && !ctx.dims.approximate ? ctx.dims.heightCm / ctx.dims.widthCm : null;
-  const cls = classifyPhoto(targets, others, { isSet, plainBackground: plain, W, H, expectedAspect: expected });
+  const cls = classifyPhoto(targets, others, { isSet, plainBackground: plain, W, H, expectedAspect: expected, sizeRank: ctx.sizeRank ?? null });
   const empty = { classification: cls.classification, targetCount: cls.targetCount, objectCount, box: null, widthPx: 0, heightPx: 0, aspect: 0 };
   if (!cls.chosen.length) return { asset: { ...empty, status: "unusable", confidence: 0, method: "none", notes: cls.notes }, png: null };
 
@@ -508,4 +517,137 @@ export function dimsFor(role: string, variantLabel: string | null, product: { wi
 
 export async function readiness(productId: string) {
   return q1<{ readiness: string; classification: string | null; confidence: number | null }>("select readiness, classification, confidence from product_placement_readiness where product_id=$1", [productId]);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Multi-image product understanding for 3-D reconstruction
+// ---------------------------------------------------------------------------------------------------------------
+export type RefCandidate = { asset: ProductAsset; png: Buffer; score: number; why: string[]; excluded: string | null; colour: ColourSig; gap: number };
+type ColourSig = { lab: [number, number, number]; dark: number };
+
+/** Mean CIELAB colour and share of dark pixels of a cut-out (alpha > 50 %): the product's finish. */
+export async function colourSignature(png: Buffer): Promise<ColourSig> {
+  const { data, info } = await sharp(png).ensureAlpha().resize(96, 96, { fit: "inside" }).raw().toBuffer({ resolveWithObject: true });
+  let n = 0, dark = 0;
+  const acc: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < info.width * info.height; i++) {
+    if (data[i * 4 + 3]! < 128) continue;
+    const [L, a, b] = rgbToLab(data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!);
+    acc[0] += L; acc[1] += a; acc[2] += b; n++;
+    if (L < 28) dark++;
+  }
+  return { lab: n ? [acc[0]! / n, acc[1]! / n, acc[2]! / n] : [0, 0, 0], dark: n ? dark / n : 0 };
+}
+function rgbToLab(r: number, g: number, b: number): [number, number, number] {
+  const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const R = lin(r), G = lin(g), B = lin(b);
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047), y = f(0.2126 * R + 0.7152 * G + 0.0722 * B), z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+export const finishMismatch = (a: ColourSig, b: ColourSig) => {
+  const dE = Math.hypot(a.lab[0] - b.lab[0], a.lab[1] - b.lab[1], a.lab[2] - b.lab[2]);
+  return { dE, darkDiff: Math.abs(a.dark - b.dark), mismatch: dE > 28 || Math.abs(a.dark - b.dark) > 0.18 };
+};
+/** Share of the cut-out's height with no product pixels (segmentation lost a part). */
+export async function maskGap(png: Buffer): Promise<number> {
+  const { data, info } = await sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height;
+  let first = -1, last = -1;
+  const rows: number[] = [];
+  for (let y = 0; y < H; y++) {
+    let c = 0;
+    for (let x = 0; x < W; x++) if (data[y * W + x]! > 127) c++;
+    rows.push(c);
+    if (c) { if (first < 0) first = y; last = y; }
+  }
+  if (first < 0) return 1;
+  let empty = 0;
+  for (let y = first; y <= last; y++) if (rows[y]! < Math.max(2, 0.02 * W)) empty++;
+  return empty / (last - first + 1);
+}
+
+/** Rank of a variant among its siblings by catalog height (then width): used to pick the right piece in photos that
+ *  show several sizes of the same product. null when sizes are unknown or all equal. */
+export function variantSizeRank(label: string | null, siblings: string[]): { index: number; count: number } | null {
+  const size = (l: string) => {
+    const d = normalizeDims({ role: "decor", variantLabel: l });
+    return d.approximate ? null : (d.heightCm ?? 0) * 1000 + (d.widthCm ?? 0);
+  };
+  const all = [...new Set([label ?? "", ...siblings])].filter(Boolean).map((l) => ({ l, s: size(l) })).filter((x) => x.s !== null);
+  if (all.length < 2 || !label) return null;
+  all.sort((a, b) => a.s! - b.s!);
+  const index = all.findIndex((x) => x.l === label);
+  return index < 0 ? null : { index, count: all.length };
+}
+
+/**
+ * Every authentic photo of the product (deduplicated; dimension charts skipped), processed for THIS variant (the
+ * piece of the right size is isolated in multi-size photos), then ranked for 3-D reconstruction:
+ *   clean studio shot > several pieces on a plain background > styled scene; minus occlusion, cut edges, proportions
+ *   that disagree with the variant size, and segmentation gaps. Photos whose finish (colour) differs from the
+ *   merchant's featured photo are excluded — another colour of the product never defines this variant's look.
+ */
+export async function getReconstructionRefs(input: {
+  productId: string; role: string; name: string; urls: string[]; dims: Dims; variantLabel: string | null; siblingLabels: string[];
+  isSet?: boolean; maxPhotos?: number; log?: (m: string) => void;
+}): Promise<RefCandidate[]> {
+  const urls = [...new Set(input.urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, input.maxPhotos ?? 8);
+  const vk = `mesh:${input.variantLabel ?? ""}`;
+  const sizeRank = variantSizeRank(input.variantLabel, input.siblingLabels);
+  const ctx = { role: input.role, name: input.name, dims: input.dims, isSet: input.isSet ?? false, sizeRank };
+  const rows = await q<Row>("select * from product_assets where product_id=$1 and pipeline_version=$2 and variant_key=$3", [input.productId, ASSET_PIPELINE_VERSION, vk]);
+  const all: ProductAsset[] = rows.map((r) => fromRow(input.productId, r));
+  const seenHash = new Set(all.map((a) => a.sourceHash).filter(Boolean));
+  for (const url of urls.filter((u) => !all.some((a) => a.sourceUrl === u))) {
+    try {
+      const res = await safeFetch(url, { allowedHosts: [new URL(url).hostname], timeoutMs: 45_000 });
+      if (!res.ok) continue;
+      const photo = Buffer.from(await res.arrayBuffer());
+      const h = createHash("sha1").update(photo).digest("hex");
+      if (seenHash.has(h)) {
+        input.log?.(`${input.name}: ${url.split("/").pop()} is a duplicate photo — skipped`);
+        continue;
+      }
+      seenHash.add(h);
+      const { asset, png } = await processPhoto(photo, ctx, { refine: true });
+      all.push(await saveAsset(input.productId, url, asset, png, photo, vk));
+      input.log?.(`${input.name}: ${url.split("/").pop()} → ${asset.classification}, ${asset.status} (${asset.confidence})`);
+    } catch (e) {
+      input.log?.(`${input.name}: ${url.split("/").pop()} failed: ${(e as Error).message.slice(0, 100)}`);
+    }
+  }
+  const range = input.isSet ? null : aspectRange(input.dims, input.role);
+  const featured = all.find((a) => a.sourceUrl === urls[0] && a.cutoutPath) ?? null;
+  const featuredSig = featured?.cutoutPath ? await colourSignature(await getFile(featured.cutoutPath)) : null;
+  const out: RefCandidate[] = [];
+  for (const a of all) {
+    if (!a.cutoutPath || a.status === "unusable" || !urls.includes(a.sourceUrl)) continue;
+    const png = await getFile(a.cutoutPath);
+    const why: string[] = [];
+    let excluded: string | null = null;
+    const sig = await colourSignature(png);
+    const gap = await maskGap(png);
+    if (featuredSig && a !== featured) {
+      const m = finishMismatch(sig, featuredSig);
+      if (m.mismatch) excluded = `different finish from the merchant's featured photo (ΔE ${m.dE.toFixed(0)}, dark share ${Math.round(m.darkDiff * 100)}%)`;
+    }
+    if (gap > 0.01) excluded ??= `cut-out has a gap (${Math.round(gap * 100)}% of its height empty — part of the product lost)`;
+    const occl = (a.hidden?.occluders?.length ?? 0) > 0;
+    const cut = (a.hidden?.cutSides?.length ?? 0) > 0;
+    let score = a.confidence;
+    score += a.classification === "isolated" ? 0.4 : a.classification === "multiple_instances" && a.objectCount <= a.targetCount + 1 ? 0.25 : 0;
+    if (a.classification === "isolated") why.push("clean studio photo");
+    if (a.classification === "multiple_instances") why.push(`${a.targetCount} pieces in the photo — the ${sizeRank ? `size-rank ${sizeRank.index + 1}/${sizeRank.count}` : "best"} piece isolated`);
+    if (occl) { score -= 0.25; why.push("partly hidden by another object"); }
+    if (cut) { score -= 0.3; why.push("cut by the photo edge"); }
+    if (range && a.aspect > 0) {
+      const dev = aspectDeviation(a.aspect, range);
+      score -= Math.min(0.6, dev);
+      if (dev > 0.1) why.push(`proportions differ from the variant size (h/w ${a.aspect.toFixed(2)})`);
+    }
+    if (a === featured) score += 0.05;
+    out.push({ asset: a, png, score: Number(score.toFixed(3)), why, excluded, colour: sig, gap });
+  }
+  return out.sort((x, y) => (x.excluded ? 1 : 0) - (y.excluded ? 1 : 0) || y.score - x.score);
 }

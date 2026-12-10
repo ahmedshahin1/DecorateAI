@@ -17,7 +17,7 @@ import { dimsFor, getProductAsset } from "../product-assets";
 import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
-import { engine3dStatus, getProductMesh } from "../mesh-assets";
+import { engine3dStatus, getProductMesh, RENDERABLE } from "../mesh-assets";
 import { buildScene, renderRoom3d, type SceneInstance, type SceneMesh } from "@/server/render3d/room-scene";
 import { assetVariant, fitsRoom, productSemantics } from "@/server/catalog/product-semantics";
 import { env } from "@/config/env";
@@ -370,7 +370,7 @@ async function renderWithRealProducts(
   const cutouts = new Map<string, Buffer>();
   const assetInfo = new Map<string, { classification: string; status: string; confidence: number; method: string; notes: string[]; quality?: string | null; reconstruction?: unknown }>();
   // Sources for the 3-D model of each item: validated reference, authentic cut-out, photo URL, material tags.
-  const meshSrc = new Map<string, { ref: Buffer; isolated: Buffer | null; sourceUrl: string; variantKey?: string; materials: string[] }>();
+  const meshSrc = new Map<string, { ref: Buffer; isolated: Buffer | null; sourceUrl: string; variantKey?: string; materials: string[]; urls: string[]; variantLabel: string | null; siblingLabels: string[] }>();
   const missing: string[] = [];
   const review: string[] = [];
   const notPlaced: string[] = [];
@@ -399,7 +399,11 @@ async function renderWithRealProducts(
       }
       if (res?.best && res.png) {
         png = res.png;
-        meshSrc.set(it.id, { ref: res.png, isolated: res.best.cutoutPath ? await getFile(res.best.cutoutPath).catch(() => null) : null, sourceUrl: res.best.sourceUrl, variantKey: av.variantKey, materials: prod?.materials ?? [] });
+        const siblings = (await q<{ label: string }>("select label from product_variants where product_id=$1", [it.product_id])).map((r) => r.label);
+        meshSrc.set(it.id, {
+          ref: res.png, isolated: res.best.cutoutPath ? await getFile(res.best.cutoutPath).catch(() => null) : null, sourceUrl: res.best.sourceUrl, variantKey: av.variantKey,
+          materials: prod?.materials ?? [], urls: imgs, variantLabel: it.variant_label_snapshot ?? null, siblingLabels: siblings,
+        });
         asset = { aspect: res.best.aspect, widthPx: res.best.widthPx, heightPx: res.best.heightPx, classification: res.best.classification, status: res.best.status, confidence: res.best.confidence };
         assetInfo.set(it.id, {
           classification: res.best.classification, status: res.best.status, confidence: res.best.confidence, method: res.best.method, notes: res.best.notes,
@@ -436,6 +440,7 @@ async function renderWithRealProducts(
   // ---- 3-D render (default when available): every catalog product as a reconstructed, validated mesh ----
   let r3d: { image: Buffer; instances: SceneInstance[]; collisions: unknown[]; light: unknown; ms: number; excluded: string[]; meshes: Record<string, unknown> } | null = null;
   const tried: string[] = [];
+  const approx: string[] = [];
   const st3d = env().RENDER_3D === "off" ? { ok: false, reason: "disabled (RENDER_3D=off)" } : await engine3dStatus();
   if (st3d.ok) {
     let last: [number, string] = [89, "Building 3-D models of the products"];
@@ -452,15 +457,22 @@ async function renderWithRealProducts(
           excluded.push(`${inp.name}: no validated product photo for a 3-D model`);
           continue;
         }
-        const { mesh, glb } = await getProductMesh({ productId: inp.productId, variantKey: src.variantKey, name: inp.name, role: inp.role, dims: inp.dims, refPng: src.ref, isolatedPng: src.isolated, sourceUrl: src.sourceUrl, materials: src.materials });
-        if (!mesh || !glb || mesh.status !== "ready" || !mesh.stats) {
-          // Never render a damaged reconstruction: the piece is left out and reported.
-          excluded.push(`${inp.name}: 3-D model needs review (${mesh?.quality?.reasons.join("; ") || "reconstruction failed"})`);
+        const { mesh, glb } = await getProductMesh({
+          productId: inp.productId, variantKey: src.variantKey, variantLabel: src.variantLabel, siblingLabels: src.siblingLabels, urls: src.urls, name: inp.name, role: inp.role,
+          dims: inp.dims, refPng: src.ref, isolatedPng: src.isolated, sourceUrl: src.sourceUrl, materials: src.materials,
+        });
+        if (!mesh || !glb || !RENDERABLE.has(mesh.status) || !mesh.stats) {
+          // Never render a damaged reconstruction: the piece is left out and reported, after the bounded retries.
+          excluded.push(`${inp.name}: 3-D model needs review after ${mesh?.attempts?.length ?? 0} reconstruction attempt(s) (${mesh?.quality?.reasons.slice(0, 3).join("; ") || "reconstruction failed"})`);
           continue;
         }
+        if (mesh.status === "approximate") approx.push(`${inp.name}: 3-D model is approximate — ${mesh.quality?.estimated ?? "part of the shape is inferred"}`);
         const s = mesh.stats.size_cm;
         meshes.set(inp.key, { glb, meshRef: mesh.meshPath!, sizeCm: { w: s.w, h: s.h, d: s.d }, confidence: mesh.confidence, variantId: items.find((x) => x.id === inp.key)?.variant_id ?? null, roughness: mesh.stats.material?.roughness, metalness: mesh.stats.material?.metalness });
-        meshInfo[inp.key] = { path: mesh.meshPath, views: mesh.viewsPath, vertices: mesh.stats.vertices, faces: mesh.stats.faces, size_cm: s, method: mesh.method, confidence: mesh.confidence };
+        meshInfo[inp.key] = {
+          path: mesh.meshPath, views: mesh.viewsPath, vertices: mesh.stats.vertices, faces: mesh.stats.faces, size_cm: s, method: mesh.method, confidence: mesh.confidence,
+          status: mesh.status, strategy: mesh.strategy, shapeClass: mesh.shapeClass, dimensionErrors: mesh.stats.dimension_errors, assumed: mesh.stats.assumed, attempts: mesh.attempts?.length ?? 0,
+        };
       }
       if (meshes.size) {
         last = [96, "Rendering the room in 3-D (camera, light, shadows)"];
@@ -489,7 +501,7 @@ async function renderWithRealProducts(
   let model = r3d ? "three.js (WebGL) + reconstructed catalog meshes" : "compositor";
   let providerId = r3d ? "render3d" : "compositor";
   let exact = true;
-  const extraWarnings: string[] = r3d ? [...r3d.excluded.map((x) => `Not shown in 3-D — ${x}.`)] : [];
+  const extraWarnings: string[] = r3d ? [...r3d.excluded.map((x) => `Not shown in 3-D — ${x}.`), ...approx.map((x) => `Approximate 3-D — ${x}.`)] : [];
   let scene: Awaited<ReturnType<typeof renderScene>> | null = null;
   if (engine.ok) {
     // A CPU engine pass can take minutes: keep the job's lease alive between progress steps.
@@ -625,4 +637,4 @@ async function renderWithRealProducts(
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
-const RENDER_WARNING = /^(No clean product photo to place|Not shown in 3-D|2D Preview|No render:|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;
+const RENDER_WARNING = /^(No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;

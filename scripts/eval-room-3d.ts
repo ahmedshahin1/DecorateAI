@@ -1,7 +1,7 @@
 /**
  * 3-D room proof: real SFD catalog products as reconstructed meshes in a real room photo, two layouts.
  *
- *   pnpm eval:room-3d --room room.jpg [--out dir]
+ *   pnpm eval:room-3d --room room.jpg [--out dir] [--lines "Name|variant fragment|qty A|qty B;…"]
  *
  * Writes: before-2d.jpg (previous flat composite of the same plan), after-3d-A.jpg / after-3d-B.jpg (two versions:
  * different quantities, positions and rotations), rotation-strip.jpg (one instance turned 0/90/180/270° in the room —
@@ -16,7 +16,7 @@ import sharp from "sharp";
 import { q, q1 } from "@/server/db";
 import { getFile } from "@/lib/storage";
 import { dimsFor, getProductAsset } from "@/server/ai/product-assets";
-import { engine3dStatus, getProductMesh } from "@/server/ai/mesh-assets";
+import { engine3dStatus, getProductMesh, RENDERABLE } from "@/server/ai/mesh-assets";
 import { analyzeRoom } from "@/server/ai/room-geometry";
 import { planPlacement, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
@@ -42,11 +42,16 @@ const outDir = resolve(arg("out", ".data/eval-room-3d")!);
 mkdirSync(outDir, { recursive: true });
 
 // [catalog name, variant label fragment, quantity in A, quantity in B]
-const LINES: [string, string, number, number][] = [
-  ["Columnar Tables", "D 30cm H 55cm", 2, 3],
-  ["Torché Lamp", "H 110cm", 1, 2],
-  ["Geometra Planter Pots", "W 50cm L 50cm H 75cm", 2, 1],
-];
+const LINES: [string, string, number, number][] = arg("lines")
+  ? arg("lines")!.split(";").filter(Boolean).map((l) => {
+      const [n, v, a, b] = l.split("|");
+      return [n!.trim(), (v ?? "").trim(), Number(a ?? 1), Number(b ?? a ?? 1)] as [string, string, number, number];
+    })
+  : [
+      ["Columnar Tables", "D 30cm H 55cm", 2, 3],
+      ["Torché Lamp", "H 110cm", 1, 2],
+      ["Geometra Planter Pots", "W 50cm L 50cm H 75cm", 2, 1],
+    ];
 
 const room = readFileSync(roomPath);
 const meta = await sharp(room).metadata();
@@ -57,6 +62,7 @@ console.log(`room: horizon ${Math.round(g.horizonY)} px, focal ${Math.round(g.fo
 
 type Prod = { key: string; productId: string; variantId: string | null; name: string; role: string; dims: PlanInput["dims"]; cut: Buffer; aspect: { w: number; h: number }; mesh: SceneMesh; classification: string; qa: string };
 const prods: Prod[] = [];
+const excluded: { product: string; reason: string }[] = [];
 const t0 = Date.now();
 for (const [name, frag] of LINES) {
   const p = await q1<{ id: string; design_role: string | null; width_cm: number | null; height_cm: number | null; depth_cm: number | null; materials: string[] }>(
@@ -70,12 +76,18 @@ for (const [name, frag] of LINES) {
   const ref = await getProductAsset({ productId: p.id, role: sem.role, name, urls, dims, ...av });
   if (!ref.best || !ref.png) {
     console.log(`! ${name}: no validated product photo — not placed`);
+    excluded.push({ product: name, reason: "no validated product photo" });
     continue;
   }
   const isolatedPng = ref.best.cutoutPath ? await getFile(ref.best.cutoutPath) : null;
-  const { mesh, glb } = await getProductMesh({ productId: p.id, variantKey: av.variantKey, name, role: sem.role, dims, refPng: ref.png, isolatedPng, sourceUrl: ref.best.sourceUrl, materials: p.materials, log: (m) => console.log("   ", m) });
-  if (!mesh || !glb || mesh.status !== "ready") {
+  const siblingLabels = (await q<{ label: string }>("select label from product_variants where product_id=$1", [p.id])).map((r) => r.label);
+  const { mesh, glb } = await getProductMesh({
+    productId: p.id, variantKey: av.variantKey, variantLabel: v?.label ?? null, siblingLabels, urls, name, role: sem.role, dims, refPng: ref.png, isolatedPng,
+    sourceUrl: ref.best.sourceUrl, materials: p.materials, log: (m) => console.log("   ", m),
+  });
+  if (!mesh || !glb || !RENDERABLE.has(mesh.status)) {
     console.log(`! ${name}: no validated 3-D mesh (${mesh?.status ?? "failed"}) — not placed`);
+    excluded.push({ product: name, reason: `${mesh?.status ?? "failed"}: ${mesh?.quality?.reasons.join("; ") ?? ""}` });
     continue;
   }
   const prep = await prepareCutout(sem.role, ref.png);
@@ -84,7 +96,7 @@ for (const [name, frag] of LINES) {
     key: name, productId: p.id, variantId: v?.id ?? null, name, role: sem.role, dims, cut: prep.png, aspect: { w: prep.width, h: prep.height }, classification: ref.best.classification, qa: ref.best.qualityStatus ?? "",
     mesh: { glb, meshRef: mesh.meshPath!, sizeCm: { w: s.w, h: s.h, d: s.d }, confidence: mesh.confidence, variantId: v?.id ?? null, roughness: mesh.stats!.material.roughness, metalness: mesh.stats!.material.metalness },
   });
-  console.log(`  ${name} [${v?.label}]: mesh ${mesh.stats!.vertices} v / ${mesh.stats!.faces} f, ${s.w}×${s.d}×${s.h} cm, ${mesh.method.split(" (")[0]}`);
+  console.log(`  ${name} [${v?.label}]: mesh ${mesh.status} ${mesh.stats!.vertices} v / ${mesh.stats!.faces} f, ${s.w}×${s.d}×${s.h} cm, ${mesh.method.split(" (")[0]}`);
 }
 const prepSeconds = Math.round((Date.now() - t0) / 1000);
 const meshes = new Map(prods.map((p) => [p.key, p.mesh]));
@@ -96,7 +108,7 @@ const planFor = (col: 2 | 3) =>
     key: p.key, productId: p.productId, name: p.name, role: p.role, quantity: LINES.find((l) => l[0] === p.name)![col], dims: p.dims,
     asset: { aspect: p.aspect.h / p.aspect.w, widthPx: p.aspect.w, heightPx: p.aspect.h, classification: p.classification as never, status: "ready", confidence: 0.9 },
   })));
-const report: Record<string, unknown> = { room: roomPath, geometry: { ...g, floorMask: undefined, floorRows: undefined }, light, prepSeconds };
+const report: Record<string, unknown> = { lines: LINES, excluded, room: roomPath, geometry: { ...g, floorMask: undefined, floorRows: undefined }, light, prepSeconds };
 
 // BEFORE: the previous flat composite of plan A.
 const planA = planFor(2);

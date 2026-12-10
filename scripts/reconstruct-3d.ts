@@ -68,18 +68,26 @@ for (const { p, variantFrag } of products) {
     continue;
   }
   const isolatedPng = ref.best.cutoutPath ? await getFile(ref.best.cutoutPath) : null;
-  const { mesh } = await getProductMesh({ productId: p.id, variantKey: av.variantKey, name: p.name_en, role: sem.role, dims, refPng: ref.png, isolatedPng, sourceUrl: ref.best.sourceUrl, materials: p.materials, force, log: (m) => console.log("   ", m) });
-  if (!mesh) continue;
-  const s = mesh.stats!;
+  const siblingLabels = (await q<{ label: string }>("select label from product_variants where product_id=$1", [p.id])).map((r) => r.label);
+  const { mesh } = await getProductMesh({
+    productId: p.id, variantKey: av.variantKey, variantLabel: variant?.label ?? null, siblingLabels, urls, name: p.name_en, role: sem.role, dims, refPng: ref.png, isolatedPng,
+    sourceUrl: ref.best.sourceUrl, materials: p.materials, force, retry: process.argv.includes("--retry"), log: (m) => console.log("   ", m),
+  });
+  if (!mesh || !mesh.stats) {
+    console.log(`! ${p.name_en}${variant ? ` [${variant.label}]` : ""}: ${mesh?.status ?? "failed"} — ${(mesh?.quality?.reasons ?? ["no attempt could run"]).join("; ")}`);
+    summary.push({ product: p.name_en, productId: p.id, variant: variant?.label ?? null, status: mesh?.status ?? "failed", attempts: mesh?.attempts ?? [] });
+    continue;
+  }
+  const s = mesh.stats;
   console.log(
-    `${mesh.status === "ready" ? "✓" : "!"} ${p.name_en}${variant ? ` [${variant.label}]` : ""}: ${mesh.status} · ${s.vertices} v / ${s.faces} f · ` +
+    `${mesh.status === "ready" ? "✓" : mesh.status === "approximate" ? "≈" : "!"} ${p.name_en}${variant ? ` [${variant.label}]` : ""}: ${mesh.status} · ${s.vertices} v / ${s.faces} f · ` +
       `${s.size_cm.w}×${s.size_cm.d}×${s.size_cm.h} cm (catalog ${mesh.dimsCm.w ?? "?"}×${mesh.dimsCm.d ?? "?"}×${mesh.dimsCm.h ?? "?"}${mesh.dimsCm.approximate ? " typical" : ""}) · ` +
       `silhouette ${Math.round((mesh.quality?.silhouetteIoU ?? 0) * 100)}% · conf ${mesh.confidence} · ${Math.round((Date.now() - t) / 1000)} s`,
   );
   const entry = {
     product: p.name_en, productId: p.id, sku: variant?.sku ?? p.sku, variantId: variant?.id ?? null, variant: variant?.label ?? null, role: sem.role, function: sem.function, mount: sem.mount,
     semanticsConflicts: sem.conflicts, photo: { url: ref.best.sourceUrl, classification: ref.best.classification, quality: ref.best.qualityStatus, reconstruction2d: ref.best.reconstruction ?? null },
-    mesh: { status: mesh.status, path: mesh.meshPath, views: mesh.viewsPath, stats: mesh.stats, quality: mesh.quality, dims: mesh.dimsCm, confidence: mesh.confidence },
+    mesh: { status: mesh.status, shapeClass: mesh.shapeClass, strategy: mesh.strategy, path: mesh.meshPath, views: mesh.viewsPath, stats: mesh.stats, quality: mesh.quality, dims: mesh.dimsCm, confidence: mesh.confidence, attempts: mesh.attempts },
   };
   summary.push(entry);
   if (outDir) {

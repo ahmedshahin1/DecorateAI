@@ -69,7 +69,8 @@ export function parseSize(text: string | null | undefined): { w: number | null; 
   }
   if (wl.length) {
     out.w = Math.max(...wl);
-    if (wl.length > 1 && out.d === null && Math.min(...wl) < out.w) out.d = Math.min(...wl);
+    // W and L both given: the shorter is the depth (equal values = a square plan, as deep as it is wide)
+    if (wl.length > 1 && out.d === null) out.d = Math.min(...wl);
   }
   if (!tagged.length) {
     const tri = t.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)(?:\s*x\s*(\d+(?:\.\d+)?))?\s*(mm|cm|m)?/i);
@@ -106,6 +107,14 @@ export function normalizeDims(input: {
   const vw = v.w ?? v.dia ?? (v.d !== null && v.w === null ? v.d : null);
   const vd = v.d ?? v.dia ?? null;
   let width: number | null = vw, depth: number | null = vd, height: number | null = v.h;
+  // Wall pieces (tableaux, mirrors) list their FACE as "L × W" with no height: the two values are the face's sides,
+  // not a footprint. Width = the longer side and height = the shorter as a neutral default; the 3-D builder sets
+  // portrait/landscape from the photo.
+  if ((input.role === "wall_art" || input.role === "mirror") && height === null && v.w !== null && v.d !== null && v.dia === null) {
+    height = v.d;
+    depth = null;
+    issues.push(`face size ${v.w} × ${v.d} cm (orientation from the photo)`);
+  }
   let source: Dims["source"] = width || height ? "variant" : "product";
   const p = input.product ?? {};
   if (width === null && p.widthCm) width = p.widthCm;

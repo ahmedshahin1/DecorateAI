@@ -204,10 +204,9 @@ def reconstruct(
     t = time.time()
     mesh = model.extract_mesh(codes, has_vertex_color=False, resolution=mc_resolution)[0]
     raw_faces = len(mesh.faces)
-    mesh = _largest_part(mesh)
-    mesh.merge_vertices()
-    mesh.remove_unreferenced_vertices()
-    trimesh.repair.fix_normals(mesh)
+    from mesh_strategies import repair
+
+    mesh, repair_report = repair(mesh)
     # Taubin smoothing removes the marching-cubes staircase without shrinking the shape.
     trimesh.smoothing.filter_taubin(mesh, lamb=0.5, nu=-0.53, iterations=12)
     timings["mesh"] = round(time.time() - t, 1)
@@ -276,6 +275,7 @@ def reconstruct(
             "deviation_pct": deviation,
             "base_tilt_corrected_deg": round(tilt, 1),
             "footprint_fill": round(fill, 3),
+            "repair": repair_report,
             "depth_corrected": depth_fix,
             "mc_resolution": mc_resolution,
             "timings_s": timings,
