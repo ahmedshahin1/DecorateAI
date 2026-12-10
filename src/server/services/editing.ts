@@ -151,7 +151,7 @@ export async function changeQuantity(user: CurrentUser, versionId: string, itemI
   return deriveVersion(parent, user.id, items.map((i) => (i.id === itemId ? { ...i, quantity } : i)), `Set ${target.name_snapshot} quantity to ${quantity}`);
 }
 
-export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string, style: "products" | "concept" = "products") {
+export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string, style: "products" = "products") {
   const access = await assertVersionAccess(user, versionId);
   return enqueueJob({ kind: "render", userId: user.id, roomId: access.room_id, versionId, payload: { versionId, style }, idempotencyKey: `render:${style}:${versionId}:${idempotencyKey}` });
 }

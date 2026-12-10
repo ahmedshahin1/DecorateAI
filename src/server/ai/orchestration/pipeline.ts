@@ -16,7 +16,9 @@ import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
 import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
 import { engineStatus } from "../local-engine";
-import { planIllustrative, renderScene, type InteriorMode } from "../scene-render";
+import { renderScene } from "../scene-render";
+import { engine3dStatus, getProductMesh } from "../mesh-assets";
+import { buildScene, renderRoom3d, type SceneInstance, type SceneMesh } from "@/server/render3d/room-scene";
 import { assetVariant, fitsRoom, productSemantics } from "@/server/catalog/product-semantics";
 import { env } from "@/config/env";
 import { parseMajorToMinor } from "@/lib/currency";
@@ -269,7 +271,7 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
 }
 
 /** Stage G: render a version's image from its saved items. */
-export type RenderStyle = "products" | "concept";
+export type RenderStyle = "products";
 
 export async function renderVersion(job: JobRow, versionId: string, style: RenderStyle = "products"): Promise<Record<string, unknown>> {
   const provider = getImageProvider();
@@ -297,10 +299,17 @@ export async function renderVersion(job: JobRow, versionId: string, style: Rende
   // Default: the merchant's REAL product photos placed into the room photo (see compose.ts).
   if (style === "products" && image && items.length && !provider.info.isMock) {
     const done = await renderWithRealProducts(job, versionId, version.version_number, items, image.storage_path, size, provider, { roomType: brief.room_type ?? "living_room", style: (brief.styles ?? []).join(", ") || "modern" }).catch(async (e) => {
-      await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`Real-product render unavailable (${(e as Error).message.slice(0, 120)}); showing an AI concept instead.`])]);
+      await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`Real-product render failed (${(e as Error).message.slice(0, 120)}).`])]);
       return null;
     });
     if (done) return done;
+  }
+  // Catalog-only rule: a real render may show the merchant's catalog products and nothing else. The former
+  // "AI concept" (a generator inventing furniture from a text prompt) is disabled — no fallback to it.
+  if (!provider.info.isMock) {
+    const why = !image ? "no room photo" : !items.length ? "no products selected" : "the real-product render did not complete";
+    await q("update design_versions set image_status='failed', warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`No render: ${why}. Only catalog products are ever shown — no AI-generated furniture.`])]);
+    return { image: "not_rendered", reason: why };
   }
   const withRefs = provider.info.capabilities.multipleReferenceImages > 0 && !!image;
   const prompts = buildRenderPrompts({ concept: plan.concept ?? "", palette: plan.palette ?? [], roomType: brief.room_type ?? "room", items: visuals, withReferences: withRefs, styles: brief.styles ?? [] });
@@ -353,14 +362,15 @@ async function renderWithRealProducts(
   roomPath: string,
   size: { width: number; height: number },
   provider: ReturnType<typeof getImageProvider>,
-  ctx: { roomType: string; style: string; mode?: InteriorMode } = { roomType: "living_room", style: "modern" },
+  ctx: { roomType: string; style: string } = { roomType: "living_room", style: "modern" },
 ): Promise<Record<string, unknown> | null> {
-  const mode: InteriorMode = ctx.mode ?? env().INTERIOR_MODE;
   const started = Date.now();
   await reportProgress(job.id, 76, "Preparing the real product photos");
   const inputs: PlanInput[] = [];
   const cutouts = new Map<string, Buffer>();
   const assetInfo = new Map<string, { classification: string; status: string; confidence: number; method: string; notes: string[]; quality?: string | null; reconstruction?: unknown }>();
+  // Sources for the 3-D model of each item: validated reference, authentic cut-out, photo URL, material tags.
+  const meshSrc = new Map<string, { ref: Buffer; isolated: Buffer | null; sourceUrl: string; variantKey?: string; materials: string[] }>();
   const missing: string[] = [];
   const review: string[] = [];
   const notPlaced: string[] = [];
@@ -375,12 +385,13 @@ async function renderWithRealProducts(
     }
     const role = sem.role;
     const imgs = [it.image_url_snapshot, ...(await q<{ url: string }>("select url from product_images where product_id=$1 order by position", [it.product_id])).map((r) => r.url)].filter((u): u is string => !!u);
-    const prod = it.product_id ? await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null }>("select width_cm::float, height_cm::float, depth_cm::float from products where id=$1", [it.product_id]) : null;
+    const prod = it.product_id ? await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null; materials: string[] }>("select width_cm::float, height_cm::float, depth_cm::float, materials from products where id=$1", [it.product_id]) : null;
     const dims = dimsFor(role, it.variant_label_snapshot, prod);
     let png: Buffer | null = null;
     let asset: PlanInput["asset"] = null;
     if (it.product_id) {
-      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims, ...assetVariant(sem, it.name_snapshot) }).catch(() => null);
+      const av = assetVariant(sem, it.name_snapshot);
+      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims, ...av }).catch(() => null);
       if (res && !res.best && res.all.some((a) => a.qualityStatus === "needs_review")) {
         // Every photo failed the quality gate: never fall back to a whole-photo cut-out (it would be broken too).
         review.push(it.name_snapshot);
@@ -388,6 +399,7 @@ async function renderWithRealProducts(
       }
       if (res?.best && res.png) {
         png = res.png;
+        meshSrc.set(it.id, { ref: res.png, isolated: res.best.cutoutPath ? await getFile(res.best.cutoutPath).catch(() => null) : null, sourceUrl: res.best.sourceUrl, variantKey: av.variantKey, materials: prod?.materials ?? [] });
         asset = { aspect: res.best.aspect, widthPx: res.best.widthPx, heightPx: res.best.heightPx, classification: res.best.classification, status: res.best.status, confidence: res.best.confidence };
         assetInfo.set(it.id, {
           classification: res.best.classification, status: res.best.status, confidence: res.best.confidence, method: res.best.method, notes: res.best.notes,
@@ -420,22 +432,64 @@ async function renderWithRealProducts(
   const geometry = await analyzeRoomGeometry(room, size);
   await reportProgress(job.id, 88, "Placing every product at its real size");
   let plan = planPlacement(geometry, inputs);
-  // Refined scene render needs the local engine (free, on this machine). Without it: the basic preview.
-  const engine = await engineStatus();
-  const illustrative = engine.ok && mode === "complete_interior" ? planIllustrative(geometry, plan, ctx.roomType, inputs.map((i) => i.role)) : [];
-  const reserved = illustrative.filter((x) => x.kind === "sofa").map((x) => x.footprint);
-  if (reserved.length) plan = planPlacement(geometry, inputs, { reserved });
+
+  // ---- 3-D render (default when available): every catalog product as a reconstructed, validated mesh ----
+  let r3d: { image: Buffer; instances: SceneInstance[]; collisions: unknown[]; light: unknown; ms: number; excluded: string[]; meshes: Record<string, unknown> } | null = null;
+  const tried: string[] = [];
+  const st3d = env().RENDER_3D === "off" ? { ok: false, reason: "disabled (RENDER_3D=off)" } : await engine3dStatus();
+  if (st3d.ok) {
+    let last: [number, string] = [89, "Building 3-D models of the products"];
+    const beat = setInterval(() => void reportProgress(job.id, last[0], last[1]).catch(() => {}), 60_000);
+    try {
+      const meshes = new Map<string, SceneMesh>();
+      const excluded: string[] = [];
+      const meshInfo: Record<string, unknown> = {};
+      for (const [k, inp] of inputs.entries()) {
+        const src = meshSrc.get(inp.key);
+        last = [89 + Math.round((k / inputs.length) * 6), `Building 3-D models of the products (${k + 1}/${inputs.length})`];
+        await reportProgress(job.id, last[0], last[1]);
+        if (!src) {
+          excluded.push(`${inp.name}: no validated product photo for a 3-D model`);
+          continue;
+        }
+        const { mesh, glb } = await getProductMesh({ productId: inp.productId, variantKey: src.variantKey, name: inp.name, role: inp.role, dims: inp.dims, refPng: src.ref, isolatedPng: src.isolated, sourceUrl: src.sourceUrl, materials: src.materials });
+        if (!mesh || !glb || mesh.status !== "ready" || !mesh.stats) {
+          // Never render a damaged reconstruction: the piece is left out and reported.
+          excluded.push(`${inp.name}: 3-D model needs review (${mesh?.quality?.reasons.join("; ") || "reconstruction failed"})`);
+          continue;
+        }
+        const s = mesh.stats.size_cm;
+        meshes.set(inp.key, { glb, meshRef: mesh.meshPath!, sizeCm: { w: s.w, h: s.h, d: s.d }, confidence: mesh.confidence, variantId: items.find((x) => x.id === inp.key)?.variant_id ?? null, roughness: mesh.stats.material?.roughness, metalness: mesh.stats.material?.metalness });
+        meshInfo[inp.key] = { path: mesh.meshPath, views: mesh.viewsPath, vertices: mesh.stats.vertices, faces: mesh.stats.faces, size_cm: s, method: mesh.method, confidence: mesh.confidence };
+      }
+      if (meshes.size) {
+        last = [96, "Rendering the room in 3-D (camera, light, shadows)"];
+        await reportProgress(job.id, last[0], last[1]);
+        const plan3d = planPlacement(geometry, inputs.filter((i) => meshes.has(i.key)));
+        const inst = buildScene(geometry, plan3d, meshes, { seed: versionNumber });
+        const r = await renderRoom3d(room, geometry, inst, meshes);
+        plan = plan3d;
+        r3d = { ...r, excluded, meshes: meshInfo };
+      } else tried.push("3-D: no product had a validated 3-D model");
+    } catch (e) {
+      tried.push(`3-D render: ${(e as Error).message.slice(0, 200)}`);
+    } finally {
+      clearInterval(beat);
+    }
+  } else tried.push(`3-D render unavailable: ${st3d.reason}`);
+
+  // 2-D preview path (fallback; labelled "2D Preview" in the app). Refined scene render needs the local engine.
+  const engine = r3d ? { ok: false, device: null, reason: "3-D render used" } : await engineStatus();
   const validation = validatePlan(geometry, plan, inputs);
   const composed = await renderPlan(room, geometry, plan, cutouts, { debug: true });
   const debugPath = composed.debug ? await putFile("renders", composed.debug, "jpg") : null;
 
-  let finalImage = composed.image;
-  let fidelity: "scene_refined" | "product_composite" | "product_composite_raw" = "product_composite_raw";
-  let model = "compositor";
-  let providerId = "compositor";
+  let finalImage = r3d?.image ?? composed.image;
+  let fidelity: "render_3d" | "scene_refined" | "product_composite" | "product_composite_raw" = r3d ? "render_3d" : "product_composite_raw";
+  let model = r3d ? "three.js (WebGL) + reconstructed catalog meshes" : "compositor";
+  let providerId = r3d ? "render3d" : "compositor";
   let exact = true;
-  let tried: string[] = [];
-  const extraWarnings: string[] = [];
+  const extraWarnings: string[] = r3d ? [...r3d.excluded.map((x) => `Not shown in 3-D — ${x}.`)] : [];
   let scene: Awaited<ReturnType<typeof renderScene>> | null = null;
   if (engine.ok) {
     // A CPU engine pass can take minutes: keep the job's lease alive between progress steps.
@@ -443,7 +497,7 @@ async function renderWithRealProducts(
     const beat = setInterval(() => void reportProgress(job.id, last[0], last[1]).catch(() => {}), 60_000);
     try {
       scene = await renderScene({
-        room, g: geometry, plan, cutouts, mode, illustrative, style: ctx.style, seed: versionNumber,
+        room, g: geometry, plan, cutouts, style: ctx.style, seed: versionNumber,
         onProgress: (pct, msg) => {
           last = [pct, msg];
           return reportProgress(job.id, pct, msg);
@@ -460,10 +514,10 @@ async function renderWithRealProducts(
     } finally {
       clearInterval(beat);
     }
-  } else {
-    extraWarnings.push(`Basic preview: product photos placed without scene refinement — ${engine.reason ?? "local AI engine unavailable"}.`);
+  } else if (!r3d) {
+    extraWarnings.push(`2D Preview: product photos placed without scene refinement — ${engine.reason ?? "local AI engine unavailable"}.`);
   }
-  if (!scene && provider && !provider.info.isMock) {
+  if (!scene && !r3d && provider && !provider.info.isMock) {
     await reportProgress(job.id, 90, "Blending light and shadows");
     try {
       const blended = await provider.render({
@@ -495,9 +549,9 @@ async function renderWithRealProducts(
       fidelity = "product_composite";
       model = blended.model;
       providerId = blended.provider;
-      tried = (blended as { tried?: string[] }).tried ?? [];
+      tried.push(...((blended as { tried?: string[] }).tried ?? []));
     } catch (e) {
-      tried = [...tried, (e as Error).message.slice(0, 300)];
+      tried.push((e as Error).message.slice(0, 300));
     }
   }
   const path = await putFile("renders", finalImage, "jpg");
@@ -533,22 +587,23 @@ async function renderWithRealProducts(
     })),
     validation: { score: validation.score, checks_ok: validation.checks.filter((c) => c.ok).length, checks_total: validation.checks.length, warnings: validation.warnings },
     debug_path: debugPath,
-    mode,
+    mode: "catalog_only",
     // Scene representation: one entry per physical instance (quantity = distinct instances).
-    scene_instances: plan.items.flatMap((it) =>
+    scene_instances: r3d
+      ? r3d.instances
+      : plan.items.flatMap((it) =>
       it.instances.map((x) => ({
         instance_id: `${it.key}#${x.index}`, product_id: it.productId, item_id: it.key, role: it.role,
         position_cm: { x: Math.round(x.X), z: Math.round(x.Z) }, rotation: x.orientation, size_cm: { w: it.dims.widthCm, d: it.dims.depthCm, h: it.dims.heightCm },
         anchor: x.mount, zone: x.zone, depth_cm: Math.round(x.Z), screen_px: x.rect, confidence: it.confidence,
       })),
     ),
-    // Non-catalog furniture drawn only to complete the room: not for sale, no price, no link.
-    illustrative: (scene?.illustrative ?? []).map((x) => ({ kind: x.kind, label: x.label, size_cm: { w: Math.round(x.w), d: Math.round(x.d), h: Math.round(x.h) }, for_sale: false })),
     scene: scene ? { validation: scene.validation, seconds: scene.seconds, device: engine.device } : null,
+    render3d: r3d ? { meshes: r3d.meshes, collisions: r3d.collisions, light: r3d.light, render_ms: r3d.ms, excluded: r3d.excluded } : null,
   };
   const meta = {
-    provider: providerId, model, fidelity, exact_products: exact, render_quality: scene ? "refined" : "basic_preview",
-    products_placed: composed.drawn, products_missing: missing,
+    provider: providerId, model, fidelity, exact_products: exact, render_quality: r3d ? "3d" : scene ? "refined" : "basic_preview",
+    products_placed: r3d ? r3d.instances.length : composed.drawn, products_missing: missing,
     room_objects: placement.geometry.objects, floor_y: geometry.floorY,
     placement, ms: Date.now() - started, tried,
   };

@@ -30,6 +30,8 @@
     "catalog:import:prices": "tsx scripts/import-price-list.ts",
     "catalog:import:sfd-egp": "tsx scripts/import-price-list.ts catalog-data/shaheen-farouk-designs/price-list-egp.csv --currency EGP",
     "catalog:process-images": "tsx scripts/process-product-images.ts",
+    "catalog:reconstruct-3d": "tsx scripts/reconstruct-3d.ts",
+    "eval:room-3d": "tsx scripts/eval-room-3d.ts",
     "eval:placement": "tsx scripts/eval-placement.ts"
   },
   "pnpm": {
@@ -47,9 +49,11 @@
     "next": "15.5.29",
     "onnxruntime-node": "1.30.0",
     "pg": "8.23.1",
+    "playwright-core": "1.65.1",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "sharp": "0.35.6",
+    "three": "0.170.0",
     "zod": "3.25.76"
   },
   "devDependencies": {
@@ -60,6 +64,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.170.0",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "eslint": "^9.39.5",

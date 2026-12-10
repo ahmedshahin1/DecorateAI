@@ -49,7 +49,7 @@ const png = (b: Buffer) => sharp(b).png().toBuffer().then((x) => `data:image/png
  * POST to the engine with node:http: a CPU pass can take several minutes before the first response byte, longer
  * than fetch()'s fixed 5-minute header timeout. Only the configured engine URL is ever called.
  */
-function postJson(url: string, body: string, timeoutMs: number): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
+export function postJson(url: string, body: string, timeoutMs: number): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
   return new Promise((resolveP, reject) => {
     const u = new URL(url);
     if (u.protocol !== "http:") return reject(new Error("local engine must be an http://localhost URL"));

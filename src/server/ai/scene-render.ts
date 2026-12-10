@@ -2,13 +2,10 @@
  * Refined scene renderer (stages C + D of the real-product pipeline). Replaces "paste photos on the room" as the
  * final output when the local engine is running:
  *
- *   C1  catalog pieces that stand BEHIND illustrative furniture are drawn first (so the sofa can hide them);
- *   C2  complete-interior mode only: illustrative furniture (sofa, rug) is generated INTO proxy geometry —
- *       a box/quad in real centimetres projected with the room camera, drawn into the depth map that conditions
- *       the generator (ControlNet depth). Never a catalog product, never priced;
- *   C3  the remaining catalog pieces are drawn at their perspective size (preliminary render);
+ *   C   catalog pieces are drawn at their perspective size (preliminary render). Only merchant catalog products
+ *       are ever placed — nothing is generated to "complete" the interior (no sofas, rugs or decor invented);
  *   D   generative refinement: the local SD-1.5 engine regenerates ONLY the band around every product, its
- *       contact/shadow zone and the seams of illustrative furniture (masked, depth + edge ControlNets), so
+ *       contact/shadow zone (masked, depth + edge ControlNets), so
  *       objects get real contact shadows, light and edges while walls/windows/doors stay pixel-exact;
  *   D2  product identity: inside each product the original photo pixels are kept and relit with the refined
  *       image's low-frequency shading (shading transfer) — texture, colour and silhouette stay the merchant's;
@@ -21,46 +18,8 @@ import sharp from "sharp";
 import { detect } from "./detect";
 import { engineInpaint, workingSize } from "./local-engine";
 import { footprintPolygon, renderPlan, type Layer } from "./plan-render";
-import type { Footprint, Instance, PlacementPlan } from "./placement";
-import { depthMap, floorToImage, imageToFloor, pointAt, type RoomGeometry } from "./room-geometry";
-
-export type InteriorMode = "catalog_only" | "complete_interior";
-
-export type IllustrativeItem = {
-  kind: "sofa" | "rug";
-  label: string;
-  X: number;
-  Z: number;
-  w: number;
-  d: number;
-  h: number;
-  footprint: Footprint;
-};
-
-/** Illustrative (non-catalog) furniture that completes the interior. Pure geometry — no pixels. */
-export function planIllustrative(g: RoomGeometry, plan: PlacementPlan, roomType: string, catalogRoles: string[]): IllustrativeItem[] {
-  const anchorItem = plan.items.find((i) => ["coffee_table", "dining_table"].includes(i.role) && i.instances.some((x) => x.zone === "centre"));
-  if (!anchorItem) return [];
-  const a = anchorItem.instances.find((x) => x.zone === "centre")!;
-  const aW = anchorItem.dims.widthCm ?? 100, aD = anchorItem.dims.depthCm ?? aW;
-  const out: IllustrativeItem[] = [];
-  const living = ["living_room", "hotel", "commercial", "other", "office"].includes(roomType) && anchorItem.role === "coffee_table";
-  // A sofa only when the catalog selection has no sofa (Shaheen Farouk Designs sells chairs and benches, no sofas).
-  if (living && !catalogRoles.includes("sofa")) {
-    const w = Math.min(240, Math.max(190, aW * 1.9)), d = 92, h = 82;
-    // Ideally ~55 cm of legroom behind the table; in a shallow room the sofa backs onto the wall instead,
-    // as long as 30 cm of legroom remain.
-    const Z = Math.min(a.Z + aD / 2 + 55 + d / 2, g.wallZ - d / 2 - 6);
-    if (Z - d / 2 - (a.Z + aD / 2) >= 30) out.push({ kind: "sofa", label: "Illustrative sofa (not a catalog product)", X: a.X, Z, w, d, h, footprint: { x0: a.X - w / 2, x1: a.X + w / 2, z0: Z - d / 2, z1: Z + d / 2 } });
-  }
-  if (living || anchorItem.role === "dining_table") {
-    const sofa = out.find((x) => x.kind === "sofa");
-    const w = Math.min(320, Math.max(200, aW + (anchorItem.role === "dining_table" ? 150 : 170)));
-    const z0 = a.Z - aD / 2 - 55, z1 = sofa ? sofa.Z - sofa.d * 0.15 : a.Z + aD / 2 + (anchorItem.role === "dining_table" ? 75 : 45);
-    out.push({ kind: "rug", label: "Illustrative rug (not a catalog product)", X: a.X, Z: (z0 + z1) / 2, w, d: z1 - z0, h: 1, footprint: { x0: a.X - w / 2, x1: a.X + w / 2, z0, z1 } });
-  }
-  return out;
-}
+import type { PlacementPlan } from "./placement";
+import { depthMap, imageToFloor, type RoomGeometry } from "./room-geometry";
 
 type Raw = { data: Buffer; W: number; H: number; c: number };
 const toRaw = async (img: Buffer, W: number, H: number, channels: 1 | 3 = 3): Promise<Raw> => {
@@ -94,32 +53,6 @@ async function alphaOf(layers: Layer[], W: number, H: number): Promise<Buffer> {
   const png = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
   return sharp(png).extractChannel(3).raw().toBuffer();
 }
-
-/** Corners of a box (cm) projected into the image; convex hull = its silhouette. */
-function boxHull(g: RoomGeometry, it: { X: number; Z: number; w: number; d: number }, z0: number, z1: number): [number, number][] {
-  const pts: [number, number][] = [];
-  for (const X of [it.X - it.w / 2, it.X + it.w / 2]) for (const Z of [it.Z - it.d / 2, it.Z + it.d / 2]) for (const h of [z0, z1]) {
-    const p = pointAt(g, X, Z, h);
-    pts.push([p.x, p.y]);
-  }
-  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: [number, number][] = [], upper: [number, number][] = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, p) <= 0) lower.pop();
-    lower.push(p);
-  }
-  for (const p of [...pts].reverse()) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
-}
-const floorQuad = (g: RoomGeometry, f: Footprint): [number, number][] =>
-  ([[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]] as const).map(([X, Z]) => {
-    const p = floorToImage(g, X, Z);
-    return [p.x, p.y] as [number, number];
-  });
 
 /**
  * Depth image (near = white) of the room + proxy geometry. The depth model's relative inverse depth is
@@ -155,18 +88,6 @@ async function sceneDepth(img: Buffer, g: RoomGeometry, proxies: { poly: [number
   return out.toColourspace("srgb").png().toBuffer();
 }
 
-/** Proxy faces of a sofa: seat block, back rest, arms (each a box hull at its own depth). */
-function sofaProxies(g: RoomGeometry, s: IllustrativeItem) {
-  const back = 22, arm = 18;
-  const parts = [
-    { X: s.X, Z: s.Z + s.d / 2 - back / 2, w: s.w, d: back, h0: 0, h1: s.h }, // back rest
-    { X: s.X - s.w / 2 + arm / 2, Z: s.Z, w: arm, d: s.d, h0: 0, h1: 62 }, // arms
-    { X: s.X + s.w / 2 - arm / 2, Z: s.Z, w: arm, d: s.d, h0: 0, h1: 62 },
-    { X: s.X, Z: s.Z - back / 2, w: s.w - 2 * arm, d: s.d - back, h0: 0, h1: 44 }, // seat
-  ];
-  return parts.map((p) => ({ poly: boxHull(g, p, p.h0, p.h1), Z: p.Z - p.d / 2 }));
-}
-
 export type SceneValidation = {
   identity: { key: string; index: number; structure: number; colourShift: number; ok: boolean; corrected: boolean }[];
   visible: { key: string; name: string; placed: number; detected: number }[];
@@ -181,7 +102,6 @@ export type SceneResult = {
   image: Buffer;
   preliminary: Buffer;
   stages: Record<string, Buffer>; // intermediate outputs (masks, depth, passes)
-  illustrative: IllustrativeItem[];
   validation: SceneValidation;
   seconds: Record<string, number>;
   model: string;
@@ -198,8 +118,6 @@ export async function renderScene(o: {
   g: RoomGeometry;
   plan: PlacementPlan;
   cutouts: Map<string, Buffer>;
-  mode: InteriorMode;
-  illustrative: IllustrativeItem[];
   style: string;
   seed?: number;
   onProgress?: (pct: number, msg: string) => Promise<void> | void;
@@ -210,61 +128,12 @@ export async function renderScene(o: {
   const seconds: Record<string, number> = {};
   const stages: Record<string, Buffer> = {};
   const room = await sharp(o.room).rotate().resize(W, H, { fit: "cover" }).jpeg({ quality: 94 }).toBuffer();
-  const sofa = o.illustrative.find((x) => x.kind === "sofa") ?? null;
-  const rug = o.illustrative.find((x) => x.kind === "rug") ?? null;
-  // Pieces hidden behind the sofa are drawn before it is generated (true occlusion).
-  const behindSofa = (inst: Instance) => !!sofa && (inst.mount === "wall" || (inst.mount !== "ceiling" && inst.Z > sofa.Z - sofa.d / 2 + 5));
-
-  // ---- C1: far catalog pieces ----
-  let base: Buffer<ArrayBufferLike> = room;
-  const far = sofa ? await renderPlan(room, g, plan, o.cutouts, { only: behindSofa }) : null;
-  if (far) base = far.image;
-
-  // ---- C2: illustrative furniture (complete-interior mode) ----
-  let illMask: Buffer<ArrayBufferLike> | null = null;
   let model = "";
-  if (o.illustrative.length) {
-    await o.onProgress?.(91, "Designing the full interior (illustrative sofa / rug)");
-    const polys: [number, number][][] = [];
-    const proxies: { poly: [number, number][]; Z: number }[] = [];
-    if (rug) polys.push(floorQuad(g, rug.footprint));
-    if (sofa) {
-      const parts = sofaProxies(g, sofa);
-      proxies.push(...parts);
-      polys.push(boxHull(g, sofa, 0, sofa.h));
-    }
-    const hard = await maskFrom(polySvg(W, H, polys), W, H, 3);
-    illMask = await blurMask(hard, W, H, 2.5);
-    const depth = await sceneDepth(base, g, proxies);
-    stages["illustrative-depth"] = depth;
-    stages["illustrative-mask"] = await fromRaw({ data: hard, W, H, c: 1 }).png().toBuffer();
-    const what = [sofa ? "a modern upholstered fabric sofa in warm beige with soft cushions, facing the camera" : "", rug ? "a large textured woven area rug on the floor" : ""].filter(Boolean).join(", ");
-    const t = Date.now();
-    const res = await engineInpaint({
-      image: await sharp(base).resize(ws.width, ws.height).png().toBuffer(),
-      mask: await fromRaw({ data: hard, W, H, c: 1 }).resize(ws.width, ws.height).png().toBuffer(),
-      depth: await sharp(depth).resize(ws.width, ws.height).png().toBuffer(),
-      prompt: `photo of a ${o.style} living room interior, ${what}, realistic materials, soft natural daylight, realistic soft shadows, high quality architectural photography`,
-      negativePrompt: "table, chair, lamp, plant, vase, extra furniture, people, text, watermark, blurry, distorted, cartoon, deformed",
-      width: ws.width, height: ws.height, strength: 1, depthScale: 1.0, edgeScale: 0.35, edgesOutsideMaskOnly: true, steps: 8, guidance: 1.8, seed: o.seed ?? 7,
-    });
-    seconds.illustrative = res.seconds;
-    model = res.model;
-    stages["illustrative-pass"] = res.image;
-    const gen = await toRaw(res.image, W, H);
-    const cur = await toRaw(base, W, H);
-    for (let i = 0; i < W * H; i++) {
-      const m = illMask[i]! / 255;
-      if (m <= 0) continue;
-      for (let c = 0; c < 3; c++) cur.data[i * 3 + c] = Math.round(cur.data[i * 3 + c]! * (1 - m) + gen.data[i * 3 + c]! * m);
-    }
-    base = await fromRaw(cur).jpeg({ quality: 94 }).toBuffer();
-  }
 
-  // ---- C3: remaining catalog pieces → preliminary render ----
-  const near = await renderPlan(base, g, plan, o.cutouts, { only: (i) => !behindSofa(i) });
+  // ---- C: catalog pieces at their perspective size → preliminary render ----
+  const near = await renderPlan(room, g, plan, o.cutouts);
   const preliminary = near.image;
-  const allLayers = [...(far?.instances ?? []), ...near.instances];
+  const allLayers = near.instances;
   const alpha = await alphaOf(allLayers.map((x) => x.layer), W, H);
 
   // ---- D: masked generative refinement around products ----
@@ -284,16 +153,8 @@ export async function renderScene(o: {
   const solid = await shrinkMask(alpha, W, H, 1.2);
   const band = await growMask(alpha, W, H, 7);
   const contactMask = await maskFrom(polySvg(W, H, contact), W, H, 5);
-  let edit: Buffer<ArrayBufferLike> = maxMask(band, contactMask);
+  const edit: Buffer<ArrayBufferLike> = maxMask(band, contactMask);
   for (let i = 0; i < W * H; i++) if (solid[i]! > 0) edit[i] = 0;
-  if (illMask) {
-    // Seams of the illustrative furniture get refined together with the products.
-    const ring = await growMask(illMask, W, H, 4);
-    const inner = await shrinkMask(illMask, W, H, 4);
-    const seam = Buffer.alloc(W * H);
-    for (let i = 0; i < W * H; i++) seam[i] = ring[i]! > 0 && inner[i]! === 0 ? 255 : 0;
-    edit = maxMask(edit, seam);
-  }
   const editSoft = await blurMask(edit, W, H, 3);
   stages["refine-mask"] = await fromRaw({ data: edit, W, H, c: 1 }).png().toBuffer();
   const depth2 = await sceneDepth(preliminary, g, []);
@@ -357,7 +218,7 @@ export async function renderScene(o: {
 
   // Room preservation outside everything we were allowed to change.
   const Rm = await toRaw(room, W, H);
-  const allowed = maxMask(maxMask(await growMask(edit, W, H, 4), await growMask(alpha, W, H, 3)), illMask ? await growMask(illMask, W, H, 3) : Buffer.alloc(W * H));
+  const allowed = maxMask(await growMask(edit, W, H, 4), await growMask(alpha, W, H, 3));
   let changed = 0, total = 0;
   for (let i = 0; i < W * H; i++) {
     if (allowed[i]! > 0) continue;
@@ -408,12 +269,11 @@ export async function renderScene(o: {
       }
       visible.push({ key: it.key, name: it.name, placed: it.instances.length, detected: found });
     }
-    // Detections far from every product and every illustrative item = something the generator invented.
-    const inIll = (x: number, y: number) => !!illMask && illMask[Math.min(H - 1, Math.round(y)) * W + Math.min(W - 1, Math.round(x))]! > 0;
+    // Detections far from every product = something the generator invented.
     for (const [j, d] of dets.entries()) {
       if (used.has(j)) continue;
       const cx = (d.box.xmin + d.box.xmax) / 2, cy = (d.box.ymin + d.box.ymax) / 2;
-      if (alpha[Math.min(H - 1, Math.round(cy)) * W + Math.min(W - 1, Math.round(cx))]! > 0 || inIll(cx, cy)) continue;
+      if (alpha[Math.min(H - 1, Math.round(cy)) * W + Math.min(W - 1, Math.round(cx))]! > 0) continue;
       if (edit[Math.min(H - 1, Math.round(cy)) * W + Math.min(W - 1, Math.round(cx))]! > 0) extraObjects++;
     }
   } catch {
@@ -426,7 +286,7 @@ export async function renderScene(o: {
   if (extraObjects) warnings.push(`The refinement may have added ${extraObjects} object(s) that are not in the design.`);
   if (halo > 0.08) warnings.push(`Light edges remain around some products (${Math.round(halo * 100)}% of the outline).`);
   const roomChangedPct = total ? (changed / total) * 100 : 0;
-  return { image, preliminary, stages, illustrative: o.illustrative, validation: { identity, visible, extraObjects, roomChangedPct: Number(roomChangedPct.toFixed(2)), halo: Number(halo.toFixed(3)), grounded, warnings }, seconds, model };
+  return { image, preliminary, stages, validation: { identity, visible, extraObjects, roomChangedPct: Number(roomChangedPct.toFixed(2)), halo: Number(halo.toFixed(3)), grounded, warnings }, seconds, model };
 }
 
 /** Structure (gradient correlation) and mean colour shift between two images inside a mask. */

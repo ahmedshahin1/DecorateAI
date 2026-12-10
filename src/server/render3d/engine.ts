@@ -1,0 +1,180 @@
+/**
+ * Server-side 3-D renderer: runs `browser/renderer.js` (Three.js, WebGL) in a headless Chromium page.
+ *
+ * Chromium: the one Playwright uses on this machine (or RENDER3D_CHROMIUM_PATH). Without a GPU, Chromium renders WebGL
+ * with its software rasteriser (SwiftShader) — slower, same image. Files (three.js, the renderer, meshes, the room
+ * photo) are served to the page from memory through request interception; nothing is fetched from the network.
+ */
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import type { Browser, Page } from "playwright-core";
+
+export type Vec3 = [number, number, number];
+export type RenderInstance = {
+  id: string;
+  /** Mesh key registered with the request (see `meshes`). */
+  mesh: string;
+  position: Vec3; // metres
+  rotationY?: number; // degrees, 0 = front faces the camera
+  rotationX?: number;
+  rotationZ?: number;
+  roughness?: number;
+  metalness?: number;
+};
+export type RoomCameraSpec = { kind: "room"; focalPx: number; horizonY: number; heightCm: number };
+export type OrbitCameraSpec = { kind: "orbit"; azimuthDeg: number; elevationDeg: number; fovDeg?: number };
+export type LightSpec = {
+  keyDir?: Vec3;
+  keyIntensity?: number;
+  keyColor?: string;
+  sky?: string;
+  ground?: string;
+  hemiIntensity?: number;
+  topIntensity?: number;
+  fillIntensity?: number;
+  envIntensity?: number;
+  studioEnv?: boolean;
+};
+export type Receiver = { kind: "floor"; y?: number; opacity?: number; color?: string } | { kind: "wall"; z: number; opacity?: number; color?: string };
+export type RenderRequest = {
+  width: number;
+  height: number;
+  background?: Buffer; // room photo (JPEG/PNG); absent = transparent
+  camera: RoomCameraSpec | OrbitCameraSpec;
+  lights?: LightSpec;
+  receivers?: Receiver[];
+  instances: RenderInstance[];
+  meshes: Record<string, Buffer>; // key → GLB bytes
+  idPass?: boolean;
+};
+export type RenderResult = { image: Buffer; ids: Record<string, number> | null; idImage: Buffer | null; screen: Record<string, { x: number; y: number; w: number; h: number }>; ms: number };
+
+const require_ = createRequire(import.meta.url);
+const THREE_DIR = dirname(dirname(require_.resolve("three"))); // …/three/build/three.cjs → …/three
+const RENDERER_JS = resolve(process.cwd(), "src/server/render3d/browser/renderer.js");
+const ORIGIN = "http://render3d.local";
+
+let browserP: Promise<Browser> | null = null;
+let idle: NodeJS.Timeout | null = null;
+
+async function browser(): Promise<Browser> {
+  if (!browserP) {
+    browserP = (async () => {
+      const { chromium } = await import("playwright-core");
+      // Candidates: explicit path, Playwright's own browser, then common system installs.
+      const candidates = [process.env.RENDER3D_CHROMIUM_PATH, process.env.PW_CHROMIUM_PATH, undefined, "/opt/pw-browsers/chromium_headless_shell", "/opt/pw-browsers/chromium", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"];
+      let last: Error | null = null;
+      for (const exe of [...new Set(candidates)]) {
+        if (exe !== undefined && !exe) continue;
+        if (exe && !existsSync(exe)) continue;
+        try {
+          return await chromium.launch({ executablePath: exe, headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+        } catch (e) {
+          last = e as Error;
+        }
+      }
+      browserP = null;
+      throw new Error(`3-D renderer unavailable: Chromium could not start (${last?.message.split("\n")[0] ?? "not found"}). Set RENDER3D_CHROMIUM_PATH.`);
+    })();
+  }
+  return browserP;
+}
+
+/** Closes the shared browser (tests / scripts). */
+export async function closeRenderer() {
+  const b = browserP;
+  browserP = null;
+  if (b) await (await b).close().catch(() => {});
+}
+
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script type="importmap">{"imports":{"three":"${ORIGIN}/three/build/three.module.js","three/addons/":"${ORIGIN}/three/examples/jsm/"}}</script></head><body><script type="module" src="${ORIGIN}/renderer.js"></script></body></html>`;
+
+async function openPage(files: Map<string, { body: Buffer; type: string }>): Promise<Page> {
+  const b = await browser();
+  const page = await b.newPage({ viewport: { width: 64, height: 64 } });
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    try {
+      if (path === "/" || path === "/index.html") return route.fulfill({ body: PAGE, contentType: "text/html" });
+      if (path === "/renderer.js") return route.fulfill({ body: await readFile(RENDERER_JS), contentType: "text/javascript" });
+      if (path.startsWith("/three/")) {
+        const p = resolve(THREE_DIR, "." + path.slice("/three".length));
+        if (!p.startsWith(THREE_DIR)) return route.fulfill({ status: 403 });
+        return route.fulfill({ body: await readFile(p), contentType: "text/javascript" });
+      }
+      const f = files.get(path);
+      if (f) return route.fulfill({ body: f.body, contentType: f.type });
+      return route.fulfill({ status: 404 });
+    } catch {
+      return route.fulfill({ status: 404 });
+    }
+  });
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => (window as unknown as { __decorate3dReady?: boolean }).__decorate3dReady === true, null, { timeout: 60_000 });
+  return page;
+}
+
+const dataUrlToBuffer = (d: string) => Buffer.from(d.slice(d.indexOf(",") + 1), "base64");
+
+export async function render3d(req: RenderRequest): Promise<RenderResult> {
+  const t = Date.now();
+  if (idle) clearTimeout(idle);
+  const files = new Map<string, { body: Buffer; type: string }>();
+  for (const [k, v] of Object.entries(req.meshes)) files.set(`/mesh/${encodeURIComponent(k)}.glb`, { body: v, type: "model/gltf-binary" });
+  if (req.background) files.set("/background", { body: req.background, type: "image/jpeg" });
+  const page = await openPage(files);
+  try {
+    const spec = {
+      width: req.width,
+      height: req.height,
+      background: req.background ? `${ORIGIN}/background` : undefined,
+      camera: req.camera,
+      lights: req.lights,
+      receivers: req.receivers,
+      idPass: req.idPass,
+      instances: req.instances.map((i) => ({ ...i, mesh: `${ORIGIN}/mesh/${encodeURIComponent(i.mesh)}.glb` })),
+    };
+    const out = (await page.evaluate((s) => (window as unknown as { __decorate3d: { render: (x: unknown) => Promise<unknown> } }).__decorate3d.render(s), spec)) as {
+      image: string;
+      ids: Record<string, number> | null;
+      idImage: string | null;
+      screen: RenderResult["screen"];
+    };
+    return { image: dataUrlToBuffer(out.image), ids: out.ids, idImage: out.idImage ? dataUrlToBuffer(out.idImage) : null, screen: out.screen, ms: Date.now() - t };
+  } finally {
+    await page.close().catch(() => {});
+    idle = setTimeout(() => void closeRenderer(), 120_000);
+    idle.unref?.();
+  }
+}
+
+/** Six standard views of one product mesh (same geometry, different cameras). */
+export const PRODUCT_VIEWS = [
+  { name: "front", azimuthDeg: 0, elevationDeg: 8 },
+  { name: "three_quarter", azimuthDeg: 40, elevationDeg: 15 },
+  { name: "right", azimuthDeg: 90, elevationDeg: 8 },
+  { name: "rear", azimuthDeg: 180, elevationDeg: 8 },
+  { name: "left", azimuthDeg: 270, elevationDeg: 8 },
+  { name: "elevated", azimuthDeg: 25, elevationDeg: 55 },
+] as const;
+
+export async function renderProductViews(glb: Buffer, size = 512): Promise<{ name: string; png: Buffer }[]> {
+  const out: { name: string; png: Buffer }[] = [];
+  for (const v of PRODUCT_VIEWS) {
+    const r = await render3d({
+      width: size,
+      height: size,
+      camera: { kind: "orbit", azimuthDeg: v.azimuthDeg, elevationDeg: v.elevationDeg, fovDeg: 30 },
+      lights: { keyDir: [0.5, 0.9, 0.7], keyIntensity: 1.8, hemiIntensity: 1.0, topIntensity: 0.25, envIntensity: 0.6 },
+      receivers: [{ kind: "floor", y: 0, opacity: 0.3 }],
+      instances: [{ id: "p", mesh: "p", position: [0, 0, 0] }],
+      meshes: { p: glb },
+    });
+    out.push({ name: v.name, png: r.image });
+  }
+  return out;
+}
+
+export const _paths = { THREE_DIR, RENDERER_JS, join };

@@ -35,7 +35,7 @@ Stage G now shows the merchant's ACTUAL products instead of AI-invented furnitur
 3. Blending — the free image chain gets `mode: "harmonize"` (FLUX Kontext / Qwen Edit / local engine at low strength;
    text-only providers skip). Then `reapplyProducts` restores the exact product pixels when the AI kept positions.
 4. No AI available → the composed photo is used as is (`product_composite_raw`). Labels: `product_composite(_raw)`.
-"AI concept" (previous behaviour, illustrative furniture) remains available as a second button.
+"AI concept" (generator-invented furniture) was removed in update 8: renders show catalog products only.
 
 ### Update 5 — instance-aware, room-aware placement
 - `ai/detect.ts`: **Grounding DINO tiny** (Apache-2.0, ONNX via transformers.js, CPU, ~204 MB once). For each product
@@ -83,24 +83,45 @@ understanding, an asset quality gate with amodal completion, and a depth-guided 
 | Asset quality gate | `ai/asset-quality.ts` | From the cut-out's alpha + colours: fragments, ragged edges, soft (semi-transparent) share, box fill, colour detail. `ok` / `needs_completion` (cut by the photo edge or hidden behind another object, from `product_assets.hidden`) / `needs_review` (never placed; another authentic photo is tried, up to 3). |
 | Amodal completion | `ai/product-completion.ts` | Hidden part estimated by the local engine (SD-1.5 inpaint, edge ControlNet on the visible outline, white studio background), re-segmented by BiRefNet; only pixels inside the hidden region are added, visible merchant pixels never change. Validated (added part connects to the product, ≤ 60 % estimated, segmenter still agrees with the visible part ≥ 85 %, proportions not further from the catalog size). Stored as `completed_path` + `reconstruction` {method, confidence, estimatedShare, label "estimated visual geometry"}. |
 | Asset library | `product_assets` (migration 0004) | Per product photo + pipeline version: source hash, hidden parts, quality status/metrics, completed reference, reconstruction method/confidence, supported mounts, viewing angle. Reused across renders and edits. `pnpm catalog:process-images` preprocesses a group. |
-| Complete interior | `ai/scene-render.ts: planIllustrative` | `INTERIOR_MODE=complete_interior` (default) adds clearly labelled, unpriced illustrative furniture the catalog does not sell (a sofa behind the coffee table, a rug under the group); the planner then re-plans the catalog pieces around the reserved sofa footprint. `catalog_only` adds nothing. |
-| Scene render | `ai/scene-render.ts: renderScene` | C1 far catalog pieces → C2 illustrative furniture generated in place: masked inpaint guided by a **depth map of 3-D proxy boxes** (back rest, arms, seat) calibrated to the room's Depth-Anything map (least-squares fit on floor pixels) + room edges → C3 near pieces → D refinement: inpaint only the contact zones / product outlines (depth + edge ControlNet), product interiors kept as known content and **relit** (low-frequency luminance transfer from the refined pass, clamped). Room pixels outside the masks are byte-identical. |
+| Scene render (2D Preview) | `ai/scene-render.ts: renderScene` | C catalog pieces at perspective size → D refinement: inpaint only the contact zones / product outlines (depth + edge ControlNet), product interiors kept as known content and **relit** (low-frequency luminance transfer from the refined pass, clamped). Room pixels outside the masks are byte-identical. |
 | Validation | `renderScene` (V) | Per piece identity (gradient correlation ≥ 0.8, colour shift < 22, else the original pixels are restored, relit only — one bounded correction), room preserved outside the edit masks (% changed), halo ring, floor contact darkening, Grounding DINO count check (placed vs recognisable) and invented-object check. Stored in `image_meta.placement.scene`. |
 | Engine | `local-ai/server.py` `/inpaint`, `ai/local-engine.ts` | LCM-Dreamshaper v7 + MultiControlNet [depth `control_v11f1p_sd15_depth`, canny]; CUDA when present, else CPU. Requests are cached on disk (`storage/engine-cache/<sha1>.png`), so re-rendering an unchanged scene or replacing one product only recomputes what changed. node:http with a long timeout (CPU passes exceed fetch's 300 s header limit). |
 
 Labels: `fidelity=scene_refined` ("scene refined by the local AI") vs `product_composite*` ("basic preview — product
 photos placed, no scene refinement"). Without the engine the app falls back to the basic preview and says so.
-Illustrative items are listed under the picture as "Illustrative, not catalog products (not for sale, not priced)".
+(Update 8: the "complete interior" mode that added illustrative sofas/rugs was removed — catalog products only.)
 Scene representation per instance (`image_meta.placement.scene_instances`): instance id, product, position (cm),
 rotation, size, anchor/mount, zone, depth, screen box, confidence.
 
-**3-D reconstruction (assessed from the published requirements, not installed or benchmarked here):** TripoSR (MIT),
-Stable Fast 3D (Stability community licence, free under $1M revenue) and Hunyuan3D-2 (Tencent community licence, not
-licensed in the EU/UK/South Korea) build a mesh from ONE photo. They target CUDA GPUs (about 6 GB VRAM for TripoSR /
-SF3D, more for Hunyuan3D-2 with textures); from a single product photo the unseen sides are guessed and blurred, and a
-re-rendered mesh loses the exact merchant pixels that make the product recognisable. Decorate therefore uses
-depth-aware generative refinement around the real photo pixels and does not claim true 3-D. A GPU machine can add
-TripoSR later behind the asset library (`product_assets`, optional mesh field).
+**3-D reconstruction:** superseded by update 8 below (real meshes, CPU, $0).
 
-**Measured (this container: 4 CPU cores, 15 GB RAM, no GPU):** illustrative pass ≈ 120 s, refinement pass ≈ 70 s at
+**Measured (this container: 4 CPU cores, 15 GB RAM, no GPU):** refinement pass ≈ 70 s at
 768×576 (8 LCM steps); ≈ 3–4 min per refined render, ~10× faster on a mid-range CUDA GPU.
+
+### Update 8 — SFD-only 3-D reconstruction engine (local, $0)
+The update-7 output was still 2-D: product photos composited (and refined) on the room photo. Update 8 makes the
+default real-product render **3-D**: every catalog product becomes a textured mesh, placed in a 3-D space recovered
+from the room photo and rendered with that photo's camera, light and shadows. Catalog products only — the
+"complete interior" mode (illustrative sofa/rug) and the "AI concept" fallback (generator-invented furniture) are gone.
+
+| Stage | File | What it does |
+|---|---|---|
+| Product understanding | `catalog/product-semantics.ts`, `ai/mesh-assets.ts: roundHint` | Function, mount, room fit (update 7) + a shape prior: round products (lamps, columns, globes, cones, round pots) vs everything else. Square/rectangular names are never treated as round. |
+| 2-D reference | `ai/product-assets.ts` (asset v7) | Authentic photo → one piece isolated (multi-piece photos: the other pieces are SAM negatives and the mask is clipped to the chosen piece's box) → quality gate → optional 2-D completion (labelled estimate). |
+| Mesh: round products | `local-ai/reconstruct3d.py: revolve` | Surface of revolution from the silhouette: radius per row = half the silhouette width around the median axis; 220 rings × 96 segments; UV maps the authentic photo directly (back half mirrored — stated). Used only when the photo passes a symmetry test (centred rows ≥ 85 %, solid rows ≥ 85 %, mirror IoU ≥ 0.88). Built from the **authentic cut-out**, not the 2-D completion: symmetry completes the hidden side exactly. ≈ 0.1 s. |
+| Mesh: other products | `local-ai/reconstruct3d.py: reconstruct` | TripoSR (MIT, `stabilityai/TripoSR`, vendored in `local-ai/triposr/`): image → triplane → marching cubes (scikit-image, CPU) → largest part → Taubin smoothing → xatlas UV → texture baked from the model's colour field (1024²) → oriented (+Y up, front +Z), base levelled, origin at the base centre. ≈ 30–45 s on 4 CPU cores. Unseen sides are inferred. |
+| Size | both | Uniform scale to the catalog height (width for wide/low pieces). Never stretched per axis; the deviation of the other axes from the catalog is reported. |
+| Validation | `ai/mesh-assets.ts: getProductMesh` | Front render vs the photo's silhouette (IoU ≥ 0.7), depth not < −50 % of a verified catalog depth, other axis within ±40 %, round pieces' depth/width within 0.6–1.6. Fails → `needs_review`: never rendered, the item is listed as not shown. |
+| Asset library | `product_meshes` (migration 0006) | Per product + variant + pipeline version: source URL + hash, GLB, texture, model input, 6-view sheet, front render, catalog dims, stats (vertices, faces, size, deviation, method, timings), quality, confidence. Cached; product cards keep the authentic photos. `pnpm catalog:reconstruct-3d --product "<name>" [--variant <frag>]`. |
+| Engine | `local-ai/server.py` `POST /reconstruct3d` | `{image_b64, fallback_image_b64?, dims_cm, round_hint, method: auto/triposr/revolve}` → GLB + texture + stats. Single-flight. |
+| Renderer | `render3d/engine.ts`, `render3d/browser/renderer.js` | Three.js 0.170 (MIT) in headless Chromium (playwright-core; SwiftShader WebGL on CPU). Room camera = pinhole with the room geometry's focal length, horizon (principal point) and camera height; orbit camera for product views. PBR materials, image-based light from the room photo, hemisphere light, shadow-casting key light (PCF soft) + near-vertical soft light for contact shadows, floor + back-wall shadow catchers. ID pass → visible pixels per instance. |
+| Room scene | `render3d/room-scene.ts` | Planner (cm) → world (m; x right, y up, z = −distance). Wall pieces against the back wall, surface pieces at their support height. Seating/side pieces turn toward the group's anchor, others face the camera, plus a small deterministic yaw variation; explicit rotations supported. Light estimated from the photo (brightest region → key direction, sky/floor colours). Quantity N = N instances of the same mesh. Rotated-footprint collision check. |
+| App | `orchestration/pipeline.ts: renderWithRealProducts` | Default when the engine has `/reconstruct3d` and Chromium starts (`RENDER_3D=auto`): `fidelity=render_3d`, `image_meta.placement.scene_instances` = per-instance {instanceId, productId, variantId, itemKey, meshReference, position xyz, rotation xyz, dimsCm, bbox, supportSurface, confidence, visiblePx, screen}, `placement.render3d` = meshes/collisions/light/excluded. Otherwise the update-7 path, labelled **"2D Preview"**. Workspace: per item "3-D model: vertices / faces · Rotate in 3-D" (orbit viewer, `/api/files/mesh/<version>?item=<id>`). |
+
+Proof and evaluation: `pnpm catalog:reconstruct-3d … --out dir` (photo, mask, isolated, completed, mesh, texture,
+6 views, report) and `pnpm eval:room-3d --room room.jpg` (before 2-D, two 3-D versions with different quantities /
+positions / rotations, a rotation strip, scene JSON). Results: `docs/acceptance/update8/`.
+
+**Honest limits:** single-photo meshes infer the unseen back (TripoSR) or mirror it (revolution); texture on the top
+of round pieces is stretched from the photo's top row; colour follows the chosen photo (the catalog has no colour
+variants); CPU rendering through SwiftShader. Products the engine cannot validate are left out, not faked.

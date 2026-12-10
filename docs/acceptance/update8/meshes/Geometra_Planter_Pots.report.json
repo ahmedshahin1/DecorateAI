@@ -1,0 +1,82 @@
+{
+ "product": "Geometra Planter Pots",
+ "productId": "c4b34735-e097-4e28-8707-40fe8ef15c61",
+ "sku": "p1414",
+ "variantId": "0d26a6b0-a00d-42fb-8f63-0213952f7858",
+ "variant": "Size: W 50cm L 50cm H 75cm",
+ "role": "planter",
+ "function": "plant pot / planter",
+ "mount": "floor",
+ "semanticsConflicts": [],
+ "photo": {
+  "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/ChatGPT-Image-Jan-22-2026-09_54_36-AM.png",
+  "classification": "multiple_instances",
+  "quality": "ok",
+  "reconstruction2d": null
+ },
+ "mesh": {
+  "status": "ready",
+  "path": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2.glb",
+  "views": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2-views.jpg",
+  "stats": {
+   "vertices": 33361,
+   "faces": 64608,
+   "raw_faces": 64612,
+   "watertight": false,
+   "texture": "1024x1024 baseColor (baked from the reconstruction's colour field), UV by xatlas",
+   "material": {
+    "roughness": 0.75,
+    "metalness": 0
+   },
+   "size_cm": {
+    "w": 48.6,
+    "h": 75,
+    "d": 33
+   },
+   "catalog_cm": {
+    "w": 50,
+    "h": 75,
+    "d": 50
+   },
+   "scaled_by": "catalog height",
+   "deviation_pct": {
+    "w": -2.9,
+    "h": 0,
+    "d": -34.1
+   },
+   "base_tilt_corrected_deg": -0.4,
+   "depth_corrected": null,
+   "mc_resolution": 192,
+   "timings_s": {
+    "load": 4.8,
+    "triplane": 8.9,
+    "mesh": 6,
+    "texture": 17.2,
+    "total": 37.1
+   },
+   "device": "cpu",
+   "method": "TripoSR (stabilityai/TripoSR, MIT) single-image reconstruction; unseen sides inferred",
+   "symmetry": {
+    "ok": false,
+    "centred_rows": 0.607,
+    "solid_rows": 0.995,
+    "mirror_iou": 0.76,
+    "reason": "silhouette is not rotationally symmetric"
+   },
+   "source_image": "primary"
+  },
+  "quality": {
+   "silhouetteIoU": 0.964,
+   "colourDelta": 45.4,
+   "reasons": [],
+   "estimated": "sides and back not visible in the photo are inferred by the reconstruction model (estimated geometry)"
+  },
+  "dims": {
+   "w": 50,
+   "h": 75,
+   "d": 50,
+   "approximate": false
+  },
+  "confidence": 0.96
+ }
+}

@@ -2,11 +2,25 @@
 
 **Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 8 (2026-12-10): SFD-only 3-D reconstruction engine (local, $0).** Mesh library
+(`ai/mesh-assets.ts`, table `product_meshes`, migration 0006), engine endpoint `POST /reconstruct3d`
+(`local-ai/reconstruct3d.py`: surface of revolution for round products, TripoSR for the rest, vendored in
+`local-ai/triposr/`), headless Three.js renderer (`render3d/engine.ts`, `render3d/browser/renderer.js`), room scene
+(`render3d/room-scene.ts`), wired into `renderWithRealProducts` (`fidelity=render_3d`; `RENDER_3D=off` disables it;
+the old path is labelled "2D Preview"), orbit viewer (`components/workspace/mesh-viewer.tsx`). Removed: complete
+interior mode (`INTERIOR_MODE`), "AI concept" render style and its fallback. Tools: `pnpm catalog:reconstruct-3d`,
+`pnpm eval:room-3d`. Founder: `pnpm ai:setup` again (downloads TripoSR ≈ 1.7 GB, installs trimesh/xatlas/scikit-image)
+then `pnpm ai:local`; Chromium for the renderer comes with Playwright (`npx playwright-core install chromium`) or set
+`RENDER3D_CHROMIUM_PATH`.
+**Next for 3-D:** pre-build meshes for the whole catalog (`pnpm catalog:reconstruct-3d --role <role> --limit N`),
+review the `needs_review` list, multi-view reconstruction where SFD has several angles of the same piece, better
+texture on unseen tops/backs, chairs/sofas (TripoSR thin-shell failures seen on "Side chair"), GPU run (faster).
+
 **Done in update 7 (2026-12-09): photorealistic scene engine (local, $0).** Product semantics
 (`catalog/product-semantics.ts`), asset quality gate (`ai/asset-quality.ts`), amodal completion of hidden product
 parts (`ai/product-completion.ts`), asset library columns + per-variant cache (migrations 0004/0005), local engine
 `/inpaint` with depth + edge ControlNet (`local-ai/server.py`, `ai/local-engine.ts`), scene renderer with illustrative
-furniture, depth-proxy guidance, relit product pixels and validation (`ai/scene-render.ts`), wired into
+furniture (removed in update 8), depth-proxy guidance, relit product pixels and validation (`ai/scene-render.ts`), wired into
 `renderWithRealProducts` (fidelity `scene_refined`; "Basic preview" label when the engine is off). See AI_PIPELINE.md
 "Update 7". Founder: `pnpm ai:setup` (downloads the depth ControlNet, ~0.7 GB) then `pnpm ai:local`.
 **Next for the scene engine:** GPU run on the founder's PC (CUDA is picked up automatically; expect ~20 s instead of

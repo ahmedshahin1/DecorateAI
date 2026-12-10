@@ -1,4 +1,22 @@
-# Status — 2026-12-09 (update 7)
+# Status — 2026-12-10 (update 8)
+
+## Added in update 8 — SFD-only 3-D reconstruction engine (all local, $0)
+- Real-product renders are now **3-D** by default: each catalog product is a textured mesh (GLB: vertices, faces,
+  UVs, PBR material, catalog size, +Y up, origin at the base), placed in a 3-D space recovered from the room photo
+  and rendered with that photo's camera (focal length, horizon, camera height), light estimated from the photo, and
+  real shadows cast by the geometry onto floor/wall shadow catchers (Three.js in headless Chromium).
+- Meshes: round products (lamps, columns, round pots) by surface of revolution from the authentic cut-out (symmetry
+  completes the hidden side); others by TripoSR (MIT) on CPU (≈ 30–45 s each). Validated against the photo silhouette
+  and the catalog size; failures are `needs_review` and never rendered. Library: table `product_meshes`.
+- Catalog only: "complete interior" (illustrative sofa/rug) and the "AI concept" render/fallback were removed.
+- Fallback when 3-D cannot run: the update-7 output, labelled **"2D Preview"**.
+- Workspace: per item "3-D model: vertices / faces · Rotate in 3-D" orbit viewer.
+- Proof on 3 real SFD products: Torché Lamp (white variant photo; revolution, 21,342 v / 42,240 f, 32.4×32.4×110 cm
+  vs H 110, silhouette 94 %), Geometra Planter Pots (photo of 3 different pots — the 50×50×75 pot isolated; TripoSR,
+  33,361 v / 64,608 f, 48.6×33×75 cm vs 50×50×75, silhouette 96 %), Columnar Tables (occluded in a styled scene;
+  revolution from the authentic cut-out, 30.4×30.4×55 cm vs 30×30×55, silhouette 94 %). Room: two versions
+  (5 and 6 instances, quantities exact, 0 collisions, 0 non-catalog objects), rotation strip showing 4 sides of one
+  mesh in the room. Unit 72/72. Images: `docs/acceptance/update8/`.
 
 ## Added in update 7 — photorealistic scene engine (all local, $0)
 - Product understanding before placement: function, mount and allowed rooms from category + name + variant;
@@ -8,7 +26,7 @@
   estimate validates, labelled "estimated visual geometry".
 - Per-variant asset cache ("1 Wall Sconce" of a set = one sconce, not the set).
 - Scene renderer: depth-calibrated proxy geometry + masked inpainting with depth + edge ControlNet; illustrative
-  sofa/rug in `complete_interior` mode (labelled, unpriced); product pixels kept and relit; room pixels outside the
+  sofa/rug in `complete_interior` mode (removed in update 8); product pixels kept and relit; room pixels outside the
   edit masks unchanged; identity / count / grounding / halo / invented-object validation.
 - App: `fidelity=scene_refined` when the local engine runs; otherwise the old output, now labelled "Basic preview".
 - CPU (this container, no GPU): ≈ 3–4 min per refined render. See AI_PIPELINE.md "Update 7".

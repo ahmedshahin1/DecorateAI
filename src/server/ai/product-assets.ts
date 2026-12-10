@@ -39,7 +39,7 @@ import { completeAsset } from "./product-completion";
 import { engineStatus } from "./local-engine";
 
 /** Bump when the processing logic changes: old rows are ignored and photos are re-processed. */
-export const ASSET_PIPELINE_VERSION = 6;
+export const ASSET_PIPELINE_VERSION = 7;
 const MAX_SIDE = 1400;
 const LEGGED = new Set(["coffee_table", "side_table", "dining_table", "console", "counter", "seating"]);
 const FLOOR_STANDING = new Set([...LEGGED, "floor_lamp", "planter", "fountain", "fireplace"]);
@@ -91,7 +91,7 @@ const interArea = (a: Box, b: Box) => Math.max(0, Math.min(a.xmax, b.xmax) - Mat
 export function classifyPhoto(targets: Detection[], others: Detection[], opts: { isSet: boolean; plainBackground: boolean; W: number; H: number; expectedAspect?: number | null }) {
   const notes: string[] = [];
   const t = nms(targets);
-  if (!t.length) return { classification: "no_target" as AssetClass, chosen: [] as Box[], targetCount: 0, notes: ["product type not detected in this photo"] };
+  if (!t.length) return { classification: "no_target" as AssetClass, chosen: [] as Box[], rivals: [] as Box[], targetCount: 0, notes: ["product type not detected in this photo"] };
   const top = t[0]!;
   // Group boxes (one box around several pieces) are dropped when they contain ≥2 confident member boxes.
   const members = t.filter((d) => d !== top && d.score >= top.score * 0.6 && interArea(top.box, d.box) / Math.max(1, area(d.box)) > 0.8);
@@ -102,6 +102,7 @@ export function classifyPhoto(targets: Detection[], others: Detection[], opts: {
   const targetCount = instances.length;
   let classification: AssetClass;
   let chosen: Box[];
+  let rivals: Box[] = [];
   if (targetCount >= 2 && opts.isSet) {
     classification = "set";
     chosen = instances.map((i) => i.box);
@@ -120,13 +121,14 @@ export function classifyPhoto(targets: Detection[], others: Detection[], opts: {
     };
     const best = [...instances].sort((a, b) => scoreOf(b) - scoreOf(a))[0]!;
     chosen = [best.box];
+    rivals = instances.filter((i) => i !== best).map((i) => i.box);
     notes.push(`photo shows ${targetCount} pieces of this type — one piece isolated`);
   } else {
     classification = others.length || !opts.plainBackground ? "staged_scene" : "isolated";
     chosen = [instances[0]!.box];
     if (classification === "staged_scene") notes.push(`styled photo with ${others.length} other object(s) — product isolated from the scene`);
   }
-  return { classification, chosen, targetCount, notes };
+  return { classification, chosen, rivals, targetCount, notes };
 }
 
 /**
@@ -177,13 +179,23 @@ export async function processPhoto(
   if (!cls.chosen.length) return { asset: { ...empty, status: "unusable", confidence: 0, method: "none", notes: cls.notes }, png: null };
 
   // SAM: one mask per chosen box; negatives on the other objects' centres.
-  const negatives = others.map((o) => [(o.box.xmin + o.box.xmax) / 2, (o.box.ymin + o.box.ymax) / 2] as [number, number]);
+  // Other pieces of the same type (multi-instance photos) are negatives too, so the mask doesn't flow into a
+  // touching neighbour of the same colour — unless the point falls inside the chosen piece's own box.
+  const centre = (b: Box) => [(b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2] as [number, number];
+  const inside = (p: [number, number], b: Box) => p[0] > b.xmin && p[0] < b.xmax && p[1] > b.ymin && p[1] < b.ymax;
+  const negatives = [...others.map((o) => centre(o.box)), ...cls.rivals.map(centre).filter((p) => !cls.chosen.some((b) => inside(p, b)))];
   const legged = LEGGED.has(ctx.role);
   const masks = await samSegment(jpeg, cls.chosen, negatives, { legged, floorBelow: FLOOR_STANDING.has(ctx.role) });
   const sam = new Uint8Array(W * H);
   for (const m of masks) {
     const mm = m.width === W && m.height === H ? m.mask : new Uint8Array(await sharp(Buffer.from(m.mask), { raw: { width: m.width, height: m.height, channels: 1 } }).resize(W, H, { fit: "fill" }).extractChannel(0).raw().toBuffer());
     for (let i = 0; i < W * H; i++) if (mm[i]! > 127) sam[i] = 255;
+  }
+  if (cls.classification === "multiple_instances") {
+    // One piece of several: nothing outside its detected box (+3% margin) belongs to it.
+    const b = cls.chosen[0]!, mx = (b.xmax - b.xmin) * 0.03, my = (b.ymax - b.ymin) * 0.03;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+      if (x < b.xmin - mx || x > b.xmax + mx || y < b.ymin - my || y > b.ymax + my) sam[y * W + x] = 0;
   }
   const boxFit = masks.reduce((s, m) => s + m.boxIoU, 0) / masks.length;
   const unionBox: Box = {

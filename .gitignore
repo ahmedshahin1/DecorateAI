@@ -17,3 +17,4 @@ desktop/stage/
 desktop/release/
 data/
 desktop/shell-stage/
+__pycache__/

@@ -1,5 +1,5 @@
 /**
- * Photorealistic scene engine — pure parts: asset quality gate, illustrative-furniture planning, identity
+ * Photorealistic scene engine — pure parts: asset quality gate, identity
  * similarity and engine sizing. The generative passes themselves need the local engine (scripts/eval-placement.ts
  * --refine runs them on real catalog products).
  */
@@ -7,10 +7,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { assessQuality } from "@/server/ai/asset-quality";
 import { workingSize } from "@/server/ai/local-engine";
-import { planPlacement, type PlanInput } from "@/server/ai/placement";
-import { geometryFromLines } from "@/server/ai/room-geometry";
-import { planIllustrative, similarity } from "@/server/ai/scene-render";
-import { normalizeDims } from "@/server/catalog/product-dims";
+import { similarity } from "@/server/ai/scene-render";
 
 /** A textured ellipse (shaded, like a real product) or a flat block on a transparent canvas. */
 async function cutout(kind: "product" | "flat" | "dust", W = 200, H = 160): Promise<Buffer> {
@@ -60,32 +57,6 @@ describe("asset quality gate", () => {
   it("sends a product cut by the photo edge to completion", async () => {
     const q = await assessQuality(await cutout("product"), { hidden: { cutSides: ["bottom"], occluders: [] }, notes: [] }, "side_table");
     expect(q.status).toBe("needs_completion");
-  });
-});
-
-const input = (key: string, role: string, quantity: number, label: string, aspect: number): PlanInput => ({
-  key, productId: key, name: key, role, quantity, dims: normalizeDims({ role, variantLabel: label }),
-  asset: { aspect, widthPx: 200, heightPx: Math.round(200 * aspect), classification: "isolated", status: "ready", confidence: 0.9 },
-});
-
-describe("complete-interior planning", () => {
-  const g = geometryFromLines({ W: 1024, H: 768, floorY: 470, horizonY: 300, cameraHeightCm: 140 });
-  const plan = planPlacement(g, [input("table", "coffee_table", 1, "W 100cm D 60cm H 40cm", 0.45), input("side", "side_table", 2, "D 45cm H 55cm", 1.1)]);
-  it("adds an illustrative sofa behind the coffee table and a rug under the group", () => {
-    const ill = planIllustrative(g, plan, "living_room", ["coffee_table", "side_table"]);
-    const sofa = ill.find((x) => x.kind === "sofa");
-    const rug = ill.find((x) => x.kind === "rug");
-    const table = plan.items[0]!.instances[0]!;
-    expect(sofa).toBeDefined();
-    expect(rug).toBeDefined();
-    expect(sofa!.Z).toBeGreaterThan(table.Z); // behind the table, facing the camera
-    expect(sofa!.Z + sofa!.d / 2).toBeLessThanOrEqual(g.wallZ); // inside the room
-    expect(sofa!.label).toMatch(/not a catalog product/);
-    expect(rug!.footprint.x0).toBeLessThan(table.X);
-  });
-  it("never invents a sofa when the selection already has one, or outside living spaces", () => {
-    expect(planIllustrative(g, plan, "living_room", ["sofa"]).some((x) => x.kind === "sofa")).toBe(false);
-    expect(planIllustrative(g, plan, "bathroom", []).length).toBe(0);
   });
 });
 

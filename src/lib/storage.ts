@@ -35,5 +35,6 @@ export async function deleteFile(rel: string): Promise<void> {
 export function mimeFor(rel: string): string {
   if (rel.endsWith(".png")) return "image/png";
   if (rel.endsWith(".webp")) return "image/webp";
+  if (rel.endsWith(".glb")) return "model/gltf-binary";
   return "image/jpeg";
 }

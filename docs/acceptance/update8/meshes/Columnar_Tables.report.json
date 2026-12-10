@@ -1,0 +1,88 @@
+{
+ "product": "Columnar Tables",
+ "productId": "a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158",
+ "sku": null,
+ "variantId": "e0cfa479-723b-4919-8f1f-734736840674",
+ "variant": "Size: D 30cm H 55cm",
+ "role": "side_table",
+ "function": "small table beside seating or a bed",
+ "mount": "floor",
+ "semanticsConflicts": [],
+ "photo": {
+  "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Columnar-Tables-3.jpg",
+  "classification": "multiple_instances",
+  "quality": "completed",
+  "reconstruction2d": {
+   "label": "estimated visual geometry",
+   "notes": [
+    "18% of the silhouette estimated (hidden in the photo) — not product data"
+   ],
+   "method": "local SD-1.5 inpaint (amodal completion) + BiRefNet re-segmentation",
+   "estimated": true,
+   "confidence": 0.79,
+   "estimatedShare": 0.183
+  }
+ },
+ "mesh": {
+  "status": "ready",
+  "path": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2.glb",
+  "views": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2-views.jpg",
+  "stats": {
+   "vertices": 21342,
+   "faces": 42240,
+   "raw_faces": 42240,
+   "watertight": false,
+   "texture": "212x384 baseColor = the authentic product photo (cut-out); back half mirrored from the front",
+   "material": {
+    "roughness": 0.75,
+    "metalness": 0
+   },
+   "size_cm": {
+    "w": 30.4,
+    "h": 55,
+    "d": 30.4
+   },
+   "catalog_cm": {
+    "w": 30,
+    "h": 55,
+    "d": 30
+   },
+   "scaled_by": "catalog height",
+   "deviation_pct": {
+    "w": 1.5,
+    "h": 0,
+    "d": 1.5
+   },
+   "base_tilt_corrected_deg": 0,
+   "depth_corrected": null,
+   "symmetry": {
+    "ok": true,
+    "centred_rows": 0.987,
+    "solid_rows": 0.982,
+    "mirror_iou": 0.954,
+    "reason": null
+   },
+   "rings": 220,
+   "segments": 96,
+   "timings_s": {
+    "total": 0.1
+   },
+   "device": "cpu",
+   "method": "surface of revolution from the photo silhouette (product is round: depth = width by symmetry; back texture mirrored)",
+   "source_image": "primary"
+  },
+  "quality": {
+   "silhouetteIoU": 0.944,
+   "colourDelta": 21.6,
+   "reasons": [],
+   "estimated": "sides and back not visible in the photo are inferred by the reconstruction model (estimated geometry)"
+  },
+  "dims": {
+   "w": 30,
+   "h": 55,
+   "d": 30,
+   "approximate": false
+  },
+  "confidence": 0.94
+ }
+}

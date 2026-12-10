@@ -19,7 +19,7 @@ async function execute(job: JobRow) {
   if (job.kind === "render") {
     const versionId = String((job.payload as { versionId?: string }).versionId ?? job.design_version_id ?? "");
     if (!versionId) throw new Error("render job without version");
-    const style = (job.payload as { style?: string }).style === "concept" ? "concept" : "products";
+    const style = "products" as const; // catalog-only: the former "concept" style is disabled
     return renderVersion(job, versionId, style);
   }
   throw new Error(`Unknown job kind ${job.kind}`);

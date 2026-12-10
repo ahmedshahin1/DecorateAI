@@ -10,3 +10,10 @@ pillow>=10
 numpy>=1.26
 fastapi>=0.110
 uvicorn>=0.29
+# 3-D reconstruction (TripoSR, vendored in local-ai/triposr)
+einops>=0.7
+omegaconf>=2.3
+trimesh>=4.0
+scikit-image>=0.22
+scipy>=1.11
+xatlas>=0.0.9

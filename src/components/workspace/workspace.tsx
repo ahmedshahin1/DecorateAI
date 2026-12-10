@@ -11,6 +11,7 @@ import type { RoomState } from "@/server/services/room-state";
 import type { Candidate } from "@/server/services/catalog";
 import { formatMoney } from "@/lib/currency";
 import type { Dict, Locale } from "@/lib/i18n";
+import { MeshViewer } from "./mesh-viewer";
 
 type T = Dict["ws"];
 type Item = NonNullable<RoomState["current"]>["items"][number];
@@ -238,13 +239,13 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   );
 }
 
-function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: boolean; onRender: (style: "products" | "concept") => void }) {
+function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: boolean; onRender: (style: "products") => void }) {
   const cur = state.current;
   const [compare, setCompare] = useState(false);
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
   const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
-  const isProducts = meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
+  const isProducts = meta?.fidelity === "render_3d" || meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
     <section className="panel overflow-hidden">
@@ -274,26 +275,18 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         {after && isProducts && (
           <p className="font-medium text-sage" data-testid="fidelity">
             {t.realProducts}
-            {meta?.fidelity === "scene_refined" ? ` · ${t.sceneRefined}` : ` · ${t.basicPreview}${meta?.fidelity === "product_composite_raw" ? "" : meta?.exact_products === false ? ` (${t.redrawnBy} ${meta?.model})` : ` (${t.blendedBy} ${meta?.model})`}`}
+            {meta?.fidelity === "render_3d" ? ` · ${t.render3d}` : meta?.fidelity === "scene_refined" ? ` · ${t.sceneRefined}` : ` · ${t.basicPreview}${meta?.fidelity === "product_composite_raw" ? "" : meta?.exact_products === false ? ` (${t.redrawnBy} ${meta?.model})` : ` (${t.blendedBy} ${meta?.model})`}`}
           </p>
         )}
         {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
-        {after && <p className="text-muted">{isProducts ? (meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
-        {after && isProducts && (cur?.image_meta as { placement?: { illustrative?: { label: string }[] } } | null)?.placement?.illustrative?.length ? (
-          <p className="text-muted" data-testid="illustrative">
-            {t.illustrative}: {(cur!.image_meta as { placement: { illustrative: { label: string }[] } }).placement.illustrative.map((x) => x.label).join(", ")}
-          </p>
-        ) : null}
+        {after && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
         {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
             <button className="btn btn-primary btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
           )}
           {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
-            <>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-products-btn">{t.renderProducts}</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("concept")} disabled={busy} data-testid="render-concept-btn">{t.renderConcept}</button>
-            </>
+            <button className="btn btn-ghost btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-products-btn">{t.renderProducts}</button>
           )}
           {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
           <span className="ms-auto text-muted">{t.planner}: {state.ai.planner} · {t.image}: {state.ai.image}</span>
@@ -310,6 +303,7 @@ type PlacementMeta = {
     size_source: string; approximate: boolean; size_conflict: string | null; confidence: number;
     asset: { classification: string; status: string; confidence: number } | null; warnings: string[];
   }[];
+  render3d?: { meshes: Record<string, { vertices: number; faces: number; method: string; size_cm: { w: number; h: number; d: number } }>; excluded: string[] } | null;
   validation: { score: number; warnings: string[] };
   debug_path: string | null;
 };
@@ -318,6 +312,7 @@ type PlacementMeta = {
 function PlacementDetails({ meta, versionId, t }: { meta: unknown; versionId: string; t: T }) {
   const p = (meta as { placement?: PlacementMeta } | null)?.placement;
   const [debug, setDebug] = useState(false);
+  const [open3d, setOpen3d] = useState<string | null>(null);
   useEffect(() => {
     setDebug(process.env.NEXT_PUBLIC_DEBUG_PLACEMENT === "1" || new URLSearchParams(window.location.search).get("debug") === "1");
   }, []);
@@ -341,9 +336,21 @@ function PlacementDetails({ meta, versionId, t }: { meta: unknown; versionId: st
             {" · "}{t.sizeUsed} {cm(i.size_cm.w)}×{cm(i.size_cm.d)}×{cm(i.size_cm.h)} cm ({i.approximate ? t.sizeTypical : t.sizeCatalog})
             {" · "}{photo(i.asset?.classification)}{i.asset?.status === "ambiguous" ? ` (${t.ambiguousPhoto})` : ""}
             {" · "}{t.fitConfidence} {Math.round(i.confidence * 100)}%
+            {p.render3d?.meshes?.[i.item_id] && (
+              <>
+                {" · "}{t.model3d}: {p.render3d.meshes[i.item_id]!.vertices.toLocaleString()} / {p.render3d.meshes[i.item_id]!.faces.toLocaleString()} ({t.verticesFaces}){" "}
+                <button type="button" className="underline" onClick={() => setOpen3d(open3d === i.item_id ? null : i.item_id)} data-testid="rotate-3d">{t.rotate3d}</button>
+                {open3d === i.item_id && <MeshViewer url={`/api/files/mesh/${versionId}?item=${i.item_id}`} label={`${i.name} — ${t.model3d}`} />}
+              </>
+            )}
           </li>
         ))}
       </ul>
+      {(p.render3d?.excluded?.length ?? 0) > 0 && (
+        <ul className="mt-1 list-disc ps-4 text-warn">
+          {p.render3d!.excluded.map((w) => <li key={w}>{w}</li>)}
+        </ul>
+      )}
       {p.validation.warnings.length > 0 && (
         <ul className="mt-1 list-disc ps-4 text-warn">
           {p.validation.warnings.slice(0, 8).map((w) => <li key={w}>{w}</li>)}

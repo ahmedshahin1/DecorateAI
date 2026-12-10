@@ -1,0 +1,77 @@
+{
+ "product": "Torché Lamp",
+ "productId": "dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5",
+ "sku": "La71010",
+ "variantId": "e4c9636b-be03-49ee-ad5d-2f3a54434e10",
+ "variant": "Size: H 110cm",
+ "role": "floor_lamp",
+ "function": "floor-standing lamp",
+ "mount": "floor",
+ "semanticsConflicts": [],
+ "photo": {
+  "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-23.png",
+  "classification": "multiple_instances",
+  "quality": "ok",
+  "reconstruction2d": null
+ },
+ "mesh": {
+  "status": "ready",
+  "path": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/f9ac12b7345c-v2.glb",
+  "views": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/f9ac12b7345c-v2-views.jpg",
+  "stats": {
+   "vertices": 21342,
+   "faces": 42240,
+   "raw_faces": 42240,
+   "watertight": false,
+   "texture": "163x554 baseColor = the authentic product photo (cut-out); back half mirrored from the front",
+   "material": {
+    "roughness": 0.75,
+    "metalness": 0
+   },
+   "size_cm": {
+    "w": 32.4,
+    "h": 110,
+    "d": 32.4
+   },
+   "catalog_cm": {
+    "w": null,
+    "h": 110,
+    "d": null
+   },
+   "scaled_by": "catalog height",
+   "deviation_pct": {
+    "h": 0
+   },
+   "base_tilt_corrected_deg": 0,
+   "depth_corrected": null,
+   "symmetry": {
+    "ok": true,
+    "centred_rows": 0.852,
+    "solid_rows": 1,
+    "mirror_iou": 0.907,
+    "reason": null
+   },
+   "rings": 220,
+   "segments": 96,
+   "timings_s": {
+    "total": 0.3
+   },
+   "device": "cpu",
+   "method": "surface of revolution from the photo silhouette (product is round: depth = width by symmetry; back texture mirrored)",
+   "source_image": "primary"
+  },
+  "quality": {
+   "silhouetteIoU": 0.939,
+   "colourDelta": 22,
+   "reasons": [],
+   "estimated": "sides and back not visible in the photo are inferred by the reconstruction model (estimated geometry)"
+  },
+  "dims": {
+   "w": null,
+   "h": 110,
+   "d": null,
+   "approximate": false
+  },
+  "confidence": 0.94
+ }
+}

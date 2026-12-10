@@ -1,0 +1,245 @@
+{
+ "instances": [
+  {
+   "instanceId": "Columnar Tables#0",
+   "productId": "a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158",
+   "variantId": "e0cfa479-723b-4919-8f1f-734736840674",
+   "itemKey": "Columnar Tables",
+   "name": "Columnar Tables",
+   "role": "side_table",
+   "meshReference": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2.glb",
+   "position": {
+    "x": 0.581,
+    "y": 0,
+    "z": -2.622
+   },
+   "rotation": {
+    "x": 0,
+    "y": -21.1,
+    "z": 0
+   },
+   "dimsCm": {
+    "w": 30.4,
+    "h": 55,
+    "d": 30.4
+   },
+   "bbox": {
+    "min": [
+     0.38403066068245284,
+     0,
+     -2.8184353257108365
+    ],
+    "max": [
+     0.7770918114829639,
+     0.55,
+     -2.4253741749103255
+    ]
+   },
+   "supportSurface": "floor",
+   "confidence": 0.55,
+   "visiblePx": 12849,
+   "screen": {
+    "x": 622,
+    "y": 535,
+    "w": 148,
+    "h": 222
+   }
+  },
+  {
+   "instanceId": "Columnar Tables#1",
+   "productId": "a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158",
+   "variantId": "e0cfa479-723b-4919-8f1f-734736840674",
+   "itemKey": "Columnar Tables",
+   "name": "Columnar Tables",
+   "role": "side_table",
+   "meshReference": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2.glb",
+   "position": {
+    "x": 2.601,
+    "y": 0,
+    "z": -4.723
+   },
+   "rotation": {
+    "x": 0,
+    "y": -36.7,
+    "z": 0
+   },
+   "dimsCm": {
+    "w": 30.4,
+    "h": 55,
+    "d": 30.4
+   },
+   "bbox": {
+    "min": [
+     2.388549717990665,
+     0,
+     -4.935270543636027
+    ],
+    "max": [
+     2.813987885611095,
+     0.55,
+     -4.509832376015596
+    ]
+   },
+   "supportSurface": "floor",
+   "confidence": 0.55,
+   "visiblePx": 835,
+   "screen": {
+    "x": 901,
+    "y": 431,
+    "w": 113,
+    "h": 111
+   }
+  },
+  {
+   "instanceId": "Torché Lamp#0",
+   "productId": "dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5",
+   "variantId": "e4c9636b-be03-49ee-ad5d-2f3a54434e10",
+   "itemKey": "Torché Lamp",
+   "name": "Torché Lamp",
+   "role": "floor_lamp",
+   "meshReference": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/f9ac12b7345c-v2.glb",
+   "position": {
+    "x": 2.001,
+    "y": 0,
+    "z": -4.573
+   },
+   "rotation": {
+    "x": 0,
+    "y": -19.3,
+    "z": 0
+   },
+   "dimsCm": {
+    "w": 32.4,
+    "h": 110,
+    "d": 32.4
+   },
+   "bbox": {
+    "min": [
+     1.7947992851854428,
+     0,
+     -4.779020976441248
+    ],
+    "max": [
+     2.207738318416317,
+     1.1,
+     -4.366081943210374
+    ]
+   },
+   "supportSurface": "floor",
+   "confidence": 0.62,
+   "visiblePx": 3634,
+   "screen": {
+    "x": 814,
+    "y": 343,
+    "w": 105,
+    "h": 207
+   }
+  },
+  {
+   "instanceId": "Geometra Planter Pots#0",
+   "productId": "c4b34735-e097-4e28-8707-40fe8ef15c61",
+   "variantId": "0d26a6b0-a00d-42fb-8f63-0213952f7858",
+   "itemKey": "Geometra Planter Pots",
+   "name": "Geometra Planter Pots",
+   "role": "planter",
+   "meshReference": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2.glb",
+   "position": {
+    "x": -1.644,
+    "y": 0,
+    "z": -3.289
+   },
+   "rotation": {
+    "x": 0,
+    "y": 28.4,
+    "z": 0
+   },
+   "dimsCm": {
+    "w": 48.6,
+    "h": 75,
+    "d": 33
+   },
+   "bbox": {
+    "min": [
+     -1.9358747371718645,
+     0,
+     -3.549737614976416
+    ],
+    "max": [
+     -1.3514587386420556,
+     0.75,
+     -3.0285245823054074
+    ]
+   },
+   "supportSurface": "floor",
+   "confidence": 0.62,
+   "visiblePx": 23587,
+   "screen": {
+    "x": -2,
+    "y": 440,
+    "w": 208,
+    "h": 224
+   }
+  },
+  {
+   "instanceId": "Geometra Planter Pots#1",
+   "productId": "c4b34735-e097-4e28-8707-40fe8ef15c61",
+   "variantId": "0d26a6b0-a00d-42fb-8f63-0213952f7858",
+   "itemKey": "Geometra Planter Pots",
+   "name": "Geometra Planter Pots",
+   "role": "planter",
+   "meshReference": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2.glb",
+   "position": {
+    "x": 1.64,
+    "y": 0,
+    "z": -3.289
+   },
+   "rotation": {
+    "x": 0,
+    "y": -24,
+    "z": 0
+   },
+   "dimsCm": {
+    "w": 48.6,
+    "h": 75,
+    "d": 33
+   },
+   "bbox": {
+    "min": [
+     1.3505184896642564,
+     0,
+     -3.5385719030693044
+    ],
+    "max": [
+     1.9286366004547149,
+     0.75,
+     -3.039690294212519
+    ]
+   },
+   "supportSurface": "floor",
+   "confidence": 0.62,
+   "visiblePx": 24069,
+   "screen": {
+    "x": 819,
+    "y": 440,
+    "w": 203,
+    "h": 223
+   }
+  }
+ ],
+ "collisions": [],
+ "light": {
+  "keyDir": [
+   0.31317204301075263,
+   0.8496863799283154,
+   -0.65
+  ],
+  "keyIntensity": 1.9026041348549834,
+  "keyColor": "#d2cec9",
+  "sky": "#ccc6be",
+  "ground": "#b99676",
+  "hemiIntensity": 1.1945312295496322,
+  "topIntensity": 0.45,
+  "envIntensity": 0.45,
+  "estimatedFrom": "brightest region at 70% / 30% of the photo (back light), mean luminance 0.72"
+ }
+}

@@ -1,5 +1,5 @@
 /**
- * Authorised private file delivery (room photos and renders).
+ * Authorised private file delivery (room photos, renders, and the 3-D product models used in a render).
  * Equivalent of short-lived signed URLs: every request re-checks access.
  */
 import { HttpError } from "@/server/auth/session";
@@ -23,6 +23,14 @@ export const GET = api<{ params: Promise<{ kind: string; id: string }> }>(async 
     const v = await q1<{ image_path: string | null; image_meta: { placement?: { debug_path?: string | null } } | null }>("select image_path, image_meta from design_versions where id=$1", [id]);
     // ?variant=debug → the placement debug overlay (floor, horizon, footprints, scale) for the same version.
     path = new URL(req.url).searchParams.get("variant") === "debug" ? v?.image_meta?.placement?.debug_path ?? null : v?.image_path ?? null;
+  } else if (kind === "mesh") {
+    // ?item=<design item id> → the reconstructed catalog mesh (GLB) used for that item in this version's 3-D render.
+    await assertVersionAccess(user, id);
+    const item = new URL(req.url).searchParams.get("item") ?? "";
+    assertUuid(item, "Item");
+    const v = await q1<{ image_meta: { placement?: { render3d?: { meshes?: Record<string, { path?: string }> } } } | null }>("select image_meta from design_versions where id=$1", [id]);
+    const p = v?.image_meta?.placement?.render3d?.meshes?.[item]?.path ?? null;
+    path = p && /^product-meshes\/[0-9a-f-]+\/[0-9a-z_-]+\.glb$/i.test(p) ? p : null;
   }
   if (!path) throw new HttpError(404, "Not found");
   const bytes = await getFile(path);

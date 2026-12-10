@@ -14,6 +14,10 @@ API:     GET  /health
          POST /inpaint JSON {image_b64, mask_b64, depth_b64?, prompt, strength?, depth_scale?,
                              edge_scale?, ...}  masked generation (depth + edge ControlNets)
          ->   image/png  (headers: X-Model, X-Device, X-Seconds)
+         POST /reconstruct3d JSON {image_b64 (RGBA product cut-out), dims_cm?: {w,h,d}, fit?, method?,
+                             round_hint?, mc_resolution?, texture_size?, roughness?, metalness?}
+         ->   JSON {glb_b64, input_b64, texture_b64, stats}  real textured 3-D mesh: surface of revolution
+              for round products with a symmetric silhouette, otherwise TripoSR (MIT) image-to-3D
 
 Security: binds to localhost only; inputs are size-limited; no file paths or
 URLs are accepted from callers.
@@ -26,6 +30,8 @@ import os
 import threading
 import time
 
+import sys
+
 import numpy as np
 import torch
 from fastapi import FastAPI, HTTPException
@@ -33,6 +39,7 @@ from fastapi.responses import JSONResponse, Response
 from PIL import Image, ImageFilter, ImageOps
 from pydantic import BaseModel, Field
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 MODELS_DIR = os.environ.get("LOCAL_AI_MODELS_DIR", os.path.join(os.path.dirname(__file__), "..", ".data", "models"))
 BASE_MODEL = os.environ.get("LOCAL_AI_BASE_MODEL", "SimianLuo/LCM_Dreamshaper_v7")
 CONTROLNET = os.environ.get("LOCAL_AI_CONTROLNET", "lllyasviel/control_v11p_sd15_canny")
@@ -151,7 +158,61 @@ app = FastAPI(title="Decorate local image engine")
 
 @app.get("/health")
 def health():
-    return {"ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None, "inpaint": True, "inpaint_loaded": _inpaint is not None}
+    return {
+        "ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None,
+        "inpaint": True, "inpaint_loaded": _inpaint is not None, "reconstruct3d": True,
+    }
+
+
+class Reconstruct3DRequest(BaseModel):
+    image_b64: str = Field(max_length=MAX_B64)
+    dims_cm: dict[str, float | None] | None = None
+    fit: str = Field(default="height", pattern="^(height|width)$")
+    mc_resolution: int = Field(default=192, ge=96, le=320)
+    texture_size: int = Field(default=1024, ge=256, le=2048)
+    roughness: float = Field(default=0.7, ge=0.0, le=1.0)
+    metalness: float = Field(default=0.0, ge=0.0, le=1.0)
+    method: str = Field(default="auto", pattern="^(auto|triposr|revolve)$")
+    round_hint: bool = False  # the catalog describes the product as round (lamp, column, globe, round pot…)
+    # Image for the image-to-3D model when the surface of revolution does not apply (e.g. the completed asset,
+    # while image_b64 is the authentic cut-out whose hidden side symmetry completes exactly).
+    fallback_image_b64: str | None = Field(default=None, max_length=MAX_B64)
+
+
+_recon_lock = threading.Lock()
+
+
+@app.post("/reconstruct3d")
+def reconstruct3d(req: Reconstruct3DRequest):
+    """Image-to-3D for one product cut-out. Single-flight: one reconstruction at a time."""
+    from reconstruct3d import axisymmetry, reconstruct, revolve
+
+    try:
+        raw = base64.b64decode(req.image_b64.split(",")[-1], validate=False)
+        Image.open(io.BytesIO(raw)).verify()
+    except Exception:
+        raise HTTPException(status_code=422, detail="Invalid image")
+    sym = axisymmetry(raw) if req.method != "triposr" else None
+    use_revolve = req.method == "revolve" or (req.method == "auto" and req.round_hint and bool(sym and sym["ok"]))
+    if not use_revolve and req.fallback_image_b64:
+        try:
+            raw = base64.b64decode(req.fallback_image_b64.split(",")[-1], validate=False)
+            Image.open(io.BytesIO(raw)).verify()
+        except Exception:
+            raise HTTPException(status_code=422, detail="Invalid fallback image")
+    with _recon_lock:
+        if use_revolve:
+            res = revolve(raw, dims_cm=req.dims_cm, roughness=req.roughness, metalness=req.metalness)
+        else:
+            res = reconstruct(
+                raw, models_dir=MODELS_DIR, device=DEVICE, dims_cm=req.dims_cm, fit=req.fit, mc_resolution=req.mc_resolution,
+                texture_size=req.texture_size, roughness=req.roughness, metalness=req.metalness,
+            )
+            if sym is not None:
+                res["stats"]["symmetry"] = sym
+        res["stats"]["source_image"] = "primary" if use_revolve or not req.fallback_image_b64 else "fallback"
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    return {"glb_b64": b64(res["glb"]), "input_b64": b64(res["input_png"]), "texture_b64": b64(res["texture_png"]), "stats": res["stats"]}
 
 
 @app.post("/render")

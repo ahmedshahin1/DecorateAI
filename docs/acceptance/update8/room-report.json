@@ -1,0 +1,76 @@
+{
+ "room": "/tmp/claude-0/-home-user-DecorateAI/14a221b5-fe87-5e5d-893b-28f9de3a49ca/scratchpad/rooms/empty_room.jpg",
+ "light": {
+  "keyDir": [
+   0.31317204301075263,
+   0.8496863799283154,
+   -0.65
+  ],
+  "keyIntensity": 1.9026041348549834,
+  "keyColor": "#d2cec9",
+  "sky": "#ccc6be",
+  "ground": "#b99676",
+  "hemiIntensity": 1.1945312295496322,
+  "topIntensity": 0.45,
+  "envIntensity": 0.45,
+  "estimatedFrom": "brightest region at 70% / 30% of the photo (back light), mean luminance 0.72"
+ },
+ "prepSeconds": 0,
+ "A": {
+  "seconds": 2,
+  "renderMs": 2382,
+  "counts": {
+   "Columnar Tables": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   },
+   "Torch\u00e9 Lamp": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   },
+   "Geometra Planter Pots": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   }
+  },
+  "collisions": [],
+  "unauthorized": 0,
+  "planWarnings": []
+ },
+ "B": {
+  "seconds": 2,
+  "renderMs": 1726,
+  "counts": {
+   "Columnar Tables": {
+    "requested": 3,
+    "instantiated": 3,
+    "visible": 3
+   },
+   "Torch\u00e9 Lamp": {
+    "requested": 2,
+    "instantiated": 2,
+    "visible": 2
+   },
+   "Geometra Planter Pots": {
+    "requested": 1,
+    "instantiated": 1,
+    "visible": 1
+   }
+  },
+  "collisions": [],
+  "unauthorized": 0,
+  "planWarnings": []
+ },
+ "rotation": {
+  "instance": "Geometra Planter Pots#0",
+  "yaws": [
+   0,
+   90,
+   180,
+   270
+  ]
+ }
+}

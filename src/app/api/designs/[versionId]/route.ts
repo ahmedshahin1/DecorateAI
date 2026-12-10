@@ -17,7 +17,7 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), productId: uuid, variantId: uuid.nullable().default(null) }),
   z.object({ action: z.literal("variant"), itemId: uuid, variantId: uuid }),
   z.object({ action: z.literal("quantity"), itemId: uuid, quantity: z.number().int() }),
-  z.object({ action: z.literal("render"), idempotencyKey: z.string().min(8).max(80), style: z.enum(["products", "concept"]).default("products") }),
+  z.object({ action: z.literal("render"), idempotencyKey: z.string().min(8).max(80), style: z.enum(["products"]).default("products") }),
   z.object({ action: z.literal("share") }),
   z.object({ action: z.literal("revoke_share"), shareId: uuid }),
 ]);

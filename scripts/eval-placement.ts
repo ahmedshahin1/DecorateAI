@@ -2,7 +2,7 @@
  * Evaluates the product-placement pipeline on REAL Shaheen Farouk Designs products (from the local catalog).
  *
  *   pnpm eval:placement --room path/to/room.jpg [--out dir] [--scenario living|dining|all]
- *                       [--refine] [--mode catalog_only|complete_interior]
+ *                       [--refine]
  *
  * --refine also runs the refined scene renderer (local engine, pnpm ai:local) and writes the BEFORE (old
  * composite) and AFTER (refined) images plus every intermediate: product photos/masks, room depth + floor
@@ -23,7 +23,7 @@ import { analyzeRoom } from "@/server/ai/room-geometry";
 import { planPlacement, validatePlan, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
 import { depthMap } from "@/server/ai/room-geometry";
-import { planIllustrative, renderScene, type InteriorMode } from "@/server/ai/scene-render";
+import { renderScene } from "@/server/ai/scene-render";
 import { engineStatus } from "@/server/ai/local-engine";
 import { assetVariant, fitsRoom, productSemantics } from "@/server/catalog/product-semantics";
 
@@ -64,7 +64,6 @@ const SCENARIOS: Record<string, [string, string | null, number][]> = {
 
 const which = arg("scenario", "all")!;
 const refine = process.argv.includes("--refine");
-const mode = (arg("mode", "complete_interior") as InteriorMode);
 const ROOM_TYPE: Record<string, string> = { living: "living_room", dining: "dining_room" };
 const room = readFileSync(roomPath);
 const meta = await sharp(room).metadata();
@@ -129,12 +128,10 @@ for (const [name, lines] of Object.entries(SCENARIOS).filter(([n]) => which === 
     });
     console.log(`  ${productName}: ${res.best.classification}/${res.best.status} conf ${res.best.confidence} (${Date.now() - t} ms)`);
   }
-  let plan = planPlacement(geometry, inputs);
+  const plan = planPlacement(geometry, inputs);
   // BEFORE: the previous pipeline (plain composite of the same products).
   const before = await renderPlan(room, geometry, plan, cutouts);
   writeFileSync(join(outDir, `before-${name}.jpg`), before.image);
-  const illustrative = mode === "complete_interior" ? planIllustrative(geometry, plan, ROOM_TYPE[name]!, []) : [];
-  if (illustrative.some((x) => x.kind === "sofa")) plan = planPlacement(geometry, inputs, { reserved: illustrative.filter((x) => x.kind === "sofa").map((x) => x.footprint) });
   const validation = validatePlan(geometry, plan, inputs);
   const out = await renderPlan(room, geometry, plan, cutouts, { debug: true });
   writeFileSync(join(outDir, `render-${name}.jpg`), out.image);
@@ -145,13 +142,12 @@ for (const [name, lines] of Object.entries(SCENARIOS).filter(([n]) => which === 
     if (!st.ok) console.log(`  ! refined render skipped: ${st.reason}`);
     else {
       const t = Date.now();
-      scene = await renderScene({ room, g: geometry, plan, cutouts, mode, illustrative, style: "modern minimalist", seed: 11, onProgress: (_p, m) => console.log(`   … ${m}`) });
+      scene = await renderScene({ room, g: geometry, plan, cutouts, style: "modern minimalist", seed: 11, onProgress: (_p, m) => console.log(`   … ${m}`) });
       writeFileSync(join(outDir, `after-${name}.jpg`), scene.image);
       writeFileSync(join(outDir, `preliminary-${name}.jpg`), scene.preliminary);
       for (const [k, v] of Object.entries(scene.stages)) writeFileSync(join(outDir, `stage-${name}-${k}.png`), v);
       console.log(`  refined render: ${((Date.now() - t) / 1000).toFixed(0)} s total (engine ${JSON.stringify(scene.seconds)}, ${st.device})`);
       console.log(`  scene validation: ${JSON.stringify({ ...scene.validation, identity: scene.validation.identity.map((x) => `${x.key.split(":")[1]}#${x.index + 1} s=${x.structure} c=${x.colourShift}${x.corrected ? " corrected" : ""}`) })}`);
-      for (const x of illustrative) console.log(`  illustrative: ${x.label} ${x.w}×${x.d} cm at X ${Math.round(x.X)} Z ${Math.round(x.Z)}`);
     }
   }
   console.log("\n  product                         qty  size used (W×D×H cm)   source    fit     asset               conf");
@@ -165,7 +161,7 @@ for (const [name, lines] of Object.entries(SCENARIOS).filter(([n]) => which === 
   }
   console.log(`\n  validation: score ${validation.score}, ${validation.checks.filter((c) => c.ok).length}/${validation.checks.length} checks ok`);
   for (const w of validation.warnings) console.log(`   - ${w}`);
-  report[name] = { plan: { ...plan, items: plan.items.map((i) => ({ ...i })) }, validation, drawn: out.drawn, illustrative, scene: scene ? { validation: scene.validation, seconds: scene.seconds, model: scene.model } : null };
+  report[name] = { plan: { ...plan, items: plan.items.map((i) => ({ ...i })) }, validation, drawn: out.drawn, scene: scene ? { validation: scene.validation, seconds: scene.seconds, model: scene.model } : null };
 }
 writeFileSync(join(outDir, "report.json"), JSON.stringify(report, null, 2));
 console.log(`\nwritten to ${outDir}`);
