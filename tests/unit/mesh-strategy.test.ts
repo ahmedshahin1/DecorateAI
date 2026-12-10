@@ -92,3 +92,10 @@ describe("checkDims for wall pieces", () => {
     expect(checkDims({ w: 70, h: 100, d: 3 }, d, TOLERANCE.wall_flat, { depthVerified: false }).ok).toBe(false);
   });
 });
+
+describe("variantSizeRank with differently shaped siblings", () => {
+  it("does not rank by height when the sibling proportions differ (the shape decides)", () => {
+    const sib = ["Size: W 75cm L 75cm H 60cm", "Size: W 50cm L 50cm H 75cm", "Size: W 45cm L 140cm H 70cm"];
+    expect(variantSizeRank("Size: W 50cm L 50cm H 75cm", sib)).toBeNull();
+  });
+});

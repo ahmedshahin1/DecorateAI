@@ -91,7 +91,9 @@ for (const { p, variantFrag } of products) {
   };
   summary.push(entry);
   if (outDir) {
-    const d = join(outDir, p.name_en.replace(/[^a-z0-9]+/gi, "_"));
+    // several variants of one product in the same run: one folder per variant
+    const multi = products.filter((x) => x.p.id === p.id).length > 1 && variant;
+    const d = join(outDir, `${p.name_en}${multi ? `_${variant.label.replace(/^Size:\s*/, "")}` : ""}`.replace(/[^a-z0-9]+/gi, "_"));
     mkdirSync(d, { recursive: true });
     const S = (rel: string | null) => (rel ? resolve(env().STORAGE_DIR, rel) : null);
     const cp = (src: string | null, name: string) => src && copyFileSync(src, join(d, name));

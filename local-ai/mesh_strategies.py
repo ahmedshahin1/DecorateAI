@@ -52,7 +52,12 @@ def load_cutout(png: bytes) -> tuple[np.ndarray, np.ndarray]:
     crop = arr[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
     a = al[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
     rgb = crop[..., :3].astype(np.float32) / 255
-    _, (iy, ix) = ndimage.distance_transform_edt(~a, return_indices=True)
+    # Edge pixels of a cut-out carry the old background (a light halo): the 2-px rim and everything outside take the
+    # colour of the nearest interior pixel, so texture lookups at the silhouette never pick up the halo.
+    inner = ndimage.binary_erosion(a, iterations=2)
+    if inner.sum() < 0.5 * a.sum():
+        inner = a
+    _, (iy, ix) = ndimage.distance_transform_edt(~inner, return_indices=True)
     return rgb[iy, ix], a
 
 
@@ -316,6 +321,49 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
         s = 50.0 / hpx
     ys = (y_bot - rows) * s  # cm, base at 0
     rc = radius * s
+    a_vis = ndimage.binary_dilation(a, iterations=3)  # edge tolerance for the "hidden side" test
+    # Points the photo does not show at all (both sides hidden by a neighbour) take the colour of the nearest visible
+    # pixel in the SAME row — a 2-D nearest fill would radiate streaks from the occluder's outline.
+    inner = ndimage.binary_erosion(a, iterations=2)
+    for i in range(H):
+        xs_vis = np.flatnonzero(inner[i]) if inner[i].any() else np.flatnonzero(a[i])
+        if len(xs_vis) and not a[i].all():
+            miss = np.flatnonzero(~a[i])
+            near = xs_vis[np.clip(np.searchsorted(xs_vis, miss), 0, len(xs_vis) - 1)]
+            near2 = xs_vis[np.clip(np.searchsorted(xs_vis, miss) - 1, 0, len(xs_vis) - 1)]
+            pick = np.where(np.abs(near - miss) <= np.abs(near2 - miss), near, near2)
+            rgb[i, miss] = rgb[i, pick]
+    # Lateral de-lighting: a turned piece has one colour all round, so the photo's left-to-right brightness profile
+    # (key light on one side) is shading — measured over all rows against the normalised offset from the axis.
+    lat = {}
+    if sweep == 360:
+        # per colour channel: a warm key on one side and cool fill on the other is a hue shift, not only brightness
+        yy, xx = np.nonzero(a)
+        cr = c_loc[yy] if local_axis else np.full(len(yy), cx)
+        xn = np.clip((xx - cr) / np.maximum(1.0, r[yy]), -1, 1)
+        bins = np.linspace(-1, 1, 22)
+        idx = np.clip(np.digitize(xn, bins) - 1, 0, 20)
+        rowmed = np.stack([np.array([np.median(rgb[i, :, c][a[i]]) if a[i].any() else 1.0 for i in range(H)]) for c in range(3)], 1)
+        rel = rgb[yy, xx] / np.maximum(1e-3, rowmed[yy])
+        prof = np.ones((21, 3))
+        for b in range(21):
+            sel = idx == b
+            if sel.sum() > 20:
+                prof[b] = np.median(rel[sel], 0)
+        prof = ndimage.gaussian_filter1d(prof, 2.0, axis=0, mode="nearest")
+        prof = prof / np.median(prof, 0)
+        # hue correction bounded to ±10 % around the brightness correction (dark finishes would otherwise turn iridescent)
+        lum = prof @ np.array([0.2126, 0.7152, 0.0722])
+        prof = np.clip(prof, lum[:, None] * 0.9, lum[:, None] * 1.1)
+        spread = float((prof.max(0) - prof.min(0)).max())
+        if spread > 0.06:
+            Y, X = np.mgrid[0:H, 0:W]
+            crow = c_loc[:, None] if local_axis else cx
+            xnf = np.clip((X - crow) / np.maximum(1.0, r[:, None]), -1, 1)
+            centres_b = (bins[:-1] + bins[1:]) / 2
+            corr = np.stack([np.interp(xnf, centres_b, prof[:, c]) for c in range(3)], -1)
+            rgb = np.clip(rgb / np.clip(corr, 0.6, 1.6) ** 0.85, 0, 1)
+            lat = {"lateral_shading_removed": round(spread, 3)}
     if sweep == 360:
         th = np.linspace(-math.pi, math.pi, segments + 1)
     else:  # half-round wall piece: front half only, flat back on z = 0
@@ -335,10 +383,16 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
             rk = band_lo + (rows[k] - (H - 1)) % max(1, (H - 1) - band_lo)
         ri = int(round(rk))
         sn = np.sin(th)
-        if used_side != "both" and 0 <= ri < H and disagree[ri]:
-            sn = np.abs(sn) if rr[ri] >= rl[ri] else -np.abs(sn)
         c_row = float(c_loc[ri]) if local_axis and 0 <= ri < H else cx
-        u = (c_row + radius[k] * sn) / (W - 1)
+        x_nat = c_row + radius[k] * sn
+        if used_side != "both" and 0 <= ri < H:
+            # mirror only the points the photo does not show (occluded / cut side); everything visible is sampled
+            # where it is — per-row side switching would band the texture with the photo's left-right light gradient
+            xi = np.clip(np.round(x_nat).astype(int), 0, W - 1)
+            xm = np.clip(np.round(2 * c_row - x_nat).astype(int), 0, W - 1)
+            hidden = ~a_vis[ri, xi] & a[ri, xm]
+            x_nat = np.where(hidden, 2 * c_row - x_nat, x_nat)
+        u = x_nat / (W - 1)
         UV[k * S : (k + 1) * S, 0] = np.clip(u, 0, 1)
         UV[k * S : (k + 1) * S, 1] = 1 - rk / (H - 1)
     F = []
@@ -413,7 +467,7 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
         "symmetry": probe(png)["symmetry"], "profile_side": used_side, "rings": int(n), "segments": int(S),
         "top_ellipse_px": round(b_top, 1), "photo_elevation_deg": round(elev, 1), "view": {"azimuth": 0, "elevation": round(elev, 1)},
         "texture": f"{W}x{H} baseColor = the authentic product photo, de-lit (low-frequency shading removed); back half mirrored; top cap from the photo's visible top" + (" ellipse" if b_top else " rim"),
-        "delight": dl, "notes": notes, "hollow": bool(hollow and sweep == 360), "sweep_deg": sweep,
+        "delight": {**dl, **lat}, "notes": notes, "hollow": bool(hollow and sweep == 360), "sweep_deg": sweep,
         "assumed": ["back half mirrored from the front (rotational symmetry)"] + (["wall thickness and inner depth of the opening"] if hollow else [])
                    + ([f"hidden bottom {extended_cm:.0f} cm extended from the visible profile"] if extended_cm else []),
         "scale_by": scale_by, "extended_cm": round(extended_cm, 1),

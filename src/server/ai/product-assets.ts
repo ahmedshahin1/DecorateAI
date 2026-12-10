@@ -570,12 +570,18 @@ export async function maskGap(png: Buffer): Promise<number> {
 /** Rank of a variant among its siblings by catalog height (then width): used to pick the right piece in photos that
  *  show several sizes of the same product. null when sizes are unknown or all equal. */
 export function variantSizeRank(label: string | null, siblings: string[]): { index: number; count: number } | null {
+  const norm = (l: string) => normalizeDims({ role: "decor", variantLabel: l });
   const size = (l: string) => {
-    const d = normalizeDims({ role: "decor", variantLabel: l });
+    const d = norm(l);
     return d.approximate ? null : (d.heightCm ?? 0) * 1000 + (d.widthCm ?? 0);
   };
   const all = [...new Set([label ?? "", ...siblings])].filter(Boolean).map((l) => ({ l, s: size(l) })).filter((x) => x.s !== null);
   if (all.length < 2 || !label) return null;
+  // Rank by height only among sizes of one shape (4 pot sizes, 2 lamp heights). Siblings of clearly different
+  // proportions (a tall pot, a squat pot, a trough) are told apart by their h/w instead — box heights in a styled
+  // photo include plants and would mislead.
+  const aspects = all.map((x) => norm(x.l)).filter((d) => d.widthCm && d.heightCm).map((d) => d.heightCm! / d.widthCm!);
+  if (aspects.length >= 2 && Math.max(...aspects) / Math.min(...aspects) > 1.4) return null;
   all.sort((a, b) => a.s! - b.s!);
   const index = all.findIndex((x) => x.l === label);
   return index < 0 ? null : { index, count: all.length };
