@@ -1,5 +1,32 @@
 {
  "room": "/tmp/claude-0/-home-user-DecorateAI/14a221b5-fe87-5e5d-893b-28f9de3a49ca/scratchpad/rooms/empty_room.jpg",
+ "geometry": {
+  "W": 1024,
+  "H": 768,
+  "floorY": 518,
+  "ceilingY": null,
+  "horizonY": 292.6341463414634,
+  "cameraHeightCm": 140,
+  "ceilingHeightCm": 270,
+  "focalPx": 803.679015484155,
+  "cameraSource": "reference",
+  "obstacles": [
+   {
+    "label": "door",
+    "x": 97,
+    "y": 187,
+    "w": 150,
+    "h": 330,
+    "source": "detector"
+   }
+  ],
+  "backWallWidthCm": 636,
+  "nearZ": 237.19047503105813,
+  "wallZ": 499.2551459825811,
+  "confidence": 0.75,
+  "method": "floor line: depth+edge; camera: door height (205 cm) + assumed 140 cm camera",
+  "warnings": []
+ },
  "light": {
   "keyDir": [
    0.31317204301075263,
@@ -18,14 +45,14 @@
  "prepSeconds": 0,
  "A": {
   "seconds": 2,
-  "renderMs": 2382,
+  "renderMs": 1741,
   "counts": {
    "Columnar Tables": {
     "requested": 2,
     "instantiated": 2,
     "visible": 2
    },
-   "Torch\u00e9 Lamp": {
+   "Torché Lamp": {
     "requested": 1,
     "instantiated": 1,
     "visible": 1
@@ -41,15 +68,15 @@
   "planWarnings": []
  },
  "B": {
-  "seconds": 2,
-  "renderMs": 1726,
+  "seconds": 1,
+  "renderMs": 1239,
   "counts": {
    "Columnar Tables": {
     "requested": 3,
     "instantiated": 3,
     "visible": 3
    },
-   "Torch\u00e9 Lamp": {
+   "Torché Lamp": {
     "requested": 2,
     "instantiated": 2,
     "visible": 2

@@ -7,7 +7,7 @@
    "itemKey": "Columnar Tables",
    "name": "Columnar Tables",
    "role": "side_table",
-   "meshReference": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2.glb",
+   "meshReference": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v5.glb",
    "position": {
     "x": 0.581,
     "y": 0,
@@ -52,7 +52,7 @@
    "itemKey": "Columnar Tables",
    "name": "Columnar Tables",
    "role": "side_table",
-   "meshReference": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2.glb",
+   "meshReference": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v5.glb",
    "position": {
     "x": 2.601,
     "y": 0,
@@ -82,7 +82,7 @@
    },
    "supportSurface": "floor",
    "confidence": 0.55,
-   "visiblePx": 835,
+   "visiblePx": 829,
    "screen": {
     "x": 901,
     "y": 431,
@@ -97,7 +97,7 @@
    "itemKey": "Torché Lamp",
    "name": "Torché Lamp",
    "role": "floor_lamp",
-   "meshReference": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/f9ac12b7345c-v2.glb",
+   "meshReference": "product-meshes/dd9567b6-f8f9-4f68-9b2d-dccdf4a02ed5/f9ac12b7345c-v5.glb",
    "position": {
     "x": 2.001,
     "y": 0,
@@ -127,7 +127,7 @@
    },
    "supportSurface": "floor",
    "confidence": 0.62,
-   "visiblePx": 3634,
+   "visiblePx": 3623,
    "screen": {
     "x": 814,
     "y": 343,
@@ -142,7 +142,7 @@
    "itemKey": "Geometra Planter Pots",
    "name": "Geometra Planter Pots",
    "role": "planter",
-   "meshReference": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2.glb",
+   "meshReference": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v5.glb",
    "position": {
     "x": -1.644,
     "y": 0,
@@ -154,25 +154,25 @@
     "z": 0
    },
    "dimsCm": {
-    "w": 48.6,
+    "w": 48.7,
     "h": 75,
-    "d": 33
+    "d": 32.8
    },
    "bbox": {
     "min": [
-     -1.9358747371718645,
+     -1.9358398632000882,
      0,
-     -3.549737614976416
+     -3.5490950201790743
     ],
     "max": [
-     -1.3514587386420556,
+     -1.351493612613832,
      0.75,
-     -3.0285245823054074
+     -3.029167177102749
     ]
    },
    "supportSurface": "floor",
    "confidence": 0.62,
-   "visiblePx": 23587,
+   "visiblePx": 23627,
    "screen": {
     "x": -2,
     "y": 440,
@@ -187,7 +187,7 @@
    "itemKey": "Geometra Planter Pots",
    "name": "Geometra Planter Pots",
    "role": "planter",
-   "meshReference": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2.glb",
+   "meshReference": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v5.glb",
    "position": {
     "x": 1.64,
     "y": 0,
@@ -199,30 +199,30 @@
     "z": 0
    },
    "dimsCm": {
-    "w": 48.6,
+    "w": 48.7,
     "h": 75,
-    "d": 33
+    "d": 32.8
    },
    "bbox": {
     "min": [
-     1.3505184896642564,
+     1.3504675080928232,
      0,
-     -3.5385719030693044
+     -3.537860995199068
     ],
     "max": [
-     1.9286366004547149,
+     1.928687582026148,
      0.75,
-     -3.039690294212519
+     -3.0404012020827555
     ]
    },
    "supportSurface": "floor",
    "confidence": 0.62,
-   "visiblePx": 24069,
+   "visiblePx": 24164,
    "screen": {
     "x": 819,
     "y": 440,
     "w": 203,
-    "h": 223
+    "h": 222
    }
   }
  ],

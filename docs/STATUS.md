@@ -13,10 +13,12 @@
 - Workspace: per item "3-D model: vertices / faces · Rotate in 3-D" orbit viewer.
 - Proof on 3 real SFD products: Torché Lamp (white variant photo; revolution, 21,342 v / 42,240 f, 32.4×32.4×110 cm
   vs H 110, silhouette 94 %), Geometra Planter Pots (photo of 3 different pots — the 50×50×75 pot isolated; TripoSR,
-  33,361 v / 64,608 f, 48.6×33×75 cm vs 50×50×75, silhouette 96 %), Columnar Tables (occluded in a styled scene;
+  33,361 v / 64,608 f, 48.7×32.8×75 cm vs 50×50×75, silhouette 96 %), Columnar Tables (occluded in a styled scene;
   revolution from the authentic cut-out, 30.4×30.4×55 cm vs 30×30×55, silhouette 94 %). Room: two versions
   (5 and 6 instances, quantities exact, 0 collisions, 0 non-catalog objects), rotation strip showing 4 sides of one
-  mesh in the room. Unit 72/72. Images: `docs/acceptance/update8/`.
+  mesh in the room. Real app path: 4 pieces rendered in 3-D; 3 items excluded with a stated reason (Soluna Lamp —
+  cut-out lost part of the white base; Oliva — wall piece too deep; Alabaster — open shell), never faked.
+  Unit 72/72. Images: `docs/acceptance/update8/`.
 
 ## Added in update 7 — photorealistic scene engine (all local, $0)
 - Product understanding before placement: function, mount and allowed rooms from category + name + variant;

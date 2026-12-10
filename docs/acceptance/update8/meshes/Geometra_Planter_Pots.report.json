@@ -16,8 +16,8 @@
  },
  "mesh": {
   "status": "ready",
-  "path": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2.glb",
-  "views": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v2-views.jpg",
+  "path": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v5.glb",
+  "views": "product-meshes/c4b34735-e097-4e28-8707-40fe8ef15c61/b9900ac85eda-v5-views.jpg",
   "stats": {
    "vertices": 33361,
    "faces": 64608,
@@ -29,9 +29,9 @@
     "metalness": 0
    },
    "size_cm": {
-    "w": 48.6,
+    "w": 48.7,
     "h": 75,
-    "d": 33
+    "d": 32.8
    },
    "catalog_cm": {
     "w": 50,
@@ -40,19 +40,20 @@
    },
    "scaled_by": "catalog height",
    "deviation_pct": {
-    "w": -2.9,
+    "w": -2.6,
     "h": 0,
-    "d": -34.1
+    "d": -34.4
    },
-   "base_tilt_corrected_deg": -0.4,
+   "base_tilt_corrected_deg": 0,
+   "footprint_fill": 0.946,
    "depth_corrected": null,
    "mc_resolution": 192,
    "timings_s": {
-    "load": 4.8,
-    "triplane": 8.9,
-    "mesh": 6,
-    "texture": 17.2,
-    "total": 37.1
+    "load": 0,
+    "triplane": 8.7,
+    "mesh": 6.3,
+    "texture": 15.8,
+    "total": 31.3
    },
    "device": "cpu",
    "method": "TripoSR (stabilityai/TripoSR, MIT) single-image reconstruction; unseen sides inferred",
@@ -61,13 +62,15 @@
     "centred_rows": 0.607,
     "solid_rows": 0.995,
     "mirror_iou": 0.76,
+    "gap": 0,
     "reason": "silhouette is not rotationally symmetric"
    },
-   "source_image": "primary"
+   "source_image": "primary",
+   "mask_gap": 0
   },
   "quality": {
-   "silhouetteIoU": 0.964,
-   "colourDelta": 45.4,
+   "silhouetteIoU": 0.961,
+   "colourDelta": 45.8,
    "reasons": [],
    "estimated": "sides and back not visible in the photo are inferred by the reconstruction model (estimated geometry)"
   },

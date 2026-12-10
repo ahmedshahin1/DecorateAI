@@ -25,8 +25,8 @@
  },
  "mesh": {
   "status": "ready",
-  "path": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2.glb",
-  "views": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v2-views.jpg",
+  "path": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v5.glb",
+  "views": "product-meshes/a9ffdb22-0edc-49b4-8e06-9ca9c1e0c158/0c8b58fea5dc-v5-views.jpg",
   "stats": {
    "vertices": 21342,
    "faces": 42240,
@@ -60,6 +60,7 @@
     "centred_rows": 0.987,
     "solid_rows": 0.982,
     "mirror_iou": 0.954,
+    "gap": 0,
     "reason": null
    },
    "rings": 220,
@@ -69,7 +70,8 @@
    },
    "device": "cpu",
    "method": "surface of revolution from the photo silhouette (product is round: depth = width by symmetry; back texture mirrored)",
-   "source_image": "primary"
+   "source_image": "primary",
+   "mask_gap": 0
   },
   "quality": {
    "silhouetteIoU": 0.944,
