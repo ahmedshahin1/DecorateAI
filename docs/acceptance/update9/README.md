@@ -55,7 +55,7 @@ Full stats per product (attempts, reasons, texture, de-lighting, timings): `prod
 | `room-A-B-C.jpg` | Same room, same products, same quantities: A = 2-D composite, B = 3-D with update-8 meshes (Oliva and Alabaster had to be left out), C = 3-D with update-9 meshes (all 7 products). |
 | `rotation-strip.jpg` | One instance turned 0/90/180/270° in the room. |
 | `scene-A.json`, `scene-B.json`, `room-report.json` | Instances, positions, rotations, sizes, collisions (0), timings. |
-| `app-render-3d.jpg` | The real app path (worker job → `renderWithRealProducts`). |
+| `app-render-3d.jpg` | **The real app path** (render job through the worker → `renderWithRealProducts`) on the saved design used in update 8: Atlas Table, 2 × Nero, Soluna Lamp, Oliva Tableau (on the wall), The Imprint Vase (on the table's real top; first-time build inside the job: revolution, ready, W/D −10 %), Alabaster H50. Job completed in 363 s, `fidelity=render_3d`, 6/6 instances, 0 collisions. Warnings shown to the user: "Not shown in 3-D — Alabaster Planter Pots: … width 39.3 cm vs catalog 50 cm …" and "Approximate 3-D — Atlas Table: …". In update 8 the same design showed 4 pieces (Soluna, Oliva, Alabaster excluded). |
 
 ## Remaining defects (honest list)
 - **Alabaster H50:** the only photo of this size is 1.27× taller than wide; the catalog says H 50 D 50. Every attempt is
