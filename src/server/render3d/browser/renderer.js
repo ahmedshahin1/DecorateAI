@@ -152,9 +152,19 @@ export async function render(spec) {
   // Near-vertical soft light: darkens the floor right under and around each piece (contact / ambient occlusion
   // from the real geometry, not a painted ellipse).
   const top = new THREE.DirectionalLight(0xffffff, L.topIntensity ?? 0.35);
-  top.position.copy(centre).add(new THREE.Vector3(0.05, 12, 0.05));
+  // tilted slightly AWAY from the back wall (towards the camera): a wall-mounted piece never throws this light's
+  // shadow down the wall behind it (a near-parallel ray would draw a long column); floor contact barely moves
+  top.position.copy(centre).add(new THREE.Vector3(0, 12, -0.3));
   top.target.position.copy(centre);
   setupShadow(top, extent, 1024, 10);
+  // This light is for floor contact only: its shadow frustum stops 15 cm before the back wall (its camera's "up" is
+  // +z, towards the viewer, so "bottom" is the wall side). Grazing the wall, its coarse shadow map would print
+  // stripes below wall-mounted pieces.
+  const wallR = (spec.receivers ?? []).find((r) => r.kind === "wall");
+  if (wallR && centre.z > wallR.z) {
+    top.shadow.camera.bottom = -Math.min(extent, Math.max(0.2, centre.z - wallR.z - 0.15));
+    top.shadow.camera.updateProjectionMatrix();
+  }
   scene.add(top, top.target);
   if (L.fillIntensity) {
     const fill = new THREE.DirectionalLight(0xffffff, L.fillIntensity);
