@@ -126,10 +126,15 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
 }
 
 /** Per-axis check of a built mesh against the verified catalog size. Only verified (non-typical) values count. */
-export function checkDims(size: { w: number; h: number; d: number }, dims: Dims, tol: Tolerance, opts: { depthVerified: boolean }): { ok: boolean; errors: Record<string, { catalog: number; mesh: number; errorPct: number; tolerancePct: number; ok: boolean }> } {
+export function checkDims(
+  size: { w: number; h: number; d: number }, dims: Dims, tol: Tolerance, opts: { depthVerified: boolean; faceAnyOrientation?: boolean },
+): { ok: boolean; errors: Record<string, { catalog: number; mesh: number; errorPct: number; tolerancePct: number; ok: boolean }> } {
   const errors: Record<string, { catalog: number; mesh: number; errorPct: number; tolerancePct: number; ok: boolean }> = {};
   if (dims.approximate) return { ok: true, errors };
-  const axes: [keyof typeof size, number | null][] = [["w", dims.widthCm], ["h", dims.heightCm], ["d", opts.depthVerified ? dims.depthCm : null]];
+  let [cw, ch] = [dims.widthCm, dims.heightCm];
+  // A wall piece sized "L 100 W 70" does not say which side is up: the photo decides, the face size must match.
+  if (opts.faceAnyOrientation && cw && ch && Math.abs(size.w - ch) + Math.abs(size.h - cw) < Math.abs(size.w - cw) + Math.abs(size.h - ch)) [cw, ch] = [ch, cw];
+  const axes: [keyof typeof size, number | null][] = [["w", cw], ["h", ch], ["d", opts.depthVerified ? dims.depthCm : null]];
   let ok = true;
   for (const [k, cat] of axes) {
     if (!cat) continue;

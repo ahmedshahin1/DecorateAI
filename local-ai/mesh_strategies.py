@@ -161,6 +161,10 @@ def top_ellipse(a: np.ndarray, from_bottom: bool = False) -> float:
     # an ellipse widens quickly at first: width at k/4 must already be > 55 % of full (a cone / dome is slower)
     if k < 2 or w[max(0, k // 4)] < 0.55 * wmax:
         return 0.0
+    # b/a of a visible top ellipse is sin(camera elevation): photos are taken below ~35° (b/a < 0.6). A globe or
+    # dome seen from the side has b/a ≈ 1 — that is the product's own outline, not a rim.
+    if k / max(1.0, wmax / 2) > 0.6:
+        return 0.0
     return float(k)
 
 
@@ -246,7 +250,22 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     rl, rr = np.nan_to_num(rl), np.nan_to_num(rr)
     disagree = np.abs(rl - rr) > 0.06 * np.maximum(1, np.maximum(rl, rr))
     used_side = "both"
-    if side == "auto":
+    # Parts of a piece photographed slightly off-axis (lean, lens) have drifting centres: when the rows agree about a
+    # locally smoothed axis and the drift is small, the half-width per row is the radius — that is not occlusion.
+    win = max(9, int(0.12 * H)) | 1
+    cfill = np.where(ok, centres, np.nan)
+    cfill = np.interp(np.arange(H), np.flatnonzero(ok), cfill[ok]) if ok.any() else np.full(H, cx)
+    c_loc = ndimage.median_filter(cfill, size=win, mode="nearest")
+    hw = np.nan_to_num((right - left) / 2)
+    dis_loc = np.abs(cfill - c_loc) > np.maximum(2.0, 0.06 * hw)
+    drift = float(c_loc[ok].max() - c_loc[ok].min()) if ok.any() else 0.0
+    local_axis = side == "auto" and np.mean(disagree[ok]) > 0.12 and np.mean(dis_loc[ok]) <= 0.08 and drift <= 0.06 * float(np.nanmax(right - left) + 1)
+    if local_axis:
+        r = hw
+        rl = rr = hw
+        disagree = np.zeros(H, bool)
+        notes.append(f"axis drifts {drift:.0f} px between parts (photo lean / perspective) — radius = half-width per row")
+    elif side == "auto":
         if np.mean(disagree[ok]) > 0.12:
             # Occlusion (a neighbour in front) or a cut edge clips one side: the larger half is the product's own edge.
             r = np.maximum(rl, rr)
@@ -318,7 +337,8 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
         sn = np.sin(th)
         if used_side != "both" and 0 <= ri < H and disagree[ri]:
             sn = np.abs(sn) if rr[ri] >= rl[ri] else -np.abs(sn)
-        u = (cx + radius[k] * sn) / (W - 1)
+        c_row = float(c_loc[ri]) if local_axis and 0 <= ri < H else cx
+        u = (c_row + radius[k] * sn) / (W - 1)
         UV[k * S : (k + 1) * S, 0] = np.clip(u, 0, 1)
         UV[k * S : (k + 1) * S, 1] = 1 - rk / (H - 1)
     F = []
@@ -432,7 +452,11 @@ def _triplanar_uv(V: np.ndarray, F: np.ndarray, size: tuple[float, float, float]
     topb = axr == 1
     UV[topb, 0] = x[topb]
     UV[topb, 1] = np.where(sgr[topb] > 0, top_row, 0.02)
-    return Vu, Fu, np.clip(UV, 0, 1)
+    UV = np.clip(UV, 0, 1)
+    # weld corners that share a position and a UV (same projection): ~6× fewer vertices, seams kept
+    key = np.round(np.hstack([Vu * 1000, UV * 1e5])).astype(np.int64)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    return Vu[first], inv.reshape(-1)[Fu], UV[first]
 
 
 def hull(png: bytes, *, dims_cm: dict[str, float | None], depth_cm: float, fourfold: bool, opening: bool = False, res: int = 120,
@@ -470,7 +494,8 @@ def hull(png: bytes, *, dims_cm: dict[str, float | None], depth_cm: float, fourf
         notes.append(f"planter opening carved (wall ≈ {wall / res * Hc:.1f} cm, depth {0.75 * Hc:.0f} cm — assumed)")
     pad = np.pad(vol[::-1].astype(np.float32), 2)  # image rows go down; y up
     pad = ndimage.gaussian_filter(pad, 0.7)
-    verts, faces, _, _ = measure.marching_cubes(pad, 0.5)
+    # step 2: ~1.2 cm facets at furniture size — the silhouette is a prism, detail lives in the photo texture
+    verts, faces, _, _ = measure.marching_cubes(pad, 0.5, step_size=2)
     # (y, x, z) voxel → cm
     V = np.stack([(verts[:, 1] - 2) / nx * Wc - Wc / 2, (verts[:, 0] - 2) / ny * Hc, (verts[:, 2] - 2) / nz * Dc - Dc / 2], 1)
     F = faces[:, [0, 2, 1]].astype(np.int64)

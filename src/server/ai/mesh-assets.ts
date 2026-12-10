@@ -81,6 +81,7 @@ export type MeshStats = {
   mask_gap?: number;
   base_tilt_corrected_deg?: number;
   view?: { azimuth: number; elevation: number };
+  extended_cm?: number;
   dimension_errors?: Record<string, unknown>;
   assumed?: string[];
   notes?: string[];
@@ -144,34 +145,61 @@ export function meshDims(role: string, dims: Dims): ProductMesh["dimsCm"] {
 }
 
 /** Silhouette IoU (mesh render vs photo cut-out) from the camera the builder reports (front, or the photo's own
- *  three-quarter / elevated view), both cropped to their box and resized to 128². */
-async function silhouetteIoU(glb: Buffer, refPng: Buffer, view: { azimuth: number; elevation: number } = { azimuth: 0, elevation: 0 }): Promise<{ iou: number; colourDelta: number; front: Buffer }> {
+ *  three-quarter / elevated view), both cropped to their box and resized to 128².
+ *  `fillSpans` (round / box pieces): neighbours in front of the product leave holes and notches in its cut-out; each
+ *  row of the cut-out is compared as the span between its outer edges, so an occluder is not counted as a shape
+ *  error. `cropBottomFrac`: the part of the mesh extended below what the photo shows (assumed, reported) is left out
+ *  of the comparison. */
+async function silhouetteIoU(
+  glb: Buffer, refPng: Buffer, view: { azimuth: number; elevation: number } = { azimuth: 0, elevation: 0 }, opts: { fillSpans?: boolean; cropBottomFrac?: number } = {},
+): Promise<{ iou: number; colourDelta: number; front: Buffer; filledShare: number }> {
   const r = await render3d({
     width: 384, height: 384, camera: { kind: "orbit", azimuthDeg: view.azimuth, elevationDeg: view.elevation, fovDeg: 20 },
-    lights: { keyDir: [0.2, 0.6, 1], keyIntensity: 1.2, hemiIntensity: 1.1, topIntensity: 0 }, instances: [{ id: "p", mesh: "p", position: [0, 0, 0] }], meshes: { p: glb },
+    lights: { keyDir: [0.2, 0.6, 1], keyIntensity: 1.2, keyColor: "#ffffff", sky: "#ffffff", ground: "#9a9a9a", hemiIntensity: 1.1, topIntensity: 0 }, instances: [{ id: "p", mesh: "p", position: [0, 0, 0] }], meshes: { p: glb },
   });
-  const norm = async (png: Buffer) => {
-    const trimmed = await sharp(png).ensureAlpha().trim({ threshold: 1 }).toBuffer().catch(() => png);
-    const { data } = await sharp(trimmed).ensureAlpha().resize(128, 128, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  const N = 128;
+  const norm = async (png: Buffer, cropBottom = 0) => {
+    let trimmed = await sharp(png).ensureAlpha().trim({ threshold: 1 }).toBuffer().catch(() => png);
+    if (cropBottom > 0.01) {
+      const m = await sharp(trimmed).metadata();
+      trimmed = await sharp(trimmed).extract({ left: 0, top: 0, width: m.width!, height: Math.max(1, Math.round(m.height! * (1 - cropBottom))) }).toBuffer();
+    }
+    const { data } = await sharp(trimmed).ensureAlpha().resize(N, N, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
     return data;
   };
-  const a = await norm(r.image), b = await norm(refPng);
+  const a = await norm(r.image, opts.cropBottomFrac ?? 0), b = await norm(refPng);
+  const inA = (i: number) => a[i * 4 + 3]! > 128;
+  const realB = (i: number) => b[i * 4 + 3]! > 128;
+  const inB = new Uint8Array(N * N);
+  let filled = 0, real = 0;
+  for (let y = 0; y < N; y++) {
+    let x0 = -1, x1 = -1;
+    for (let x = 0; x < N; x++) if (realB(y * N + x)) (x0 < 0 && (x0 = x), (x1 = x));
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      inB[i] = realB(i) ? 1 : opts.fillSpans && x0 >= 0 && x >= x0 && x <= x1 ? 2 : 0;
+      if (inB[i] === 1) real++;
+      if (inB[i] === 2) filled++;
+    }
+  }
   let inter = 0, uni = 0, n = 0;
   const ca: [number, number, number] = [0, 0, 0], cb: [number, number, number] = [0, 0, 0];
-  for (let i = 0; i < 128 * 128; i++) {
-    const x = a[i * 4 + 3]! > 128, y = b[i * 4 + 3]! > 128;
+  for (let i = 0; i < N * N; i++) {
+    const x = inA(i), y = inB[i]! > 0;
     if (x && y) {
       inter++;
-      n++;
-      for (let c = 0; c < 3; c++) {
-        ca[c as 0] += a[i * 4 + c]!;
-        cb[c as 0] += b[i * 4 + c]!;
+      if (inB[i] === 1) {
+        n++;
+        for (let c = 0; c < 3; c++) {
+          ca[c as 0] += a[i * 4 + c]!;
+          cb[c as 0] += b[i * 4 + c]!;
+        }
       }
     }
     if (x || y) uni++;
   }
   const colourDelta = n ? Math.sqrt([0, 1, 2].reduce((s, c) => s + ((ca[c]! - cb[c]!) / n) ** 2, 0)) : 255;
-  return { iou: uni ? inter / uni : 0, colourDelta, front: r.image };
+  return { iou: uni ? inter / uni : 0, colourDelta, front: r.image, filledShare: real ? filled / (real + filled) : 0 };
 }
 
 type Built = { glb: Buffer; stats: MeshStats; texture: Buffer; input: Buffer };
@@ -191,12 +219,20 @@ async function build(c: Candidate, png: Buffer, dims: ProductMesh["dimsCm"], mat
 
 /** Validation of one built candidate: identity (silhouette from the builder's view), verified dimensions per axis
  *  with the shape class's tolerance, topology (gaps, open shells), wall flatness, round-plan plausibility. */
-async function validate(b: Built, refPng: Buffer, cls: ShapeClass, c: Candidate, input: { role: string; dims: Dims }, dims: ProductMesh["dimsCm"]) {
-  const tol = TOLERANCE[c.strategy === "triposr" ? "organic" : cls];
-  const sil = await silhouetteIoU(b.glb, refPng, b.stats.view ?? { azimuth: 0, elevation: 0 });
+async function validate(b: Built, refPng: Buffer, cls: ShapeClass, c: Candidate, input: { role: string; dims: Dims; variantLabel?: string | null }, dims: ProductMesh["dimsCm"]) {
+  // Size tolerance belongs to the product's shape class, whatever the method; image-to-3D gets its own silhouette bar.
+  const tol = { ...TOLERANCE[cls], iou: c.strategy === "triposr" ? Math.min(TOLERANCE[cls].iou, TOLERANCE.organic.iou) : TOLERANCE[cls].iou };
+  const ext = b.stats.extended_cm ?? 0;
+  const sil = await silhouetteIoU(b.glb, refPng, b.stats.view ?? { azimuth: 0, elevation: 0 }, {
+    fillSpans: cls === "round" || cls === "box", cropBottomFrac: ext > 0 ? ext / Math.max(1, b.stats.size_cm.h) : 0,
+  });
   const reasons: string[] = [];
   if (sil.iou < tol.iou) reasons.push(`silhouette matches the product photo only ${Math.round(sil.iou * 100)}% (needs ≥ ${Math.round(tol.iou * 100)}%)`);
-  const dc = checkDims(b.stats.size_cm, input.dims, tol, { depthVerified: !!input.dims.depthCm && cls !== "wall_flat" && cls !== "wall_halfround" });
+  if (sil.filledShare > 0.25) reasons.push(`over a quarter of the product is hidden in this photo (${Math.round(sil.filledShare * 100)}%)`);
+  const dc = checkDims(b.stats.size_cm, input.dims, tol, {
+    depthVerified: !!input.dims.depthCm && cls !== "wall_flat" && cls !== "wall_halfround",
+    faceAnyOrientation: cls === "wall_flat" && !/\bH\s*\d/i.test(input.variantLabel ?? ""),
+  });
   for (const [k, e] of Object.entries(dc.errors))
     if (!e.ok) reasons.push(`${({ w: "width", h: "height", d: "depth" } as Record<string, string>)[k]} ${e.mesh} cm vs catalog ${e.catalog} cm (${e.errorPct > 0 ? "+" : ""}${e.errorPct}%, tolerance ±${e.tolerancePct}%)`);
   if ((b.stats.mask_gap ?? 0) > 0.01) reasons.push(`the cut-out is missing part of the product (${Math.round((b.stats.mask_gap ?? 0) * 100)}% of its height empty)`);

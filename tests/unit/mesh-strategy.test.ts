@@ -84,3 +84,11 @@ describe("variantSizeRank", () => {
     expect(variantSizeRank("Size: H 50cm D 50cm", sib)).toEqual({ index: 0, count: 4 });
   });
 });
+
+describe("checkDims for wall pieces", () => {
+  it("accepts a portrait panel for a face size given without an explicit height", () => {
+    const d = dims(100, 70, null);
+    expect(checkDims({ w: 70, h: 100, d: 3 }, d, TOLERANCE.wall_flat, { depthVerified: false, faceAnyOrientation: true }).ok).toBe(true);
+    expect(checkDims({ w: 70, h: 100, d: 3 }, d, TOLERANCE.wall_flat, { depthVerified: false }).ok).toBe(false);
+  });
+});

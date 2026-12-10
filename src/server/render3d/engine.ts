@@ -167,7 +167,8 @@ export async function renderProductViews(glb: Buffer, size = 512): Promise<{ nam
       width: size,
       height: size,
       camera: { kind: "orbit", azimuthDeg: v.azimuthDeg, elevationDeg: v.elevationDeg, fovDeg: 30 },
-      lights: { keyDir: [0.5, 0.9, 0.7], keyIntensity: 1.8, hemiIntensity: 1.0, topIntensity: 0.25, envIntensity: 0.6 },
+      // neutral studio light (white key, grey ground bounce): the sheet shows the material as photographed
+      lights: { keyDir: [0.5, 0.9, 0.7], keyIntensity: 1.5, keyColor: "#ffffff", sky: "#ffffff", ground: "#9a9a9a", hemiIntensity: 1.0, topIntensity: 0.25, envIntensity: 0.6 },
       receivers: [{ kind: "floor", y: 0, opacity: 0.3 }],
       instances: [{ id: "p", mesh: "p", position: [0, 0, 0] }],
       meshes: { p: glb },
