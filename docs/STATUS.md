@@ -18,7 +18,7 @@
   (5 and 6 instances, quantities exact, 0 collisions, 0 non-catalog objects), rotation strip showing 4 sides of one
   mesh in the room. Real app path: 4 pieces rendered in 3-D; 3 items excluded with a stated reason (Soluna Lamp —
   cut-out lost part of the white base; Oliva — wall piece too deep; Alabaster — open shell), never faked.
-  Unit 72/72. Images: `docs/acceptance/update8/`.
+  Unit 79/79, typecheck, lint (0 errors), build and e2e pass. Images: `docs/acceptance/update8/`.
 
 ## Added in update 7 — photorealistic scene engine (all local, $0)
 - Product understanding before placement: function, mount and allowed rooms from category + name + variant;
