@@ -291,6 +291,17 @@ def reconstruct(
 # half the silhouette width. Faster and far more faithful than a learned guess of the unseen depth for such objects.
 # Used only when the product is described as round AND the silhouette passes a symmetry test.
 # ---------------------------------------------------------------------------------------------------------------
+def mask_gap(rgba_png: bytes) -> float:
+    """Fraction of the cut-out's height with no product pixels: a horizontal gap means part of the product (e.g. a white
+    base against a white wall) was lost by segmentation, so any mesh built from it would be broken in two."""
+    a = np.asarray(Image.open(io.BytesIO(rgba_png)).convert("RGBA"))[..., 3] > 127
+    ys = np.nonzero(a.any(axis=1))[0]
+    if len(ys) == 0:
+        return 1.0
+    rows = a[ys.min() : ys.max() + 1].sum(axis=1)
+    return round(float(np.mean(rows < max(2, 0.02 * a.shape[1]))), 4)
+
+
 def axisymmetry(rgba_png: bytes) -> dict[str, Any]:
     a = np.asarray(Image.open(io.BytesIO(rgba_png)).convert("RGBA"))[..., 3] > 127
     ys, xs = np.nonzero(a)
@@ -306,9 +317,10 @@ def axisymmetry(rgba_png: bytes) -> dict[str, Any]:
     solid = float(np.mean([n / (r - l + 1) >= 0.9 for _, l, r, n in used]))
     mirror = a[:, ::-1]
     iou = float((a & mirror).sum() / max(1, (a | mirror).sum()))
-    ok = centred >= 0.85 and solid >= 0.85 and iou >= 0.88
-    return {"ok": ok, "centred_rows": round(centred, 3), "solid_rows": round(solid, 3), "mirror_iou": round(iou, 3),
-            "reason": None if ok else "silhouette is not rotationally symmetric"}
+    gap = mask_gap(rgba_png)
+    ok = centred >= 0.85 and solid >= 0.85 and iou >= 0.88 and gap <= 0.01
+    return {"ok": ok, "centred_rows": round(centred, 3), "solid_rows": round(solid, 3), "mirror_iou": round(iou, 3), "gap": gap,
+            "reason": None if ok else "silhouette has a gap (part of the product missing)" if gap > 0.01 else "silhouette is not rotationally symmetric"}
 
 
 def revolve(rgba_png: bytes, *, dims_cm: dict[str, float | None] | None = None, segments: int = 96, max_rings: int = 220,

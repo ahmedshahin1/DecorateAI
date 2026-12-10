@@ -625,4 +625,4 @@ async function renderWithRealProducts(
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
-const RENDER_WARNING = /^(No clean product photo to place|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;
+const RENDER_WARNING = /^(No clean product photo to place|Not shown in 3-D|2D Preview|No render:|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;

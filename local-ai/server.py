@@ -185,7 +185,7 @@ _recon_lock = threading.Lock()
 @app.post("/reconstruct3d")
 def reconstruct3d(req: Reconstruct3DRequest):
     """Image-to-3D for one product cut-out. Single-flight: one reconstruction at a time."""
-    from reconstruct3d import axisymmetry, reconstruct, revolve
+    from reconstruct3d import axisymmetry, mask_gap, reconstruct, revolve
 
     try:
         raw = base64.b64decode(req.image_b64.split(",")[-1], validate=False)
@@ -211,6 +211,7 @@ def reconstruct3d(req: Reconstruct3DRequest):
             if sym is not None:
                 res["stats"]["symmetry"] = sym
         res["stats"]["source_image"] = "primary" if use_revolve or not req.fallback_image_b64 else "fallback"
+        res["stats"]["mask_gap"] = mask_gap(raw)
     b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
     return {"glb_b64": b64(res["glb"]), "input_b64": b64(res["input_png"]), "texture_b64": b64(res["texture_png"]), "stats": res["stats"]}
 

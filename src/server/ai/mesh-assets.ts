@@ -28,7 +28,7 @@ import type { Dims } from "@/server/catalog/product-dims";
 import { render3d, renderProductViews } from "@/server/render3d/engine";
 import { postJson } from "./local-engine";
 
-export const MESH_PIPELINE_VERSION = 4;
+export const MESH_PIPELINE_VERSION = 5;
 
 export type MeshStatus = "ready" | "needs_review" | "failed";
 export type ProductMesh = {
@@ -63,6 +63,7 @@ export type MeshStats = {
   symmetry?: { ok: boolean; centred_rows: number; solid_rows: number; mirror_iou: number; reason: string | null };
   source_image?: "primary" | "fallback";
   footprint_fill?: number;
+  mask_gap?: number;
   base_tilt_corrected_deg?: number;
 };
 export type MeshQuality = { silhouetteIoU: number; colourDelta: number; reasons: string[]; estimated: string };
@@ -210,6 +211,10 @@ export async function getProductMesh(input: {
   // Open shell (the back never built): the top-down footprint does not close.
   if (j.stats.footprint_fill !== undefined && j.stats.footprint_fill < 0.85)
     reasons.push(`open shell — the back of the product was not reconstructed (closed footprint ${Math.round(j.stats.footprint_fill * 100)}%)`);
+  // A horizontal gap in the cut-out means segmentation lost part of the product (a white base on a white wall):
+  // the mesh would be in two pieces with nothing joining them.
+  if ((j.stats.mask_gap ?? 0) > 0.01)
+    reasons.push(`the product cut-out is missing part of the product (${Math.round((j.stats.mask_gap ?? 0) * 100)}% of its height is empty), so the 3-D model would be broken in two`);
   // Wall pieces are flat.
   if (["wall_art", "mirror"].includes(input.role) && j.stats.size_cm.d > Math.max(20, 0.35 * j.stats.size_cm.w))
     reasons.push(`a wall piece reconstructed ${j.stats.size_cm.d} cm deep (flat product expected)`);
