@@ -264,17 +264,36 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("window-all-closed", () => app.quit());
+  // Closing from the OS (logoff/shutdown, kill): the same clean stop as File → Quit.
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => app.quit());
   // Graceful shutdown: stop the engine, the web server and the worker, then close the database (flushes writes).
   app.on("before-quit", (e) => {
     if (quitting || !runtime) return;
     e.preventDefault();
     quitting = true;
-    // app.exit can leave the process alive when a helper (GPU/zygote) hangs; the data is already flushed, so end it.
-    const done = () => (app.exit(0), setTimeout(() => process.exit(0), 3000).unref());
-    const timer = setTimeout(done, 12_000);
-    runtime
-      .stop()
+    // 1) Write the login cookies and page storage to disk while the app is still fully alive.
+    // 2) Stop the engine, web server and worker; close the database (flushes writes).
+    // 3) End the process in the same tick. After step 2 the main thread can stall (seen with software rendering),
+    //    and Chromium's own teardown (app.exit) can hang for minutes, so nothing asynchronous is left after it.
+    const s = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.session : session.defaultSession;
+    const end = () => {
+      // The app's own Chromium helpers (GPU, renderers, utilities) are ended too, so none is left orphaned.
+      try {
+        for (const m of app.getAppMetrics()) if (m.pid !== process.pid) process.kill(m.pid, "SIGKILL");
+      } catch {
+        /* already gone */
+      }
+      process.reallyExit(0);
+    };
+    const hard = setTimeout(() => (log("[desktop] stop timed out"), end()), 15_000);
+    Promise.race([Promise.all([s.cookies.flushStore(), Promise.resolve(s.flushStorageData())]), new Promise((r) => setTimeout(r, 2000))])
+      .catch(() => {})
+      .then(() => runtime.stop())
       .catch((err) => log(`[desktop] stop: ${err.message}`))
-      .finally(() => (clearTimeout(timer), log("[desktop] stopped cleanly"), done()));
+      .finally(() => {
+        clearTimeout(hard);
+        log("[desktop] stopped cleanly");
+        end();
+      });
   });
 }
