@@ -17,10 +17,11 @@ on:
       - ".github/workflows/desktop.yml"
 permissions:
   contents: write
-# A newer push supersedes an older run on the same branch (saves the long Windows test; releases come from the newest).
+# One run at a time per branch; the newest push waits for the running one.
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue instead of cancel: the packaged Windows test takes a while and must be allowed to finish.
+  cancel-in-progress: false
 jobs:
   build:
     strategy:
@@ -110,7 +111,7 @@ jobs:
   release:
     needs: [build, e2e-windows]
     # A failed Windows test does not hide the build: the result is stated in the release notes instead.
-    if: ${{ always() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -131,7 +132,9 @@ jobs:
           # Every build gets its own tag (v<version>-build.<run>), so earlier releases stay downloadable (rollback).
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-build.{1}', steps.ver.outputs.version, github.run_number) }}
           name: Decorate AI desktop ${{ github.ref_type == 'tag' && github.ref_name || format('{0} (build {1})', steps.ver.outputs.version, github.run_number) }}
-          make_latest: true
+          # Only a build whose packaged Windows test passed becomes "latest"; anything else is a pre-release.
+          make_latest: ${{ needs.e2e-windows.result == 'success' }}
+          prerelease: ${{ needs.e2e-windows.result != 'success' }}
           body: |
             Decorate AI ${{ steps.ver.outputs.version }} — standalone desktop prototype. Everything runs on your computer: no API keys, no paid services, room photos stay on this PC.
 
