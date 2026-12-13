@@ -12,6 +12,8 @@ import type { Candidate } from "@/server/services/catalog";
 import { formatMoney } from "@/lib/currency";
 import type { Dict, Locale } from "@/lib/i18n";
 import { MeshViewer } from "./mesh-viewer";
+import { RoomEditor3d, editorInputFrom, type EditorPiece } from "./room-editor-3d";
+import { saveBytes, saveExport, savePdf } from "@/lib/desktop";
 
 type T = Dict["ws"];
 type Item = NonNullable<RoomState["current"]>["items"][number];
@@ -190,7 +192,30 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
 
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className={`space-y-4 ${tab === "design" ? "" : "hidden lg:block"}`}>
-          <Canvas state={state} t={t} busy={busy} onRender={(style) => edit({ action: "render", idempotencyKey: newKey(), style })} />
+          <Canvas
+            state={state}
+            t={t}
+            locale={locale}
+            busy={busy}
+            onRender={(mode) => edit({ action: "render", idempotencyKey: newKey(), style: "products", mode })}
+            onSaveScene={async (pieces) => {
+              if (!cur) return;
+              const r = await callJson<{ versionId: string }>(`/api/designs/${cur.id}`, {
+                method: "POST",
+                body: JSON.stringify({ action: "scene", pieces: pieces.map((p) => ({ productId: p.productId, position: p.position, rotationY: p.rotationY, support: p.support })) }),
+              });
+              await refresh(r.versionId);
+            }}
+            onExport={(fmt) =>
+              run(async () => {
+                if (!cur) return;
+                const path = `/api/designs/${cur.id}/export?format=${fmt}`;
+                const name = `decorate-v${cur.version_number}${fmt === "before_after" ? "-before-after.jpg" : fmt === "csv" ? "-products.csv" : fmt === "png" ? ".png" : fmt === "jpeg" ? ".jpg" : "-quote.pdf"}`;
+                const saved = fmt === "quote" ? await savePdf(path, name) : await saveExport(path, name);
+                if (saved) setToast(`${t.exported}: ${saved}`);
+              })
+            }
+          />
           {cur && <BudgetSummary cur={cur} t={t} money={money} />}
           <Versions state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
         </div>
@@ -239,9 +264,12 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   );
 }
 
-function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: boolean; onRender: (style: "products") => void }) {
+function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { state: RoomState; t: T; locale: Locale; busy: boolean; onRender: (mode: "3d" | "2d_preview") => void; onSaveScene: (pieces: EditorPiece[]) => Promise<void>; onExport: (fmt: "png" | "jpeg" | "before_after" | "csv" | "quote") => void }) {
   const cur = state.current;
   const [compare, setCompare] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editorInput = useMemo(() => (cur ? editorInputFrom(cur) : null), [cur]);
+  const renderError = (cur?.image_meta as { render_error?: { kind?: string; reason?: string } } | null)?.render_error;
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
   const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
@@ -249,7 +277,17 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
   const job = state.active_job;
   return (
     <section className="panel overflow-hidden">
-      <div className="relative bg-[#ece6db]">
+      {editing && editorInput ? (
+        <RoomEditor3d
+          key={editorInput.versionId}
+          input={editorInput}
+          labels={{ glb: t.edGlb, save: t.edSave, saving: t.edSaving, undo: t.edUndo, redo: t.edRedo, rotL: t.edRotL, rotR: t.edRotR, dup: t.edDup, del: t.edDel, close: t.edClose, hint: t.edHint, overlap: t.edOverlap, outside: t.edOutside, noSel: t.edNoSel, saved: t.edSaved, pieces: t.edPieces }}
+          onSave={onSaveScene}
+          onClose={() => setEditing(false)}
+          onExportGlb={(glb) => saveBytes(glb, "room-layout.glb", "model/gltf-binary")}
+        />
+      ) : (
+      <div className="relative bg-line/40">
         {!before && !after && <div className="flex aspect-[4/3] items-center justify-center p-8 text-center text-muted">{t.start}</div>}
         {compare && before && after ? (
           <div className="grid grid-cols-2 gap-px">
@@ -266,9 +304,16 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
           </div>
         )}
       </div>
+      )}
       <div className="space-y-2 p-3 text-xs">
         {cur?.image_status === "stale" && <Banner tone="warn">{t.staleImage}</Banner>}
-        {cur?.image_status === "failed" && <Banner tone="danger">{t.failedImage}</Banner>}
+        {cur?.image_status === "failed" && renderError?.kind === "3d_unavailable" && (
+          <div className="rounded border border-danger/40 bg-danger/5 px-3 py-2 text-danger" role="alert" data-testid="render3d-failed">
+            <strong>{t.render3dFailed}</strong> — {renderError.reason} {t.render3dFailedNote}{" "}
+            <a className="underline" href={`/${locale}/settings`}>{t.openSettings}</a>
+          </div>
+        )}
+        {cur?.image_status === "failed" && renderError?.kind !== "3d_unavailable" && <Banner tone="danger">{t.failedImage}</Banner>}
         {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
         {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
@@ -283,10 +328,35 @@ function Canvas({ state, t, busy, onRender }: { state: RoomState; t: T; busy: bo
         {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
-            <button className="btn btn-primary btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
+            <button className="btn btn-primary btn-sm" onClick={() => onRender("3d")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
           )}
           {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
-            <button className="btn btn-ghost btn-sm" onClick={() => onRender("products")} disabled={busy} data-testid="render-products-btn">{t.renderProducts}</button>
+            <>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("3d")} disabled={busy} data-testid="render-products-btn">{t.render3dBtn}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("2d_preview")} disabled={busy} title={t.preview2dTitle} data-testid="render-2d-btn">{t.preview2d}</button>
+            </>
+          )}
+          {cur && !job && (
+            <button className="btn btn-ghost btn-sm" onClick={() => setEditing((e) => !e)} disabled={!editorInput} title={editorInput ? undefined : t.edUnavailable} data-testid="edit-3d-btn">{t.editIn3d}</button>
+          )}
+          {cur && (
+            <select
+              className="input w-auto py-1 text-xs"
+              aria-label={t.exports}
+              value=""
+              data-testid="export-select"
+              onChange={(e) => {
+                const v = e.target.value as "png" | "jpeg" | "before_after" | "csv" | "quote";
+                if (v) onExport(v);
+              }}
+            >
+              <option value="">{t.exports}…</option>
+              {after && cur.image_status !== "failed" && <option value="png">{t.exportPng}</option>}
+              {after && cur.image_status !== "failed" && <option value="jpeg">{t.exportJpeg}</option>}
+              {after && before && cur.image_status !== "failed" && <option value="before_after">{t.exportBeforeAfter}</option>}
+              <option value="csv">{t.exportCsv}</option>
+              <option value="quote">{t.exportQuote}</option>
+            </select>
           )}
           {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
           <span className="ms-auto text-muted">{t.planner}: {state.ai.planner} · {t.image}: {state.ai.image}</span>

@@ -18,7 +18,7 @@ import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
 import { engine3dStatus, getProductMesh, RENDERABLE } from "../mesh-assets";
-import { buildScene, renderRoom3d, type SceneInstance, type SceneMesh } from "@/server/render3d/room-scene";
+import { aabb, buildScene, renderRoom3d, type SceneInstance, type SceneMesh } from "@/server/render3d/room-scene";
 import { assetVariant, fitsRoom, productSemantics } from "@/server/catalog/product-semantics";
 import { env } from "@/config/env";
 import { parseMajorToMinor } from "@/lib/currency";
@@ -277,6 +277,32 @@ export type RenderStyle = "products";
 /** A requested 3-D render could not be produced. Never replaced by a 2-D picture (that is a separate, explicit mode). */
 export class Render3dUnavailable extends Error {}
 
+/** Positions the user set in the interactive 3-D editor, per product (one entry per physical piece). */
+export type SceneEdits = { instances: { productId: string; position: { x: number; y: number; z: number }; rotationY: number; support?: string }[]; savedAt?: string };
+
+/** Replaces the automatic placement of every product the user arranged in the 3-D editor (pieces of other products keep the automatic layout). */
+export function applySceneEdits(inst: SceneInstance[], edits: SceneEdits | null): SceneInstance[] {
+  if (!edits?.instances?.length) return inst;
+  const byProduct = new Map<string, SceneEdits["instances"]>();
+  for (const e of edits.instances) byProduct.set(e.productId, [...(byProduct.get(e.productId) ?? []), e]);
+  const out: SceneInstance[] = [];
+  const done = new Set<string>();
+  for (const s of inst) {
+    const list = byProduct.get(s.productId);
+    if (!list) {
+      out.push(s);
+      continue;
+    }
+    if (done.has(s.productId)) continue;
+    done.add(s.productId);
+    list.forEach((e, k) => {
+      const position = { x: +e.position.x.toFixed(3), y: +e.position.y.toFixed(3), z: +e.position.z.toFixed(3) };
+      out.push({ ...s, instanceId: `${s.itemKey}#${k}`, position, rotation: { x: 0, y: +e.rotationY.toFixed(1), z: 0 }, bbox: aabb(position, s.dimsCm, e.rotationY), supportSurface: e.support ?? s.supportSurface, confidence: s.confidence });
+    });
+  }
+  return out;
+}
+
 export async function renderVersion(job: JobRow, versionId: string, style: RenderStyle = "products", mode: "3d" | "2d_preview" = "3d"): Promise<Record<string, unknown>> {
   const provider = getImageProvider();
   const version = await getVersion(versionId);
@@ -459,6 +485,7 @@ async function renderWithRealProducts(
   let r3d: { image: Buffer; instances: SceneInstance[]; collisions: unknown[]; light: unknown; ms: number; excluded: string[]; meshes: Record<string, unknown> } | null = null;
   const tried: string[] = [];
   const approx: string[] = [];
+  let editorNote: string | null = null;
   const st3d = !want3d ? { ok: false, reason: "2D Preview chosen" } : env().RENDER_3D === "off" ? { ok: false, reason: "disabled (RENDER_3D=off)" } : await engine3dStatus();
   if (want3d && !st3d.ok) throw new Render3dUnavailable(st3d.reason ?? "local AI engine not running");
   if (st3d.ok) {
@@ -501,7 +528,9 @@ async function renderWithRealProducts(
         last = [96, "Rendering the room in 3-D (camera, light, shadows)"];
         await reportProgress(job.id, last[0], last[1]);
         const plan3d = planPlacement(geometry, inputs.filter((i) => meshes.has(i.key)));
-        const inst = buildScene(geometry, plan3d, meshes, { seed: versionNumber });
+        const edits = (await q1<{ scene_edits: SceneEdits | null }>("select scene_edits from design_versions where id=$1", [versionId]))?.scene_edits ?? null;
+        const inst = applySceneEdits(buildScene(geometry, plan3d, meshes, { seed: versionNumber }), edits);
+        if (edits?.instances?.length) editorNote = `Layout from the 3-D editor: ${edits.instances.length} piece${edits.instances.length === 1 ? "" : "s"} placed by you.`;
         const r = await renderRoom3d(room, geometry, inst, meshes, { shadowMap: QUALITY[await qualityPreset()].shadowMap });
         plan = plan3d;
         r3d = { ...r, excluded, meshes: meshInfo };
@@ -525,7 +554,7 @@ async function renderWithRealProducts(
   let model = r3d ? "three.js (WebGL) + reconstructed catalog meshes" : "compositor";
   let providerId = r3d ? "render3d" : "compositor";
   let exact = true;
-  const extraWarnings: string[] = r3d ? [...r3d.excluded.map((x) => `Not shown in 3-D — ${x}.`), ...approx.map((x) => `Approximate 3-D — ${x}.`)] : [];
+  const extraWarnings: string[] = r3d ? [...r3d.excluded.map((x) => `Not shown in 3-D — ${x}.`), ...approx.map((x) => `Approximate 3-D — ${x}.`), ...(editorNote ? [editorNote] : [])] : [];
   let scene: Awaited<ReturnType<typeof renderScene>> | null = null;
   if (engine.ok) {
     // A CPU engine pass can take minutes: keep the job's lease alive between progress steps.
@@ -595,6 +624,13 @@ async function renderWithRealProducts(
     engine: "planner-v1",
     geometry: {
       floor_y: geometry.floorY,
+      // camera of the photo (the interactive 3-D editor uses the same projection as the renderer)
+      width: geometry.W,
+      height: geometry.H,
+      focal_px: +geometry.focalPx.toFixed(2),
+      horizon_y_exact: +geometry.horizonY.toFixed(2),
+      camera_height_exact_cm: +geometry.cameraHeightCm.toFixed(2),
+      near_z_cm: Math.round(geometry.nearZ),
       horizon_y: Math.round(geometry.horizonY),
       camera_height_cm: Math.round(geometry.cameraHeightCm),
       camera_source: geometry.cameraSource,
@@ -661,4 +697,4 @@ async function renderWithRealProducts(
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
-const RENDER_WARNING = /^(No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;
+const RENDER_WARNING = /^(No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Layout from the 3-D editor|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;

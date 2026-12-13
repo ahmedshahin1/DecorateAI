@@ -1,3 +1,4 @@
+import { ConfirmSubmit, ProjectImport, ProjectTools } from "@/components/projects/project-tools";
 import Link from "next/link";
 import { DEFAULT_MARKET } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
@@ -32,7 +33,10 @@ export default async function Projects({ params }: { params: Promise<{ locale: s
       <section>
         <div className="mb-6 flex items-baseline justify-between gap-4">
           <h1 className="text-3xl">{t.projects.title}</h1>
-          <span className="text-sm text-muted" data-testid="credits">{usage.available} {t.ws.credits}</span>
+          <span className="flex items-center gap-3">
+            <ProjectImport locale={locale} />
+            <span className="text-sm text-muted" data-testid="credits">{usage.available} {t.ws.credits}</span>
+          </span>
         </div>
         {projects.length === 0 && <p className="text-muted">{t.projects.empty}</p>}
         {/* Designers: projects are grouped by client. */}
@@ -46,11 +50,12 @@ export default async function Projects({ params }: { params: Promise<{ locale: s
                 <div>
                   <h2 className="text-xl">{p.name}</h2>
                   {p.client_name && <p className="text-sm text-muted">{p.client_name}</p>}
+                  <ProjectTools projectId={p.id} name={p.name} locale={locale} />
                 </div>
                 <form action={deleteProjectAction}>
                   <input type="hidden" name="project_id" value={p.id} />
                   <input type="hidden" name="locale" value={locale} />
-                  <button className="text-xs text-muted hover:text-danger">{t.ws.remove}</button>
+                  <ConfirmSubmit label={t.ws.remove} testId="project-delete" question={locale === "ar" ? `حذف المشروع «${p.name}» بكل غرفه ونسخه وصوره؟ لا يمكن التراجع. صدّر نسخة احتياطية أولًا إن أردت.` : `Delete the project "${p.name}" with all its rooms, versions and photos? This cannot be undone — export a backup first if you may need it.`} />
                 </form>
               </div>
               <ul className="mt-4 divide-y divide-line border-t border-line">

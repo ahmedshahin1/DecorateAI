@@ -151,6 +151,37 @@ export async function changeQuantity(user: CurrentUser, versionId: string, itemI
   return deriveVersion(parent, user.id, items.map((i) => (i.id === itemId ? { ...i, quantity } : i)), `Set ${target.name_snapshot} quantity to ${quantity}`);
 }
 
+/**
+ * Saves the layout from the interactive 3-D editor as a new version. Duplicated or deleted pieces change the
+ * product quantities (and so the budget); a product whose last piece was deleted leaves the design.
+ */
+export async function saveSceneEdits(user: CurrentUser, versionId: string, pieces: { productId: string; position: { x: number; y: number; z: number }; rotationY: number; support?: string }[]): Promise<VersionRow> {
+  await assertVersionAccess(user, versionId);
+  const parent = (await getVersion(versionId))!;
+  const items = await getItems(versionId);
+  const count = new Map<string, number>();
+  for (const p of pieces) count.set(p.productId, (count.get(p.productId) ?? 0) + 1);
+  const unknown = [...count.keys()].filter((id) => !items.some((i) => i.product_id === id));
+  if (unknown.length) throw new HttpError(422, "The layout contains a product that is not in this design");
+  for (const [, n] of count) if (n > 20) throw new HttpError(422, "At most 20 pieces of one product");
+  const changes: string[] = [];
+  const next = items.flatMap((i) => {
+    if (!i.product_id) return [i];
+    const n = count.get(i.product_id) ?? 0;
+    // Products that were not in the rendered scene (added after it) are not in the editor: keep them as they are.
+    const inScene = pieces.length && (count.has(i.product_id) || (parent.image_meta as { placement?: { scene_instances?: { productId?: string }[] } } | null)?.placement?.scene_instances?.some((s) => s.productId === i.product_id));
+    if (!inScene) return [i];
+    if (n === 0) {
+      changes.push(`removed ${i.name_snapshot}`);
+      return [];
+    }
+    if (n !== i.quantity) changes.push(`${i.name_snapshot} × ${n}`);
+    return [{ ...i, quantity: n }];
+  });
+  const edits = { instances: pieces.map((p) => ({ productId: p.productId, position: p.position, rotationY: p.rotationY, support: p.support })), savedAt: new Date().toISOString() };
+  return deriveVersion(parent, user.id, next, `Arranged in 3-D${changes.length ? ` (${changes.join(", ")})` : ""}`, [], undefined, edits);
+}
+
 export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string, style: "products" = "products", mode: "3d" | "2d_preview" = "3d") {
   const access = await assertVersionAccess(user, versionId);
   return enqueueJob({ kind: "render", userId: user.id, roomId: access.room_id, versionId, payload: { versionId, style, mode }, idempotencyKey: `render:${style}:${mode}:${versionId}:${idempotencyKey}` });

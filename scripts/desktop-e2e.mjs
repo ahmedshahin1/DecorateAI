@@ -1,0 +1,262 @@
+/**
+ * End-to-end test of the PACKAGED desktop app (the real Electron executable, not the dev server), driven with
+ * Playwright's Electron support. Starts from an empty data folder, like a fresh install:
+ *
+ *   1. first launch → setup wizard (hardware check, sizes) → in-app install of the local AI engine (verified
+ *      downloads) → engine running
+ *   2. owner account → Settings (engine state, verify files, stop/start) → 3-D Assets (build one product's model
+ *      through the preparation queue, interactive viewer)
+ *   3. project → room photo → chat → real catalog design → 3-D render (or an explicit, reported failure)
+ *   4. exports through the native save dialog (CSV, quote PDF), project backup
+ *   5. quit → the engine process is gone
+ *
+ * Usage: node scripts/desktop-e2e.mjs <path to Decorate AI executable> <output dir> [--skip-install-if-present]
+ * Writes <out>/report.json and screenshots. Exit code 0 only if every required step passed.
+ */
+import { _electron as electron } from "@playwright/test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const exe = resolve(process.argv[2] ?? "");
+const out = resolve(process.argv[3] ?? "desktop-e2e-out");
+const dataDir = process.env.DECORATE_USER_DATA || mkdtempSync(join(tmpdir(), "decorate-e2e-"));
+const fixture = resolve(process.env.ROOM_FIXTURE ?? "tests/e2e/fixtures/room.jpg");
+mkdirSync(out, { recursive: true });
+const steps = [];
+const t0 = Date.now();
+const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(5)} s] ${m}`);
+const report = () => writeFileSync(join(out, "report.json"), JSON.stringify({ exe, dataDir, platform: process.platform, arch: process.arch, steps, totalSeconds: (Date.now() - t0) / 1000 }, null, 2));
+async function step(name, fn, { required = true } = {}) {
+  const s = Date.now();
+  log(`▶ ${name}`);
+  try {
+    const detail = await fn();
+    steps.push({ name, ok: true, seconds: (Date.now() - s) / 1000, detail: detail ?? null });
+    log(`✔ ${name} (${((Date.now() - s) / 1000).toFixed(1)} s)${detail ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`);
+    report();
+    return detail;
+  } catch (e) {
+    steps.push({ name, ok: false, required, seconds: (Date.now() - s) / 1000, error: String(e?.message ?? e).slice(0, 2000) });
+    log(`✘ ${name}: ${String(e?.message ?? e).slice(0, 500)}`);
+    report();
+    if (required) throw e;
+    return null;
+  }
+}
+
+if (!existsSync(exe)) {
+  console.error(`executable not found: ${exe}`);
+  process.exit(2);
+}
+log(`app ${exe}\n data ${dataDir}`);
+// Linux containers run as root, where Chromium refuses to start without --no-sandbox.
+const args = process.platform === "linux" && process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+const app = await electron.launch({ executablePath: exe, args, env: { ...process.env, DECORATE_USER_DATA: dataDir }, timeout: 180_000 });
+let page;
+let failed = false;
+const shot = (n) => page.screenshot({ path: join(out, `${n}.png`) }).catch(() => {});
+try {
+  page = await step("first launch opens the app window", async () => {
+    const w = await app.firstWindow();
+    // The splash is replaced by the app URL once the local server is up.
+    await w.waitForURL(/127\.0\.0\.1:\d+\//, { timeout: 300_000 });
+    return w;
+  });
+  await page.waitForLoadState("domcontentloaded");
+  const info = await step("desktop bridge present (version, packaged)", () => page.evaluate(() => window.decorateDesktop?.info()));
+  writeFileSync(join(out, "app-info.json"), JSON.stringify(info, null, 2));
+
+  await step("setup wizard shown on first run with hardware check and sizes", async () => {
+    if (!/\/setup/.test(page.url())) {
+      const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
+      if (st.installed) return { alreadyInstalled: true };
+      throw new Error(`first run did not open the setup page (${page.url()})`);
+    }
+    await page.getByTestId("download-size").waitFor({ timeout: 60_000 });
+    await shot("01-setup");
+    return { size: await page.getByTestId("download-size").textContent() };
+  });
+
+  await step("in-app install of the local AI engine (verified downloads) → engine running", async () => {
+    const st0 = await page.evaluate(() => window.decorateDesktop.aiStatus());
+    if (!st0.installed) {
+      await page.getByTestId("torch-cpu").check().catch(() => {});
+      await page.getByTestId("setup-install").click();
+      const until = Date.now() + 90 * 60_000;
+      let last = "";
+      for (;;) {
+        const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
+        const p = st.progress ? `${st.progress.stage} ${st.progress.step}/${st.progress.steps} ${st.progress.detail}` : "";
+        if (p && p !== last) log(`   ${p.slice(0, 160)}`);
+        last = p;
+        if (st.installed && st.engine === "running") break;
+        if (!st.installing && st.lastError && !st.installed) throw new Error(`install failed: ${st.lastError}`);
+        if (Date.now() > until) throw new Error("install timed out");
+        await page.waitForTimeout(3000);
+      }
+    }
+    await page.getByTestId("engine-state").waitFor({ timeout: 120_000 }).catch(() => {});
+    await shot("02-installed");
+    const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
+    if (st.engine !== "running") throw new Error(`engine state ${st.engine}: ${st.lastError}`);
+    return { engine: st.engine, python: st.python?.version, torch: st.packages?.torch, packs: st.packs.filter((x) => x.installed).map((x) => x.id) };
+  });
+
+  const email = `owner${Date.now()}@example.com`;
+  await step("open the app and create the owner account", async () => {
+    const base = new URL(page.url()).origin;
+    await page.goto(`${base}/en/sign-up`);
+    await page.fill("#name", "Founder");
+    await page.fill("#email", email);
+    await page.fill("#password", "correct-horse-1");
+    await page.click('button:has-text("Create account")');
+    await page.waitForURL(/\/projects/, { timeout: 60_000 });
+    return { email };
+  });
+  const base = new URL(page.url()).origin;
+
+  await step("Settings: engine running, verify files, stop and start", async () => {
+    await page.goto(`${base}/en/settings`);
+    await page.getByTestId("engine-state").waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="engine-state"]')?.getAttribute("data-state") === "running", null, { timeout: 120_000 });
+    await page.getByTestId("engine-verify").click();
+    await page.getByTestId("settings-msg").waitFor({ timeout: 600_000 });
+    const verify = await page.getByTestId("settings-msg").textContent();
+    if (!/verified/i.test(verify ?? "")) throw new Error(`verify: ${verify}`);
+    await page.getByTestId("engine-stop").click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="engine-state"]')?.getAttribute("data-state") === "stopped", null, { timeout: 60_000 });
+    await page.getByTestId("engine-start").click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="engine-state"]')?.getAttribute("data-state") === "running", null, { timeout: 300_000 });
+    await shot("03-settings");
+    return { verify, version: await page.getByTestId("app-version").textContent() };
+  });
+
+  await step("3-D Assets: strict CSV catalog listed", async () => {
+    await page.goto(`${base}/en/assets`);
+    await page.getByTestId("asset-card").first().waitFor({ timeout: 600_000 }); // first-run catalog import
+    return { policy: await page.getByTestId("catalog-policy").textContent(), cards: await page.getByTestId("asset-card").count() };
+  });
+
+  await step("3-D Assets: build one product's model through the queue and view it", async () => {
+    await page.getByTestId("assets-search").fill("Side Table");
+    await page.waitForTimeout(2000);
+    await page.getByTestId("asset-open").first().click();
+    await page.getByTestId("asset-detail").waitFor();
+    const name = await page.locator('[data-testid="asset-detail"] h2').textContent();
+    await page.getByTestId("rebuild").first().click();
+    const until = Date.now() + 40 * 60_000;
+    for (;;) {
+      const st = await page.locator('[data-testid="variant-mesh"]').first().getByTestId("mesh-status").textContent().catch(() => "");
+      if (/Ready|Approximate|Needs review|Failed/.test(st ?? "")) break;
+      if (Date.now() > until) throw new Error("model build timed out");
+      await page.waitForTimeout(5000);
+    }
+    const status = await page.locator('[data-testid="variant-mesh"]').first().getByTestId("mesh-status").textContent();
+    const viewer = await page.getByTestId("mesh-viewer").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    if (viewer) await page.waitForSelector('[data-testid="mesh-viewer"][data-ready="1"]', { timeout: 60_000 }).catch(() => {});
+    await shot("04-asset");
+    return { product: name, status, viewer, dims: await page.getByTestId("mesh-dims").first().textContent().catch(() => null) };
+  });
+
+  const room = await step("project → room photo → chat → design from the real catalog", async () => {
+    await page.goto(`${base}/en/projects`);
+    await page.fill("#budget", "150000");
+    await page.click('button:has-text("Create and open")');
+    await page.waitForURL(/\/rooms\//);
+    await page.setInputFiles("[data-testid=upload-input]", fixture);
+    await page.getByTestId("design-image").waitFor({ timeout: 60_000 });
+    await page.fill("[data-testid=chat-input]", "Modern living room with a coffee table, a side table and a planter. Budget 150000 EGP");
+    await page.click("[data-testid=chat-send]");
+    await page.getByTestId("product-item").first().waitFor({ timeout: 900_000 });
+    return { url: page.url(), items: await page.getByTestId("product-item").count() };
+  });
+
+  await step("3-D render of the room (real result or explicitly reported failure — never a silent 2-D picture)", async () => {
+    await page.waitForFunction(() => !document.querySelector('[data-testid="job-status"]'), null, { timeout: 90 * 60_000 });
+    let fid = await page.getByTestId("fidelity").textContent().catch(() => null);
+    if (!fid?.includes("3-D render")) {
+      const failed = await page.getByTestId("render3d-failed").textContent().catch(() => null);
+      if (!failed) {
+        await page.getByTestId("render-products-btn").click();
+        await page.getByTestId("job-status").waitFor({ timeout: 30_000 }).catch(() => {});
+        await page.waitForFunction(() => !document.querySelector('[data-testid="job-status"]'), null, { timeout: 90 * 60_000 });
+        fid = await page.getByTestId("fidelity").textContent().catch(() => null);
+      }
+    }
+    await shot("05-render");
+    const failed = await page.getByTestId("render3d-failed").textContent().catch(() => null);
+    if (fid && /2D Preview|not a 3-D render/.test(fid)) throw new Error(`2-D picture shown without being chosen: ${fid}`);
+    if (!fid?.includes("3-D render")) throw new Error(`no 3-D render: ${failed ?? "(no message)"}`);
+    return { fidelity: fid };
+  });
+
+  await step("interactive 3-D editor: select, rotate, duplicate, undo, save", async () => {
+    await page.getByTestId("edit-3d-btn").click();
+    await page.getByTestId("room-editor").waitFor();
+    await page.waitForTimeout(5000);
+    const box = await page.getByTestId("editor-canvas").boundingBox();
+    let picked = false;
+    for (const fy of [0.75, 0.7, 0.8, 0.65, 0.85]) {
+      for (const fx of [0.5, 0.4, 0.6, 0.3, 0.7]) {
+        await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+        if (!/Nothing selected/.test((await page.getByTestId("editor-selected").textContent()) ?? "")) {
+          picked = true;
+          break;
+        }
+      }
+      if (picked) break;
+    }
+    if (!picked) throw new Error("could not select a piece");
+    const before = await page.getByTestId("editor-count").textContent();
+    await page.getByTestId("editor-rotr").click();
+    await page.getByTestId("editor-dup").click();
+    const dup = await page.getByTestId("editor-count").textContent();
+    await page.getByTestId("editor-undo").click();
+    const undone = await page.getByTestId("editor-count").textContent();
+    await page.getByTestId("editor-save").click();
+    await page.getByTestId("editor-msg").waitFor({ timeout: 30_000 });
+    await shot("06-editor");
+    return { before, dup, undone, saved: await page.getByTestId("editor-msg").textContent() };
+  }, { required: false });
+
+  await step("exports through the native save dialog (CSV, quote PDF)", async () => {
+    const results = {};
+    for (const [fmt, file] of [["csv", "products.csv"], ["quote", "quote.pdf"]]) {
+      const target = join(out, file);
+      await app.evaluate(({ dialog }, p) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
+      }, target);
+      await page.goto(room.url);
+      await page.getByTestId("export-select").waitFor();
+      await page.selectOption('[data-testid="export-select"]', fmt);
+      const until = Date.now() + 60_000;
+      while (!existsSync(target) && Date.now() < until) await page.waitForTimeout(500);
+      if (!existsSync(target)) throw new Error(`${fmt} not written`);
+      results[fmt] = statSync(target).size;
+    }
+    const pdf = readFileSync(join(out, "quote.pdf")).subarray(0, 5).toString();
+    if (pdf !== "%PDF-") throw new Error("quote is not a PDF");
+    return results;
+  });
+} catch {
+  failed = true;
+} finally {
+  const pid = page ? await page.evaluate(() => window.decorateDesktop.aiStatus().then((s) => s.pid)).catch(() => null) : null;
+  await step("quit: app closes and stops the engine", async () => {
+    await app.close();
+    if (pid) {
+      try {
+        process.kill(pid, 0);
+        throw new Error(`engine process ${pid} still running`);
+      } catch (e) {
+        if (String(e.message).includes("still running")) throw e;
+      }
+    }
+    return { enginePid: pid };
+  }, { required: false }).catch(() => {});
+  report();
+}
+const bad = steps.filter((s) => !s.ok && s.required !== false);
+log(`${steps.filter((s) => s.ok).length}/${steps.length} steps passed`);
+process.exit(failed || bad.length ? 1 : 0);

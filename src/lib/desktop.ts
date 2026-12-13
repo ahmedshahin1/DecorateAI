@@ -27,6 +27,8 @@ export type DesktopApi = {
   aiRestart: () => Promise<AiStatus>;
   metrics: () => Promise<{ app: { type: string; pid: number; cpu: number; memMb: number }[]; engine: { ok: boolean; device?: string; rssMb?: number; cpu?: number } | null; uptimeS: number }>;
   saveExport: (path: string, suggestedName: string) => Promise<{ saved: boolean; file?: string }>;
+  savePdf: (path: string, suggestedName: string) => Promise<{ saved: boolean; file?: string }>;
+  saveBytes: (data: ArrayBuffer, suggestedName: string) => Promise<{ saved: boolean; file?: string }>;
   openDataFolder: () => Promise<unknown>;
   openLogFile: () => Promise<unknown>;
 };
@@ -44,5 +46,33 @@ export async function saveExport(path: string, name: string): Promise<string | n
   a.href = path;
   a.download = name;
   a.click();
+  return name;
+}
+
+/** Saves a printable page as PDF in the desktop app; in a browser, opens it for printing (Save as PDF). */
+export async function savePdf(path: string, name: string): Promise<string | null> {
+  const d = desktop();
+  if (d) {
+    const r = await d.savePdf(path, name);
+    return r.saved ? (r.file ?? name) : null;
+  }
+  const w = window.open(path, "_blank", "noopener");
+  if (!w) window.location.href = path;
+  return name;
+}
+
+/** Saves bytes made in the page (e.g. a GLB of the 3-D layout): native dialog in the desktop app, a download in a browser. */
+export async function saveBytes(data: ArrayBuffer, name: string, type: string): Promise<string | null> {
+  const d = desktop();
+  if (d) {
+    const r = await d.saveBytes(data, name);
+    return r.saved ? (r.file ?? name) : null;
+  }
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return name;
 }

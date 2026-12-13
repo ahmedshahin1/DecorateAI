@@ -47,6 +47,7 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
       image_url: v.image_path ? `/api/files/design/${v.id}?t=${encodeURIComponent(String(v.image_path).slice(-12))}` : null,
       source_image_url: v.source_image_id ? `/api/files/room/${v.source_image_id}` : null,
       image_meta: v.image_meta,
+      scene_edits: (v.scene_edits ?? null) as { instances: { productId: string; position: { x: number; y: number; z: number }; rotationY: number; support?: string }[] } | null,
       plan: v.plan,
       brief: v.brief,
       warnings: v.warnings,

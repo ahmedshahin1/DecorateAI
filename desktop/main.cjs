@@ -18,6 +18,10 @@ const BUNDLED = path.join(process.resourcesPath || "", "app-bundle");
 const APP_DIR = existsSync(path.join(BUNDLED, "runtime", "runtime.cjs")) ? BUNDLED : path.join(__dirname, "..", "stage");
 // Tests and portable use can point the data folder elsewhere (a clean folder = a first launch).
 if (process.env.DECORATE_USER_DATA) app.setPath("userData", process.env.DECORATE_USER_DATA);
+// The 3-D views (product viewer, room editor, offscreen room renderer) need WebGL. On PCs without a usable GPU
+// driver Chromium only offers software WebGL (SwiftShader) behind this switch. The app's windows load only its own
+// local pages (external links open in the system browser), so allowing the software fallback is safe here.
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 let DATA_DIR;
 let LOG_FILE;
 let runtime = null;
@@ -177,6 +181,32 @@ function registerIpc() {
     if (!res.ok) throw new Error(`export failed (HTTP ${res.status})`);
     writeFileSync(r.filePath, Buffer.from(await res.arrayBuffer()));
     return { saved: true, file: r.filePath };
+  });
+  // Bytes made in the page (the editor's GLB). Written only where the user picks in the save dialog; size-capped.
+  handle("file:bytes", async ({ data, suggestedName }) => {
+    if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) throw new Error("bad data");
+    if (data.byteLength > 512 * 1024 * 1024) throw new Error("file too large");
+    const name = String(suggestedName || "export").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
+    const r = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath("documents"), name) });
+    if (r.canceled || !r.filePath) return { saved: false };
+    writeFileSync(r.filePath, Buffer.from(ArrayBuffer.isView(data) ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data));
+    return { saved: true, file: r.filePath };
+  });
+  // Printable app page (e.g. a quote) → PDF, rendered by Chromium in a hidden window of the same session.
+  handle("file:pdf", async ({ path: p, suggestedName }) => {
+    if (typeof p !== "string" || !p.startsWith("/api/designs/") || p.length > 500) throw new Error("bad path");
+    const name = String(suggestedName || "quote.pdf").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
+    const r = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath("documents"), name), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (r.canceled || !r.filePath) return { saved: false };
+    const w = new BrowserWindow({ show: false, webPreferences: { session: mainWindow.webContents.session, sandbox: true, contextIsolation: true, javascript: false } });
+    try {
+      await w.loadURL(runtime.url + p);
+      const pdf = await w.webContents.printToPDF({ pageSize: "A4", printBackground: true, margins: { marginType: "default" } });
+      writeFileSync(r.filePath, pdf);
+      return { saved: true, file: r.filePath };
+    } finally {
+      w.destroy();
+    }
   });
 }
 

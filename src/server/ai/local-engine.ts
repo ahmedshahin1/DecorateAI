@@ -36,10 +36,10 @@ export async function engineStatus(): Promise<{ ok: boolean; device: string | nu
     const r = await safeFetch(`${env().LOCAL_AI_URL}/health`, { allowHttpHosts: [host()], timeoutMs: 2500 });
     if (!r.ok) return { ok: false, device: null, reason: `engine HTTP ${r.status}` };
     const j = (await r.json()) as { device?: string; inpaint?: boolean };
-    if (!j.inpaint) return { ok: false, device: j.device ?? null, reason: "local engine is an older version (no /inpaint) — restart it with pnpm ai:local after updating" };
+    if (!j.inpaint) return { ok: false, device: j.device ?? null, reason: "local engine is an older version (no /inpaint) — restart it in Settings → AI engine, or repair it there" };
     return { ok: true, device: j.device ?? null };
   } catch {
-    return { ok: false, device: null, reason: "local engine not running (start it with: pnpm ai:local)" };
+    return { ok: false, device: null, reason: "local AI engine not running — start it in Settings → AI engine (desktop app)" };
   }
 }
 

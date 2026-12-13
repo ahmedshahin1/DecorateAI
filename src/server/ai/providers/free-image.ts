@@ -148,7 +148,7 @@ export class LocalDiffusionProvider implements ImageProvider {
 
   async render(req: ImageRequest): Promise<ImageResult> {
     if (!req.roomImageDataUri) throw new ProviderUnavailableError("needs a room photo", 0);
-    if (!(await this.available())) throw new ProviderUnavailableError("local engine not running (start it with: pnpm ai:local)", 60_000);
+    if (!(await this.available())) throw new ProviderUnavailableError("local AI engine not running — start it in Settings → AI engine (desktop app)", 60_000);
     // SD-1.5 family works best near 512–768 px; keep aspect ratio, multiples of 8.
     const scale = 768 / Math.max(req.width, req.height);
     const width = Math.round((req.width * scale) / 8) * 8;

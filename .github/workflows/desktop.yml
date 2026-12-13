@@ -62,23 +62,90 @@ jobs:
             desktop/release/*.zip
             desktop/release/*.dmg
             desktop/release/*.AppImage
-  release:
+  # The real installer on a clean Windows machine (GitHub's runner: no GPU, fresh user profile): silent install,
+  # first launch, in-app AI setup with verified downloads, account, Settings, 3-D Assets, a design with a 3-D
+  # render, exports, quit. Report + screenshots are uploaded and the result is written into the release notes.
+  e2e-windows:
     needs: build
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows-latest
+          path: installer
+      - name: Install silently (per-user, like a double-click install)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer -Filter "DecorateAI-Windows-*.exe" | Select-Object -First 1
+          Start-Process -Wait -FilePath $exe.FullName -ArgumentList "/S"
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Decorate AI.exe" | Select-Object -First 1
+          if (-not $app) { throw "installed app not found" }
+          "APP_EXE=$($app.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Packaged-app end-to-end test
+        shell: pwsh
+        run: node scripts/desktop-e2e.mjs "$env:APP_EXE" "$env:RUNNER_TEMP\e2e"
+        env:
+          DECORATE_USER_DATA: ${{ runner.temp }}\decorate-data
+      - name: Collect app log
+        if: always()
+        shell: pwsh
+        run: Copy-Item "$env:RUNNER_TEMP\decorate-data\data\decorate.log" "$env:RUNNER_TEMP\e2e\" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-e2e-windows
+          path: ${{ runner.temp }}/e2e
+  release:
+    needs: [build, e2e-windows]
+    # A failed Windows test does not hide the build: the result is stated in the release notes instead.
+    if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: desktop-*-latest
           path: out
           merge-multiple: true
+      - name: SHA-256 checksums
+        run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/checkout@v4
+        with:
+          path: src-checkout
+          sparse-checkout: package.json
+      - id: ver
+        run: echo "version=$(node -p "require('./src-checkout/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.2.0-build.{0}', github.run_number) }}
-          name: Decorate AI desktop ${{ github.ref_type == 'tag' && github.ref_name || format('build {0}', github.run_number) }}
+          # Every build gets its own tag (v<version>-build.<run>), so earlier releases stay downloadable (rollback).
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-build.{1}', steps.ver.outputs.version, github.run_number) }}
+          name: Decorate AI desktop ${{ github.ref_type == 'tag' && github.ref_name || format('{0} (build {1})', steps.ver.outputs.version, github.run_number) }}
           make_latest: true
           body: |
-            Desktop app for Windows, macOS and Linux. Everything runs on your computer; no account, $0.
-            - Windows: download DecorateAI-Windows-*.exe and run it (SmartScreen: "More info" → "Run anyway"; the app is not code-signed yet).
-            - macOS: open the .dmg, drag to Applications, then right-click → Open the first time (unsigned).
-            - Linux: chmod +x the .AppImage and run it.
-            Optional: menu AI → "Install free local AI engine" (needs Python 3.10–3.13, ~5 GB) for unlimited offline room renders.
+            Decorate AI ${{ steps.ver.outputs.version }} — standalone desktop prototype. Everything runs on your computer: no API keys, no paid services, room photos stay on this PC.
+
+            **Packaged-app test on a clean Windows runner (silent install → first launch → in-app AI setup → design → 3-D render → exports → quit): ${{ needs.e2e-windows.result }}.** The report and screenshots are in the workflow run's "desktop-e2e-windows" artifact.
+
+            ### Install (Windows)
+            1. Download `DecorateAI-Windows-${{ steps.ver.outputs.version }}.exe` (installer) — or the `.zip` (portable).
+            2. Optional: check it against `SHA256SUMS.txt` (PowerShell: `Get-FileHash .\DecorateAI-Windows-${{ steps.ver.outputs.version }}.exe`).
+            3. Run it. **The installer is not code-signed** (no paid certificate), so Windows SmartScreen shows "Windows protected your PC": click **More info → Run anyway**. Nothing in Windows security needs to be turned off.
+            4. On first launch the app opens its **AI setup**: it checks your hardware and downloads the free local AI engine (Python runtime, PyTorch, open 3-D/vision models; about 4 GB, plus 5.7 GB if you add the optional photo-refinement pack; every file SHA-256-verified; resume and repair built in). No terminal, Python or developer tools needed.
+            5. Create your account (the first account on the computer is its owner), then open Projects, 3-D Assets or Settings.
+
+            ### Hardware
+            - Windows 10/11 64-bit, 4+ CPU cores, **16 GB RAM recommended** (8 GB minimum, slower), ~12 GB free disk.
+            - NVIDIA GPU (CUDA) optional — much faster 3-D model builds; without one everything runs on the CPU (minutes per product, longer for a first room).
+            - Internet only for the one-time AI setup and product photos; designs and renders run locally.
+
+            ### Also
+            - macOS `.dmg` / Linux `.AppImage` are built from the same code but were not tested end-to-end (unsigned; macOS: right-click → Open).
+            - Previous builds remain under Releases — install an older one to roll back; projects can be exported from the Projects page (Export backup) first.
           files: out/*

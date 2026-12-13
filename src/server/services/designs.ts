@@ -93,6 +93,7 @@ export async function createVersion(input: {
   imagePath: string | null;
   imageMeta: unknown;
   imageStatus: VersionRow["image_status"];
+  sceneEdits?: unknown;
 }): Promise<VersionRow> {
   const budget = computeBudget(input.items, input.budgetMinor);
   const validation = { budget, item_count: input.items.length, validated_at: new Date().toISOString() };
@@ -111,6 +112,7 @@ export async function createVersion(input: {
       ],
     );
     await insertItems(c, v.rows[0]!.id, input.items);
+    if (input.sceneEdits) await c.query("update design_versions set scene_edits=$2 where id=$1", [v.rows[0]!.id, JSON.stringify(input.sceneEdits)]);
     return v.rows[0]!;
   });
 }
@@ -124,7 +126,7 @@ export async function getItems(versionId: string): Promise<(ItemRow & { id: stri
 }
 
 /** Creates a child version with modified items. The image is carried over but marked stale. */
-export async function deriveVersion(parent: VersionRow, userId: string, items: ItemRow[], summary: string, extraWarnings: string[] = [], budgetMinor?: number | null): Promise<VersionRow> {
+export async function deriveVersion(parent: VersionRow, userId: string, items: ItemRow[], summary: string, extraWarnings: string[] = [], budgetMinor?: number | null, sceneEdits?: unknown): Promise<VersionRow> {
   return createVersion({
     roomId: parent.room_id,
     parentId: parent.id,
@@ -141,6 +143,8 @@ export async function deriveVersion(parent: VersionRow, userId: string, items: I
     imagePath: parent.image_path,
     imageMeta: parent.image_meta,
     imageStatus: parent.image_path ? "stale" : "none",
+    // The 3-D editor layout carries over (pieces of a replaced product go back to the automatic layout).
+    sceneEdits: sceneEdits ?? (parent as VersionRow & { scene_edits?: unknown }).scene_edits ?? null,
   });
 }
 

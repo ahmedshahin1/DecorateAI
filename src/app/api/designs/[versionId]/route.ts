@@ -8,7 +8,7 @@ import { assertVersionAccess } from "@/server/authorization";
 import { q, q1 } from "@/server/db";
 import { api } from "@/server/page-helpers";
 import { rateLimit } from "@/lib/rate-limit";
-import { addProduct, alternativesFor, changeQuantity, changeVariant, removeItem, replaceItem, requestRender } from "@/server/services/editing";
+import { addProduct, alternativesFor, changeQuantity, changeVariant, removeItem, replaceItem, requestRender, saveSceneEdits } from "@/server/services/editing";
 
 const uuid = z.string().uuid();
 const Action = z.discriminatedUnion("action", [
@@ -19,6 +19,15 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("quantity"), itemId: uuid, quantity: z.number().int() }),
   z.object({ action: z.literal("render"), idempotencyKey: z.string().min(8).max(80), style: z.enum(["products"]).default("products"), mode: z.enum(["3d", "2d_preview"]).default("3d") }),
   z.object({ action: z.literal("share") }),
+  z.object({
+    action: z.literal("scene"),
+    pieces: z.array(z.object({
+      productId: uuid,
+      position: z.object({ x: z.number().min(-30).max(30), y: z.number().min(-1).max(6), z: z.number().min(-60).max(5) }),
+      rotationY: z.number().min(-720).max(720),
+      support: z.string().max(80).optional(),
+    })).max(200),
+  }),
   z.object({ action: z.literal("revoke_share"), shareId: uuid }),
 ]);
 
@@ -47,6 +56,8 @@ export const POST = api<Ctx>(async (req, user, ctx) => {
       return { versionId: (await changeVariant(user, versionId, a.itemId, a.variantId)).id };
     case "quantity":
       return { versionId: (await changeQuantity(user, versionId, a.itemId, a.quantity)).id };
+    case "scene":
+      return { versionId: (await saveSceneEdits(user, versionId, a.pieces)).id };
     case "render":
       return { jobId: (await requestRender(user, versionId, a.idempotencyKey, a.style, a.mode)).id, versionId };
     case "share": {

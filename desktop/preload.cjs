@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld("decorateDesktop", {
   metrics: () => call("app:metrics"),
   // Files: native save dialog for an export produced by the app's own server (path on this app only)
   saveExport: (path, suggestedName) => call("file:save", { path, suggestedName }),
+  saveBytes: (data, suggestedName) => call("file:bytes", { data, suggestedName }),
+  savePdf: (path, suggestedName) => call("file:pdf", { path, suggestedName }),
   openDataFolder: () => call("app:open", { what: "data" }),
   openLogFile: () => call("app:open", { what: "log" }),
   setupDone: () => call("app:setup-done"),
