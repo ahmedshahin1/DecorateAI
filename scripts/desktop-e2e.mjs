@@ -97,9 +97,13 @@ try {
         await page.waitForTimeout(3000);
       }
     }
-    if (/\/setup/.test(page.url())) await page.getByTestId("engine-state").waitFor({ timeout: 120_000 }).catch(() => {});
+    // Installed earlier: the engine starts with the app — wait for it (or a reported failure).
+    let st = await page.evaluate(() => window.decorateDesktop.aiStatus());
+    for (const until = Date.now() + 180_000; st.engine === "starting" && Date.now() < until; ) {
+      await page.waitForTimeout(2000);
+      st = await page.evaluate(() => window.decorateDesktop.aiStatus());
+    }
     await shot("02-installed");
-    const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
     if (st.engine !== "running") throw new Error(`engine state ${st.engine}: ${st.lastError}`);
     return { engine: st.engine, python: st.python?.version, torch: st.packages?.torch, packs: st.packs.filter((x) => x.installed).map((x) => x.id) };
   });
