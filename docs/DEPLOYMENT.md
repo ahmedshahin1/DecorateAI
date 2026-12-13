@@ -4,7 +4,12 @@ All options are free. Nothing here enables billing.
 
 ## Desktop app (built by GitHub Actions)
 `.github/workflows/desktop.yml` builds Windows (.exe installer + .zip), macOS (.dmg) and Linux (.AppImage) on GitHub's
-free runners and attaches them to a GitHub Release. Trigger: push a tag `v*` or run the workflow manually.
+free runners and attaches them to a GitHub Release (tag `v<version>-build.<run>`, so earlier builds stay available
+for rollback; `SHA256SUMS.txt` attached). Trigger: push to `claude/**`/`main`, a tag `v*`, or run it manually.
+Job `e2e-windows` installs the Windows installer silently on a clean runner and runs `scripts/desktop-e2e.mjs`
+(setup wizard with real downloads, account, Settings, 3-D Assets, design + 3-D render, editor, exports, quit); its
+result is written into the release notes and its report/screenshots are the `desktop-e2e-windows` artifact.
+The installers are not code-signed (no paid certificate): Windows SmartScreen asks "More info → Run anyway".
 Layout: `desktop/main.cjs` (Electron shell) + `resources/app-bundle` = `desktop/stage` (Next standalone server in `web/`,
 runtime bundle + PGlite/sharp/pg in `runtime/`, SQL, local-AI sources). User data: the OS app-data folder
 (`%APPDATA%/Decorate AI/data` on Windows). Local build: `pnpm desktop:dist`.

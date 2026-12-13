@@ -1,6 +1,20 @@
 # Handoff
 
-**Current milestone:** prototype hardening (M6/M7). Branch `claude/happy-shannon-qkd6l6`.
+**Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
+
+**Done in update 10 (2026-12-13): standalone desktop app.** In-app AI runtime (`src/runtime/ai-runtime.ts`,
+`local-ai/locks/`, `local-ai/models-manifest.json`, setup page `components/system/setup-wizard.tsx`), engine
+lifecycle + IPC (`desktop/main.cjs`, `desktop/preload.cjs`), offscreen Electron 3-D render backend
+(`render3d/engine.ts`), preparation queue (`services/asset-prep.ts`, job kind `prepare_mesh`, migration 0008),
+3-D Assets page (`services/assets-studio.ts`, `components/catalog/assets-studio.tsx`), strict CSV catalog
+(`CATALOG_SOURCE=sfd_csv`, view `csv_price_ranges`, migration 0009), Settings (`components/system/settings-panel.tsx`,
+`services/app-settings.ts`), room editor (`components/workspace/room-editor-3d.tsx`, `scene_edits` →
+`applySceneEdits` in `pipeline.ts`, `saveSceneEdits` in `editing.ts`), exports (`api/designs/[versionId]/export`),
+project backup (`services/project-backup.ts`), packaged-app test (`scripts/desktop-e2e.mjs`, CI job `e2e-windows`).
+Dev stack unchanged: `pnpm dev`; after pulling run `pnpm db:migrate`.
+**Next:** read the `desktop-e2e-windows` artifact of the latest Desktop apps run and fix what it shows; test on the
+founder's own PC (GPU path, SmartScreen); review the 3-D `needs_review` list on the 3-D Assets page; macOS/Linux
+packages are built but not tested end-to-end.
 
 **Done in update 9 (2026-12-10): 3-D reconstruction quality.** Strategy planner (`ai/mesh-strategy.ts`), builders +
 repair (`local-ai/mesh_strategies.py`, engine `/mesh3d/probe` and `/mesh3d/build`), multi-photo refs

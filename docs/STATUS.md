@@ -1,4 +1,42 @@
-# Status — 2026-12-10 (update 9)
+# Status — 2026-12-13 (update 10, version 0.3.0)
+
+## Added in update 10 — standalone desktop prototype (all local, $0)
+The installed app is the product: install → first launch → in-app AI setup → work. No terminal, Python, git or
+developer tools.
+- **AI setup in the app** (`/setup`, opens on first launch): hardware check (CPU/RAM/GPU/disk with plain-language
+  limits), sizes before download, private Python 3.12 runtime, hash-locked packages (`local-ai/locks`), model packs
+  from `local-ai/models-manifest.json` (core 3-D 3.26 GB; optional photo refinement 5.71 GB) — every file SHA-256
+  verified, resumable, repairable. Engine start/stop/restart/verify in the app, loopback only, secure IPC
+  (no shell exposed to the page).
+- **No silent 2-D fallback:** "Render in 3-D" fails visibly with the reason and a Settings link; "2D Preview" is a
+  separate, labelled button.
+- **Strict SFD CSV catalog** (desktop default `CATALOG_SOURCE=sfd_csv`): 391 products with CSV EGP prices; the
+  WooCommerce prices are not mixed in.
+- **3-D Assets page** (`/assets`): filters, status counts, interactive model viewer (views, wireframe, dimensions),
+  approve/reject, rebuild; **preparation queue** (pause, resume, cancel, retry, move to front; design jobs first).
+- **Settings page** (desktop): language, theme (light/dark/system), engine status and controls, models, disk,
+  hardware, quality presets (fast/balanced/high), clean outdated 3-D builds, logs, version.
+- **Interactive 3-D room editor** ("Arrange in 3-D"): the photo's own camera and the real product models; select,
+  drag on the floor (wall pieces along the wall), rotate, duplicate, delete, undo/redo, room limits, overlap warning;
+  "Save layout" makes a new version (quantities and budget follow: duplicating an Atlas Table added EGP 12,790);
+  the next 3-D render uses the layout; GLB export of the arranged scene.
+- **Exports** with native save dialogs in the app: PNG, JPEG, before/after, CSV (formula-safe), quote (PDF), GLB.
+- **Projects:** rename, duplicate, export/import backup (`.decorate.json`, photos included), delete with confirmation.
+- **Memory:** photo-analysis models are freed after each step (the worker peaked at ~7 GB with all three loaded).
+- **Release:** version 0.3.0, a new tag for every build (earlier releases stay for rollback), `SHA256SUMS.txt`,
+  install + hardware notes, unsigned-installer notice; a CI job installs the real Windows installer silently on a
+  clean runner and runs `scripts/desktop-e2e.mjs` against it.
+
+### Verified (dev server, real catalog, real local engine, CPU)
+Design → 3-D render → editor (select, drag, rotate 30°, duplicate, undo, redo, overlap flagged, GLB "glTF" 120 KB)
+→ save (v2, subtotal EGP 34,020 → 46,810) → 3-D re-render with the layout (editor and render agree) → exports PNG,
+JPEG, before/after, CSV, quote (HTML with CSP); 0 page errors. Projects: rename, duplicate, export, import (room
+and photo restored), delete cancelled and confirmed. Unit 100/100, typecheck, lint 0 errors, build (CI), e2e 1/1.
+Honest gaps seen in that run: of 3 chosen products one was excluded from the 3-D render (Alora Planter Pot — model
+colour differs from the photo, needs review) and one was not placed in the picture (Manara Side Table; the reason is listed in the design notes); both are reported,
+not faked.
+
+## Update 9 — 2026-12-10
 
 ## Added in update 9 — 3-D product reconstruction quality (all local, $0)
 - Each SFD product is built the way its shape needs: revolution (turned lamps, tables, pots), straight prism
