@@ -1,0 +1,77 @@
+/** Local application settings (desktop prototype): render quality, storage usage, outdated-build cleanup. */
+import { readdirSync, rmSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { env } from "@/config/env";
+import { z } from "zod";
+import { q } from "@/server/db";
+import { HttpError } from "@/server/http-error";
+import { api } from "@/server/page-helpers";
+import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
+import { catalogStrict } from "@/server/services/catalog";
+import { QUALITY, qualityPreset, setSetting } from "@/server/services/app-settings";
+
+function du(dir: string, depth = 0): number {
+  let n = 0;
+  try {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) n += depth < 6 ? du(p, depth + 1) : 0;
+      else n += statSync(p).size;
+    }
+  } catch {
+    /* missing folder */
+  }
+  return n;
+}
+
+function appVersion(): string | null {
+  try {
+    return String(JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).version);
+  } catch {
+    return null;
+  }
+}
+
+export const GET = api(async () => {
+  const root = resolve(env().STORAGE_DIR);
+  const folders = root ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, bytes: du(join(root, e.name)) })) : [];
+  const outdated = await q<{ n: number }>("select count(*)::int as n from product_meshes where pipeline_version < $1", [MESH_PIPELINE_VERSION]);
+  return {
+    quality: await qualityPreset(), presets: QUALITY, catalog: catalogStrict() ? "sfd_csv" : "all", storage: { root, folders }, outdatedBuilds: outdated[0]?.n ?? 0,
+    version: process.env.DECORATE_VERSION || appVersion(),
+  };
+});
+
+const Body = z.discriminatedUnion("action", [z.object({ action: z.literal("quality"), preset: z.enum(["fast", "balanced", "high"]) }), z.object({ action: z.literal("clean_outdated") })]);
+
+export const POST = api(async (req, user) => {
+  if (!user.is_platform_admin) throw new HttpError(403, "Only this computer's owner account can change settings");
+  const b = Body.parse(await req.json());
+  if (b.action === "quality") {
+    await setSetting("render_quality", { preset: b.preset });
+    return { ok: true };
+  }
+  // Removes 3-D builds made by older reconstruction pipelines that no saved design refers to (renders always use the
+  // current pipeline; a build still shown in a saved design's 3-D preview is kept).
+  const rows = await q<{ product_id: string; variant_key: string; pipeline_version: number; mesh_path: string | null; views_path: string | null; input_path: string | null; texture_path: string | null }>(
+    `select product_id, variant_key, pipeline_version, mesh_path, views_path, input_path, texture_path from product_meshes m
+      where pipeline_version < $1 and (mesh_path is null or not exists (select 1 from design_versions v where strpos(v.image_meta::text, m.mesh_path) > 0))`,
+    [MESH_PIPELINE_VERSION],
+  );
+  const root = resolve(env().STORAGE_DIR);
+  let files = 0;
+  for (const r of rows) {
+    await q("delete from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version=$3", [r.product_id, r.variant_key, r.pipeline_version]);
+    for (const p of [r.mesh_path, r.views_path, r.input_path, r.texture_path]) {
+      if (!p || !root || p.includes("..")) continue;
+      try {
+        rmSync(join(root, p));
+        files++;
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+  return { ok: true, removed: rows.length, files };
+});

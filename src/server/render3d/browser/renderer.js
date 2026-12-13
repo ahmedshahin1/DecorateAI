@@ -147,7 +147,7 @@ export async function render(spec) {
   const kd = new THREE.Vector3(...(L.keyDir ?? [0.4, 0.8, 0.45])).normalize();
   key.position.copy(centre).addScaledVector(kd, 12);
   key.target.position.copy(centre);
-  setupShadow(key, extent, 2048, 4);
+  setupShadow(key, extent, spec.shadowMap ?? 2048, 4);
   scene.add(key, key.target);
   // Near-vertical soft light: darkens the floor right under and around each piece (contact / ambient occlusion
   // from the real geometry, not a painted ellipse).
@@ -156,7 +156,7 @@ export async function render(spec) {
   // shadow down the wall behind it (a near-parallel ray would draw a long column); floor contact barely moves
   top.position.copy(centre).add(new THREE.Vector3(0, 12, -0.3));
   top.target.position.copy(centre);
-  setupShadow(top, extent, 1024, 10);
+  setupShadow(top, extent, Math.max(512, (spec.shadowMap ?? 2048) / 2), 10);
   // This light is for floor contact only: its shadow frustum stops 15 cm before the back wall (its camera's "up" is
   // +z, towards the viewer, so "bottom" is the wall side). Grazing the wall, its coarse shadow map would print
   // stripes below wall-mounted pieces.

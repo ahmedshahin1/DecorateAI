@@ -15,7 +15,7 @@ import { getTextProvider } from "@/server/ai/registry";
 import { rulesIntent } from "@/server/ai/rules";
 import { IntentSchema, type Intent } from "@/server/ai/schemas";
 import { chooseVariant } from "@/server/ai/orchestration/planner";
-import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
+import { retrieveCandidates, type Candidate, catalogStrict } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { deriveVersion, getItems, getVersion, latestVersion, selectionToItem, type ItemRow, type VersionRow } from "@/server/services/designs";
 import { enqueueJob } from "@/server/jobs/queue";
@@ -215,7 +215,7 @@ export async function handleChat(user: CurrentUser, roomId: string, text: string
       if (!target?.product_id) return respond({ reply: "Which product should change? Name it, e.g. “make the planter black”.", intent: intent.action });
       const vars = await q<{ id: string; label: string; color: string | null; size: string | null; price_minor: number | null }>(
         `select v.id, v.label, v.color, v.size, pp.price_minor from product_variants v
-           join product_prices pp on pp.variant_id = v.id and pp.currency = $2
+           join product_prices pp on pp.variant_id = v.id and pp.currency = $2 ${catalogStrict() ? "and pp.source = 'merchant_price_list_csv'" : ""}
           where v.product_id=$1 and v.availability <> 'out_of_stock' order by pp.price_minor, v.position`,
         [target.product_id, target.currency],
       );

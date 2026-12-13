@@ -10,6 +10,7 @@ import { describeAIMode } from "@/server/ai/registry";
 import { listMessages } from "./conversations";
 import { getItems } from "./designs";
 import { usageSummary } from "./usage";
+import { catalogStrict } from "./catalog";
 
 export async function getRoomState(user: CurrentUser, roomId: string, versionId?: string | null) {
   await assertRoomAccess(user, roomId);
@@ -32,7 +33,7 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
     const variants = productIds.length
       ? await q<{ id: string; product_id: string; label: string; price_minor: number | null; availability: string }>(
           `select v.id, v.product_id, v.label, pp.price_minor, v.availability from product_variants v
-             join product_prices pp on pp.variant_id = v.id and pp.currency = $2
+             join product_prices pp on pp.variant_id = v.id and pp.currency = $2 ${catalogStrict() ? "and pp.source = 'merchant_price_list_csv'" : ""}
             where v.product_id = any($1::uuid[]) and v.availability <> 'out_of_stock' order by pp.price_minor, v.position`,
           [productIds, v.currency],
         )

@@ -67,6 +67,14 @@ export function toTsQuery(words: string[]): string | null {
   return clean.length ? clean.join(" | ") : null;
 }
 
+/**
+ * Catalog source policy. "sfd_csv" (the desktop app's default): only products priced in the merchant's approved CSV
+ * price list, at the CSV prices — the store's own catalog/prices are never merged in. "all": every approved product.
+ */
+export const catalogStrict = () => (process.env.CATALOG_SOURCE ?? "all") === "sfd_csv";
+export const priceView = () => (catalogStrict() ? "csv_price_ranges" : "product_price_ranges");
+const priceSource = () => (catalogStrict() ? "and pp.source = 'merchant_price_list_csv'" : "");
+
 const BASE_FILTER = `
   p.moderation_status = 'approved'
   and o.status = 'active'
@@ -104,7 +112,7 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
               row_number() over (partition by p.design_role order by ${rank} desc, pr.min_price_minor asc) as rn
          from products p join organizations o on o.id = p.merchant_org_id
          -- prices in the REQUESTED currency only (never converted)
-         join product_price_ranges pr on pr.product_id = p.id and pr.currency = $1
+         join ${priceView()} pr on pr.product_id = p.id and pr.currency = $1
         where ${where.join(" and ")}
      ) x where x.rn <= ${perRole} order by x.score desc, x.min_price_minor asc limit ${limit}`,
     params,
@@ -113,7 +121,7 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   // Only variants that have an official price in this currency.
   const variants = await q<CandidateVariant & { product_id: string }>(
     `select v.id, v.product_id, v.label, pp.price_minor, v.availability, v.color, v.size, v.image_url, v.purchase_url, v.width_cm, v.height_cm, v.depth_cm
-       from product_variants v join product_prices pp on pp.variant_id = v.id and pp.currency = $2
+       from product_variants v join product_prices pp on pp.variant_id = v.id and pp.currency = $2 ${priceSource()}
       where v.product_id = any($1::uuid[]) and v.availability <> 'out_of_stock' order by v.product_id, pp.price_minor, v.position`,
     [rows.map((r) => r.id), input.currency],
   );
@@ -124,6 +132,7 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
     list.push(rest);
     byProduct.set(product_id, list);
   }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   return rows.map(({ rn: _rn, ...r }) => ({ ...r, score: Number(r.score), variants: byProduct.get(r.id) ?? [] }));
 }
 
@@ -142,7 +151,7 @@ export async function catalogCurrencies(market: string): Promise<string[]> {
   // Ordered by catalog coverage (the market's default currency first when it has prices).
   const rows = await q<{ currency: string }>(
     `select pr.currency, count(*) as n, bool_or(m.default_currency = pr.currency) as is_default
-       from product_price_ranges pr join product_market_availability ma on ma.product_id = pr.product_id
+       from ${priceView()} pr join product_market_availability ma on ma.product_id = pr.product_id
        join products p on p.id = pr.product_id join markets m on m.code = ma.market_code
       where ma.market_code = $1 and p.moderation_status = 'approved' group by 1 order by is_default desc, n desc`,
     [market],

@@ -19,6 +19,11 @@
 }
 
 html { background: var(--color-paper); color: var(--color-ink); }
+/* Dark theme (Settings → Appearance): chosen explicitly, or following the system when set to "system". */
+html[data-theme="dark"] { --color-paper: #1b1a18; --color-surface: #252320; --color-line: #3b3731; --color-ink: #f1ece4; --color-muted: #aaa194; --color-clay: #d0895e; --color-sage: #9aa88c; --color-danger: #e0715f; --color-warn: #d3b15a; color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="system"] { --color-paper: #1b1a18; --color-surface: #252320; --color-line: #3b3731; --color-ink: #f1ece4; --color-muted: #aaa194; --color-clay: #d0895e; --color-sage: #9aa88c; --color-danger: #e0715f; --color-warn: #d3b15a; color-scheme: dark; }
+}
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 html[dir="rtl"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, var(--font-sans); }
 h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
@@ -28,9 +33,9 @@ html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3 { font-family: "Noto 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border-radius: var(--radius-md); padding: .6rem 1rem; font-size: .9rem; font-weight: 500; transition: background-color .15s, opacity .15s; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-primary { background: var(--color-ink); color: var(--color-paper); }
-.btn-primary:hover:not(:disabled) { background: #3a3631; }
+.btn-primary:hover:not(:disabled) { opacity: .88; }
 .btn-ghost { border: 1px solid var(--color-line); background: var(--color-surface); }
-.btn-ghost:hover:not(:disabled) { background: #f0ebe2; }
+.btn-ghost:hover:not(:disabled) { background: var(--color-line); }
 .btn-sm { padding: .35rem .6rem; font-size: .8rem; }
 .input { width: 100%; border: 1px solid var(--color-line); background: var(--color-surface); border-radius: var(--radius-md); padding: .55rem .75rem; font-size: .95rem; }
 .input:focus, .btn:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--color-clay); outline-offset: 2px; }

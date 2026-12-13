@@ -146,7 +146,7 @@ export function collisions(instances: SceneInstance[]): { a: string; b: string; 
 export type RoomRender = { image: Buffer; instances: SceneInstance[]; light: RoomLight; collisions: ReturnType<typeof collisions>; ms: number };
 
 /** Renders the scene into the room photo with the photo's camera. */
-export async function renderRoom3d(room: Buffer, g: RoomGeometry, instances: SceneInstance[], meshes: Map<string, SceneMesh>, opts: { light?: RoomLight } = {}): Promise<RoomRender> {
+export async function renderRoom3d(room: Buffer, g: RoomGeometry, instances: SceneInstance[], meshes: Map<string, SceneMesh>, opts: { light?: RoomLight; shadowMap?: number } = {}): Promise<RoomRender> {
   const bg = await sharp(room).rotate().resize(g.W, g.H, { fit: "cover" }).jpeg({ quality: 94 }).toBuffer();
   const light = opts.light ?? (await estimateLight(bg));
   const meshBy: Record<string, Buffer> = {};
@@ -160,7 +160,7 @@ export async function renderRoom3d(room: Buffer, g: RoomGeometry, instances: Sce
     camera: { kind: "room", focalPx: g.focalPx, horizonY: g.horizonY, heightCm: g.cameraHeightCm },
     lights: light,
     receivers: [{ kind: "floor", y: 0, opacity: 0.5 }, { kind: "wall", z: -g.wallZ / 100, opacity: 0.25 }],
-    instances: rin, meshes: meshBy, idPass: true,
+    instances: rin, meshes: meshBy, idPass: true, shadowMap: opts.shadowMap,
   });
   const withVis = instances.map((s) => ({ ...s, visiblePx: r.ids?.[s.instanceId] ?? 0, screen: r.screen[s.instanceId] }));
   const image = await sharp(r.image).flatten({ background: "#ffffff" }).jpeg({ quality: 92 }).toBuffer();

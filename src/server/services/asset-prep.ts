@@ -9,6 +9,7 @@ import { getFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
 import { dimsFor, getProductAsset } from "@/server/ai/product-assets";
 import { getProductMesh, type ProductMesh } from "@/server/ai/mesh-assets";
+import { QUALITY, qualityPreset } from "./app-settings";
 import { assetVariant, productSemantics } from "@/server/catalog/product-semantics";
 
 export type PrepResult = {
@@ -43,7 +44,7 @@ export async function prepareProductMesh(opts: { productId: string; variantId?: 
   const before = await q1<{ n: number }>("select count(*)::int as n from product_meshes where product_id=$1", [p.id]);
   const { mesh } = await getProductMesh({
     productId: p.id, variantKey: av.variantKey, variantLabel: variant?.label ?? null, siblingLabels, urls, name: p.name_en, role: sem.role, dims, refPng: ref.png, isolatedPng,
-    sourceUrl: ref.best.sourceUrl, materials: p.materials, force: opts.force, retry: opts.retry, log,
+    sourceUrl: ref.best.sourceUrl, materials: p.materials, force: opts.force, retry: opts.retry, log, maxBuilds: QUALITY[await qualityPreset()].maxBuilds,
   });
   const after = await q1<{ n: number }>("select count(*)::int as n from product_meshes where product_id=$1", [p.id]);
   const seconds = (Date.now() - t) / 1000;

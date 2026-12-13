@@ -101,6 +101,16 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     LOCAL_AI_MODELS_DIR: ai.modelsDir,
     // Hugging Face / transformers.js models are installed by the setup wizard (verified); never fetched behind its back.
     LOCAL_AI_OFFLINE: opts.startEngine ? "1" : process.env.LOCAL_AI_OFFLINE || "0",
+    // Desktop prototype: the catalog is the merchant's approved CSV price list only (spec §7).
+    CATALOG_SOURCE: process.env.CATALOG_SOURCE || "sfd_csv",
+    DECORATE_DESKTOP: "1",
+    DECORATE_VERSION: (() => {
+      try {
+        return String(JSON.parse(readFileSync(join(opts.appDir, "package.json"), "utf8")).version ?? "");
+      } catch {
+        return "";
+      }
+    })(),
     ...(existsSync(join(opts.appDir, "render3d", "renderer.js")) ? { RENDER3D_DIR: join(opts.appDir, "render3d") } : {}),
     NODE_ENV: "production",
   };
@@ -122,6 +132,8 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     log(`[runtime] applied ${f}`);
   }
   await client.query(readFileSync(join(opts.appDir, "supabase", "seed.sql"), "utf8"));
+  // Desktop: the computer's first account is its owner (installs upgraded from 0.2.0 had no owner yet).
+  await client.query("update profiles set is_platform_admin=true where id=(select id from profiles order by created_at limit 1) and not exists (select 1 from profiles where is_platform_admin)");
   const productCount = (await client.query<{ n: number }>("select count(*)::int as n from products")).rows[0]?.n ?? 0;
   await client.end();
 

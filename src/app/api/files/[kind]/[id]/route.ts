@@ -31,6 +31,16 @@ export const GET = api<{ params: Promise<{ kind: string; id: string }> }>(async 
     const v = await q1<{ image_meta: { placement?: { render3d?: { meshes?: Record<string, { path?: string }> } } } | null }>("select image_meta from design_versions where id=$1", [id]);
     const p = v?.image_meta?.placement?.render3d?.meshes?.[item]?.path ?? null;
     path = p && /^product-meshes\/[0-9a-f-]+\/[0-9a-z_-]+\.glb$/i.test(p) ? p : null;
+  } else if (kind === "asset") {
+    // ?path=<storage path> of a catalog product's 3-D asset (model, views, isolated / completed reference). Only paths
+    // recorded for that product are served — catalog data, not private to a user.
+    const want = new URL(req.url).searchParams.get("path") ?? "";
+    const hit = await q1<{ ok: boolean }>(
+      `select true as ok from product_meshes where product_id=$1 and $2 in (mesh_path, views_path, input_path, texture_path)
+       union all select true from product_assets where product_id=$1 and $2 in (cutout_path, completed_path) limit 1`,
+      [id, want],
+    );
+    path = hit ? want : null;
   }
   if (!path) throw new HttpError(404, "Not found");
   const bytes = await getFile(path);

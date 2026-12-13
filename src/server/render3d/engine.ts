@@ -48,6 +48,8 @@ export type RenderRequest = {
   instances: RenderInstance[];
   meshes: Record<string, Buffer>; // key → GLB bytes
   idPass?: boolean;
+  /** Shadow map resolution of the key light (render-quality preset): 1024 fast, 2048 balanced, 4096 high. */
+  shadowMap?: number;
 };
 export type RenderResult = { image: Buffer; ids: Record<string, number> | null; idImage: Buffer | null; screen: Record<string, { x: number; y: number; w: number; h: number }>; ms: number };
 
@@ -144,6 +146,7 @@ export async function render3d(req: RenderRequest): Promise<RenderResult> {
       lights: req.lights,
       receivers: req.receivers,
       idPass: req.idPass,
+      shadowMap: req.shadowMap,
       instances: req.instances.map((i) => ({ ...i, mesh: `${ORIGIN}/mesh/${encodeURIComponent(i.mesh)}.glb` })),
   };
   type Out = { image: string; ids: Record<string, number> | null; idImage: string | null; screen: RenderResult["screen"] };

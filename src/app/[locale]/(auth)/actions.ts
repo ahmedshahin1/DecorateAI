@@ -37,11 +37,13 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
   const locale = isLocale(d.locale) ? d.locale : "en";
   if (await q1("select 1 from profiles where email=$1", [d.email])) return { error: "exists" };
   const admins = env().ADMIN_EMAILS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  // Desktop app: the first account created on this computer is its owner (manages the catalog's 3-D assets and the AI engine).
+  const desktopOwner = process.env.DECORATE_DESKTOP === "1" && !(await q1("select 1 from profiles where is_platform_admin limit 1"));
   const hash = await hashPassword(d.password);
   const userId = await tx(async (c) => {
     const u = await c.query<{ id: string }>(
       "insert into profiles(email, password_hash, display_name, user_type, locale, country, currency, is_platform_admin) values ($1,$2,$3,$4,$5,'EG','EGP',$6) returning id",
-      [d.email, hash, d.name || null, d.user_type, locale, admins.includes(d.email)],
+      [d.email, hash, d.name || null, d.user_type, locale, admins.includes(d.email) || desktopOwner],
     );
     const id = u.rows[0]!.id;
     if (d.user_type === "merchant" || d.user_type === "designer") {

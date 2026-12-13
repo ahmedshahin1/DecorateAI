@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- merchant images are hot-linked as published */
+import { priceView } from "@/server/services/catalog";
 import Link from "next/link";
 import { BRAND_NAME } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
@@ -14,7 +15,7 @@ export default async function Landing({ params }: { params: Promise<{ locale: st
     `select p.id, p.name_en, pr.min_price_minor, pr.currency, o.name as merchant,
             (select url from product_images i where i.product_id = p.id order by position limit 1) as image
        from products p join organizations o on o.id = p.merchant_org_id
-       join lateral (select currency, min_price_minor from product_price_ranges r where r.product_id = p.id
+       join lateral (select currency, min_price_minor from ${priceView()} r where r.product_id = p.id
                       order by (r.currency = 'EGP') desc limit 1) pr on true
       where p.moderation_status='approved' and p.is_demo=false and pr.min_price_minor > 0 and p.design_role in ('coffee_table','pendant_light','planter','side_table','fountain','floor_lamp')
       order by (exists (select 1 from product_images i where i.product_id = p.id)) desc, p.updated_at desc, p.id limit 8`,

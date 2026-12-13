@@ -8,7 +8,7 @@ export const isLocale = (x: string): x is Locale => (LOCALES as readonly string[
 export const dirOf = (l: Locale) => (l === "ar" ? "rtl" : "ltr");
 
 const en = {
-  nav: { projects: "Projects", account: "Account", catalog: "Catalog", merchant: "Merchant", admin: "Admin", signIn: "Sign in", signUp: "Get started", signOut: "Sign out", language: "العربية" },
+  nav: { projects: "Projects", account: "Account", catalog: "Catalog", merchant: "Merchant", admin: "Admin", assets: "3-D Assets", settings: "Settings", signIn: "Sign in", signUp: "Get started", signOut: "Sign out", language: "العربية" },
   landing: {
     eyebrow: "AI interior design · real products",
     title: "Design your space with pieces you can actually buy.",
@@ -56,7 +56,7 @@ const en = {
     photoIsolated: "clean product photo", photoScene: "isolated from a styled photo", photoMulti: "one piece taken from a photo of several", photoSet: "set kept together", photoUnverified: "photo not verified",
     ambiguousPhoto: "photo is ambiguous", roomScale: "Room scale", cameraMeasured: "measured", cameraReference: "from the wall / door height", cameraAssumed: "estimated (typical camera height)", debugView: "Debug view",
   },
-  catalog: { title: "Catalog", search: "Search products", all: "All categories", from: "from", variants: "options", results: "products", source: "Imported from the merchant's official store." },
+  catalog: { title: "Catalog", search: "Search products", all: "All categories", from: "from", variants: "options", results: "products", source: "Imported from the merchant's official store.", sourceCsv: "Shaheen Farouk Designs approved price list (CSV) — prices exactly as listed." },
   merchant: { title: "Merchant dashboard", products: "Products", imports: "Catalog imports", analytics: "Analytics (last 30 days)", sync: "Sync from store now", none: "You are not a member of any merchant organization.", status: "Status" },
   admin: { title: "Platform admin", jobs: "Generation jobs", users: "Users", merchants: "Merchants", usage: "Credits used this month", assign: "Assign plan", approve: "Approve", suspend: "Suspend" },
   share: { title: "Shared design", revoked: "This link is no longer available." },
@@ -67,7 +67,7 @@ type Dict = typeof en;
 type DeepString<T> = { [K in keyof T]: T[K] extends string ? string : T[K] extends readonly (readonly string[])[] ? string[][] : DeepString<T[K]> };
 
 const ar: DeepString<Dict> = {
-  nav: { projects: "مشاريعي", account: "حسابي", catalog: "المنتجات", merchant: "التاجر", admin: "الإدارة", signIn: "تسجيل الدخول", signUp: "ابدأ الآن", signOut: "تسجيل الخروج", language: "English" },
+  nav: { projects: "مشاريعي", account: "حسابي", catalog: "المنتجات", merchant: "التاجر", admin: "الإدارة", assets: "الأصول ثلاثية الأبعاد", settings: "الإعدادات", signIn: "تسجيل الدخول", signUp: "ابدأ الآن", signOut: "تسجيل الخروج", language: "English" },
   landing: {
     eyebrow: "تصميم داخلي بالذكاء الاصطناعي · منتجات حقيقية",
     title: "صمّم مساحتك بقطع يمكنك شراؤها فعلاً.",
@@ -115,7 +115,7 @@ const ar: DeepString<Dict> = {
     photoIsolated: "صورة منتج نظيفة", photoScene: "معزول من صورة منسقة", photoMulti: "قطعة واحدة من صورة بها عدة قطع", photoSet: "طقم محفوظ معاً", photoUnverified: "الصورة غير متحقق منها",
     ambiguousPhoto: "الصورة غير واضحة", roomScale: "مقياس الغرفة", cameraMeasured: "مقاس", cameraReference: "من ارتفاع الحائط / الباب", cameraAssumed: "تقديري (ارتفاع كاميرا معتاد)", debugView: "عرض التصحيح",
   },
-  catalog: { title: "المنتجات", search: "ابحث عن منتج", all: "كل الفئات", from: "من", variants: "اختيارات", results: "منتج", source: "مستوردة من المتجر الرسمي للتاجر." },
+  catalog: { title: "المنتجات", search: "ابحث عن منتج", all: "كل الفئات", from: "من", variants: "اختيارات", results: "منتج", source: "مستوردة من المتجر الرسمي للتاجر.", sourceCsv: "قائمة أسعار شاهين فاروق ديزاينز المعتمدة (CSV) — الأسعار كما هي في القائمة." },
   merchant: { title: "لوحة التاجر", products: "المنتجات", imports: "عمليات الاستيراد", analytics: "الإحصاءات (آخر ٣٠ يوماً)", sync: "مزامنة من المتجر الآن", none: "لست عضواً في أي منظمة تاجر.", status: "الحالة" },
   admin: { title: "إدارة المنصة", jobs: "مهام التوليد", users: "المستخدمون", merchants: "التجار", usage: "الرصيد المستخدم هذا الشهر", assign: "تعيين باقة", approve: "موافقة", suspend: "إيقاف" },
   share: { title: "تصميم مُشارك", revoked: "هذا الرابط لم يعد متاحاً." },

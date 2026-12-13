@@ -24,6 +24,7 @@ import { env } from "@/config/env";
 import { parseMajorToMinor } from "@/lib/currency";
 import { getFile, putFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
+import { QUALITY, qualityPreset } from "@/server/services/app-settings";
 import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow } from "@/server/services/designs";
@@ -501,7 +502,7 @@ async function renderWithRealProducts(
         await reportProgress(job.id, last[0], last[1]);
         const plan3d = planPlacement(geometry, inputs.filter((i) => meshes.has(i.key)));
         const inst = buildScene(geometry, plan3d, meshes, { seed: versionNumber });
-        const r = await renderRoom3d(room, geometry, inst, meshes);
+        const r = await renderRoom3d(room, geometry, inst, meshes, { shadowMap: QUALITY[await qualityPreset()].shadowMap });
         plan = plan3d;
         r3d = { ...r, excluded, meshes: meshInfo };
       } else tried.push("3-D: no product had a validated 3-D model");

@@ -2,18 +2,26 @@
 import Link from "next/link";
 import { DEFAULT_MARKET } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
-import { catalogCurrencies } from "@/server/services/catalog";
+import { catalogCurrencies, catalogStrict, priceView } from "@/server/services/catalog";
 import { dict } from "@/lib/i18n";
 import { q } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
 
-export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string }> }) {
+export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string; material?: string; color?: string; min?: string; max?: string }> }) {
   const locale = await localeFrom(params);
   const t = dict(locale).catalog;
   const sp = await searchParams;
   const text = (sp.q ?? "").trim().slice(0, 80);
   const role = (sp.role ?? "").replace(/[^a-z_]/g, "");
   const page = Math.max(1, Number(sp.page) || 1);
+  const material = (sp.material ?? "").slice(0, 40);
+  const color = (sp.color ?? "").slice(0, 40);
+  const toMinor = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? Math.round(Number(v) * 100) : null);
+  const minP = toMinor(sp.min);
+  const maxP = toMinor(sp.max);
+  const facets = await q<{ materials: string[] | null; colors: string[] | null }>(
+    "select array(select distinct unnest(materials) from products where moderation_status='approved' order by 1) as materials, array(select distinct unnest(colors) from products where moderation_status='approved' order by 1) as colors",
+  );
   const roles = await q<{ design_role: string; n: number }>("select design_role, count(*)::int as n from products where moderation_status='approved' and design_role is not null group by 1 order by 2 desc");
   // Prices are shown in one currency at a time, exactly as the merchant publishes them (no conversion).
   const currencies = await catalogCurrencies(DEFAULT_MARKET);
@@ -28,31 +36,57 @@ export default async function Catalog({ params, searchParams }: { params: Promis
     args.push(role);
     where.push(`p.design_role = $${args.length}`);
   }
+  if (material != null && material !== "") {
+    args.push(material);
+    where.push(`$${args.length} = any(p.materials)`);
+  }
+  if (color != null && color !== "") {
+    args.push(color);
+    where.push(`$${args.length} = any(p.colors)`);
+  }
+  if (minP != null) {
+    args.push(minP);
+    where.push(`pr.max_price_minor >= $${args.length}`);
+  }
+  if (maxP != null) {
+    args.push(maxP);
+    where.push(`pr.min_price_minor <= $${args.length}`);
+  }
   const rows = await q<{ id: string; name_en: string; min_price_minor: number; max_price_minor: number; currency: string; image: string | null; merchant: string; variants: number; official_url: string | null; availability: string }>(
     `select p.id, p.name_en, pr.min_price_minor, pr.max_price_minor, pr.currency, o.name as merchant, p.official_url, p.availability,
             (select url from product_images i where i.product_id=p.id order by position limit 1) as image,
-            (select count(*)::int from product_prices x where x.product_id=p.id and x.currency=$1) as variants, count(*) over() as total
+            (select count(*)::int from product_prices x where x.product_id=p.id and x.currency=$1 ${priceView() === "csv_price_ranges" ? "and x.source='merchant_price_list_csv'" : ""}) as variants, count(*) over() as total
        from products p join organizations o on o.id=p.merchant_org_id
-       join product_price_ranges pr on pr.product_id = p.id and pr.currency = $1
+       join ${priceView()} pr on pr.product_id = p.id and pr.currency = $1
       where ${where.join(" and ")} order by p.name_en limit 48 offset ${(page - 1) * 48}`,
     args,
   );
   const total = Number((rows[0] as unknown as { total?: number })?.total ?? 0);
-  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
+  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...(material ? { material } : {}), ...(color ? { color } : {}), ...(sp.min ? { min: sp.min } : {}), ...(sp.max ? { max: sp.max } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl">{t.title}</h1>
-          <p className="text-sm text-muted">{total} {t.results} · {t.source}</p>
+          <p className="text-sm text-muted">{total} {t.results} · {catalogStrict() ? t.sourceCsv : t.source}</p>
         </div>
-        <form className="flex gap-2">
+        <form className="flex flex-wrap gap-2">
           <input className="input w-64" name="q" defaultValue={text} placeholder={t.search} aria-label={t.search} />
           <select className="input w-44" name="role" defaultValue={role} aria-label={t.all}>
             <option value="">{t.all}</option>
             {roles.map((r) => <option key={r.design_role} value={r.design_role}>{r.design_role.replace(/_/g, " ")} ({r.n})</option>)}
           </select>
+          <select className="input w-36" name="material" defaultValue={material} aria-label="Material">
+            <option value="">Material</option>
+            {(facets[0]?.materials ?? []).map((m) => <option key={m}>{m}</option>)}
+          </select>
+          <select className="input w-32" name="color" defaultValue={color} aria-label="Colour">
+            <option value="">Colour</option>
+            {(facets[0]?.colors ?? []).map((m) => <option key={m}>{m}</option>)}
+          </select>
+          <input className="input w-24" name="min" inputMode="decimal" defaultValue={sp.min ?? ""} placeholder="min" aria-label="Min price" />
+          <input className="input w-24" name="max" inputMode="decimal" defaultValue={sp.max ?? ""} placeholder="max" aria-label="Max price" />
           <select className="input w-24" name="cur" defaultValue={cur} aria-label="Currency">
             {currencies.map((c) => <option key={c}>{c}</option>)}
           </select>
