@@ -184,7 +184,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
         </div>
       )}
       {toast && (
-        <div role="status" className="mx-4 mt-3 flex items-center justify-between gap-3 rounded border border-sage/40 bg-sage/10 px-3 py-2 text-sm break-all">
+        <div role="status" data-testid="toast" className="mx-4 mt-3 flex items-center justify-between gap-3 rounded border border-sage/40 bg-sage/10 px-3 py-2 text-sm break-all">
           {toast}
           <button aria-label={t.close} onClick={() => setToast(null)}><X size={14} /></button>
         </div>
@@ -205,6 +205,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
                 body: JSON.stringify({ action: "scene", pieces: pieces.map((p) => ({ productId: p.productId, position: p.position, rotationY: p.rotationY, support: p.support })) }),
               });
               await refresh(r.versionId);
+              setToast(t.edSaved);
             }}
             onExport={(fmt) =>
               run(async () => {
@@ -282,7 +283,10 @@ function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { s
           key={editorInput.versionId}
           input={editorInput}
           labels={{ glb: t.edGlb, save: t.edSave, saving: t.edSaving, undo: t.edUndo, redo: t.edRedo, rotL: t.edRotL, rotR: t.edRotR, dup: t.edDup, del: t.edDel, close: t.edClose, hint: t.edHint, overlap: t.edOverlap, outside: t.edOutside, noSel: t.edNoSel, saved: t.edSaved, pieces: t.edPieces }}
-          onSave={onSaveScene}
+          onSave={async (p) => {
+            await onSaveScene(p);
+            setEditing(false); // back to the picture: the saved layout is shown by the next "Render in 3-D"
+          }}
           onClose={() => setEditing(false)}
           onExportGlb={(glb) => saveBytes(glb, "room-layout.glb", "model/gltf-binary")}
         />
