@@ -3,6 +3,7 @@
  * (photos → isolated / completed reference → reconstruction attempts → validated model + views), the preparation
  * queue (prepare_mesh jobs: pause / resume / cancel / retry / move to front) and the user's review of approximate models.
  */
+import { getSetting } from "@/server/services/app-settings";
 import { HttpError } from "@/server/http-error";
 import type { CurrentUser } from "@/server/auth/session";
 import { q, q1 } from "@/server/db";
@@ -27,7 +28,7 @@ export type AssetRow = {
 const MESH_STATUS_SQL = `(select m.status from product_meshes m where m.product_id=p.id and m.pipeline_version=${MESH_PIPELINE_VERSION}
    order by case m.status when 'ready' then 0 when 'approximate' then 1 when 'needs_review' then 2 when 'failed' then 3 else 4 end limit 1)`;
 
-export async function listAssets(f: AssetFilter): Promise<{ rows: AssetRow[]; total: number; facets: { roles: { role: string; n: number }[]; materials: string[]; colors: string[]; statuses: Record<string, number> }; strict: boolean; currency: string | null }> {
+export async function listAssets(f: AssetFilter): Promise<{ rows: AssetRow[]; total: number; facets: { roles: { role: string; n: number }[]; materials: string[]; colors: string[]; statuses: Record<string, number> }; strict: boolean; currency: string | null; catalogImport: { state: string; error: string | null } | null }> {
   const strict = catalogStrict();
   const cur = (await q1<{ currency: string }>(`select currency from ${priceView()} group by 1 order by count(*) desc limit 1`))?.currency ?? null;
   const args: unknown[] = [cur];
@@ -68,7 +69,8 @@ export async function listAssets(f: AssetFilter): Promise<{ rows: AssetRow[]; to
   const st = await q<{ s: string | null; n: number }>(`select ${MESH_STATUS_SQL} as s, count(distinct p.id)::int as n ${base} group by 1`);
   const statuses: Record<string, number> = {};
   for (const r of st) statuses[r.s ?? "none"] = (statuses[r.s ?? "none"] ?? 0) + r.n;
-  return { rows: rows.map(({ total: _t, ...r }) => r), total: Number(rows[0]?.total ?? 0), facets: { roles, materials, colors, statuses }, strict, currency: cur };
+  const catalogImport = await getSetting<{ state: string; error: string | null } | null>("catalog_import", null);
+  return { rows: rows.map(({ total: _t, ...r }) => r), total: Number(rows[0]?.total ?? 0), facets: { roles, materials, colors, statuses }, strict, currency: cur, catalogImport };
 }
 
 export async function assetDetail(productId: string) {

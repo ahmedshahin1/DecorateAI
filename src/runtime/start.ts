@@ -140,12 +140,21 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
   // 3) Real catalog on first run (in the background; the site works while it loads)
   if (productCount === 0) {
     log("[runtime] importing the real Shaheen Farouk Designs catalog (first run, ~1 minute)…");
+    // The state is shared with the pages (catalog, 3-D Assets), which say "importing" and refresh instead of
+    // showing an empty catalog.
+    const { setSetting } = await import("@/server/services/app-settings");
+    const mark = (state: string, error?: string) => setSetting("catalog_import", { state, at: new Date().toISOString(), error: error ?? null }).catch(() => {});
+    await mark("running");
     import("@/server/services/catalog-import")
       .then(({ importWooCommerceCatalog }) =>
         importWooCommerceCatalog({ merchantSlug: "shaheen-farouk-designs", merchantName: "Shaheen Farouk Designs", baseUrl: "https://shaheenfaroukdesigns.com", market: "EG", log: (m) => log(`[import] ${m}`) }),
       )
       .then(() => applyBundledPriceLists(opts.appDir, log))
-      .catch((e) => log(`[import] failed: ${(e as Error).message} — it will retry on next start`));
+      .then(() => mark("done"))
+      .catch((e) => {
+        log(`[import] failed: ${(e as Error).message} — it will retry on next start`);
+        return mark("failed", (e as Error).message);
+      });
   }
 
   // Website/container: vision models are fetched on first use. Desktop: the setup wizard installs them (verified).

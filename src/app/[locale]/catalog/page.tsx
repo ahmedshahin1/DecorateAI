@@ -6,6 +6,7 @@ import { catalogCurrencies, catalogStrict, priceView } from "@/server/services/c
 import { dict } from "@/lib/i18n";
 import { q } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
+import { getSetting } from "@/server/services/app-settings";
 
 export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string; material?: string; color?: string; min?: string; max?: string }> }) {
   const locale = await localeFrom(params);
@@ -62,6 +63,8 @@ export default async function Catalog({ params, searchParams }: { params: Promis
     args,
   );
   const total = Number((rows[0] as unknown as { total?: number })?.total ?? 0);
+  // First launch of the desktop app imports the catalog in the background: say so and refresh.
+  const importing = (await getSetting<{ state?: string } | null>("catalog_import", null))?.state === "running";
   const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...(material ? { material } : {}), ...(color ? { color } : {}), ...(sp.min ? { min: sp.min } : {}), ...(sp.max ? { max: sp.max } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
 
   return (
@@ -70,6 +73,12 @@ export default async function Catalog({ params, searchParams }: { params: Promis
         <div>
           <h1 className="text-3xl">{t.title}</h1>
           <p className="text-sm text-muted">{total} {t.results} · {catalogStrict() ? t.sourceCsv : t.source}</p>
+          {importing && (
+            <p className="text-sm" role="status" data-testid="catalog-importing">
+              <meta httpEquiv="refresh" content="5" />
+              {locale === "ar" ? "جارٍ استيراد كتالوج شاهين فاروق ديزاينز (أول تشغيل، حوالي دقيقة) — الصفحة تتحدث تلقائيًا." : "Importing the Shaheen Farouk Designs catalog (first launch, about a minute) — this page refreshes by itself."}
+            </p>
+          )}
         </div>
         <form className="flex flex-wrap gap-2">
           <input className="input w-64" name="q" defaultValue={text} placeholder={t.search} aria-label={t.search} />

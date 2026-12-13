@@ -13,7 +13,7 @@ type Row = {
   id: string; name: string; role: string | null; image: string | null; currency: string | null; min_price_minor: number | null; max_price_minor: number | null; variants: number;
   materials: string[]; colors: string[]; mesh_status: string | null; meshes: number; review: string | null; job_status: string | null; job_progress: number | null; job_message: string | null; in_csv: boolean;
 };
-type List = { rows: Row[]; total: number; facets: { roles: { role: string; n: number }[]; materials: string[]; colors: string[]; statuses: Record<string, number> }; strict: boolean; currency: string | null };
+type List = { rows: Row[]; total: number; facets: { roles: { role: string; n: number }[]; materials: string[]; colors: string[]; statuses: Record<string, number> }; strict: boolean; currency: string | null; catalogImport?: { state: string; error: string | null } | null };
 type Job = { id: string; status: string; priority: number; progress: number; progress_message: string | null; error: string | null; created_at: string; started_at: string | null; finished_at: string | null; product_id: string; name: string | null; cost_meta: { status?: string; reason?: string; seconds?: number } | null };
 type Queue = { paused: boolean; jobs: Job[]; counts: Record<string, number> };
 type Mesh = {
@@ -34,7 +34,7 @@ type Detail = {
 const S = {
   en: {
     title: "3-D Assets", sub: "Every catalog product, its photos and its 3-D model. Models are built on this computer by the local AI engine.",
-    strict: "Catalog: Shaheen Farouk Designs approved CSV price list only.", all: "All", search: "Search name or SKU", role: "Category", status: "3-D status", material: "Material", color: "Colour", min: "Min price", max: "Max price",
+    strict: "Catalog: Shaheen Farouk Designs approved CSV price list only.", importing: "Importing the Shaheen Farouk Designs catalog (first launch, about a minute) — this page updates by itself.", importFailed: "The catalog import failed; it will be retried the next time the app starts", all: "All", search: "Search name or SKU", role: "Category", status: "3-D status", material: "Material", color: "Colour", min: "Min price", max: "Max price",
     apply: "Filter", prepare: "Prepare 3-D", prepareSel: "Prepare selected", prepareShown: "Prepare all shown", rebuild: "Rebuild", build: "Build", queue: "Preparation queue", pause: "Pause queue", resume: "Resume queue",
     paused: "Paused — running items finish their current build, nothing new starts.", cancel: "Cancel", retry: "Retry", front: "Move to front", cancelAll: "Cancel all waiting", empty: "Nothing in the queue.",
     approve: "Approve", reject: "Reject", undo: "Clear decision", approvedNote: "Approved — used in room renders.", rejectedNote: "Rejected — never placed in a room until rebuilt.", note: "Note (optional)",
@@ -46,7 +46,7 @@ const S = {
   },
   ar: {
     title: "الأصول ثلاثية الأبعاد", sub: "كل منتج في الكتالوج وصوره ونموذجه ثلاثي الأبعاد. تُبنى النماذج على هذا الجهاز بمحرك الذكاء الاصطناعي المحلي.",
-    strict: "الكتالوج: قائمة أسعار شاهين فاروق ديزاينز المعتمدة (CSV) فقط.", all: "الكل", search: "ابحث بالاسم أو الكود", role: "الفئة", status: "حالة النموذج", material: "الخامة", color: "اللون", min: "أقل سعر", max: "أعلى سعر",
+    strict: "الكتالوج: قائمة أسعار شاهين فاروق ديزاينز المعتمدة (CSV) فقط.", importing: "جارٍ استيراد كتالوج شاهين فاروق ديزاينز (أول تشغيل، حوالي دقيقة) — الصفحة تتحدث تلقائيًا.", importFailed: "فشل استيراد الكتالوج؛ ستُعاد المحاولة عند تشغيل التطبيق مرة أخرى", all: "الكل", search: "ابحث بالاسم أو الكود", role: "الفئة", status: "حالة النموذج", material: "الخامة", color: "اللون", min: "أقل سعر", max: "أعلى سعر",
     apply: "تصفية", prepare: "جهّز النموذج", prepareSel: "جهّز المحدد", prepareShown: "جهّز كل المعروض", rebuild: "أعد البناء", build: "ابنِ", queue: "قائمة التجهيز", pause: "إيقاف مؤقت", resume: "استئناف",
     paused: "متوقفة مؤقتًا — العنصر الجاري يكمل البناء الحالي ولا يبدأ جديد.", cancel: "إلغاء", retry: "إعادة المحاولة", front: "قدّمه للأول", cancelAll: "ألغِ كل المنتظر", empty: "لا شيء في القائمة.",
     approve: "اعتماد", reject: "رفض", undo: "إلغاء القرار", approvedNote: "معتمد — يُستخدم في تصميم الغرف.", rejectedNote: "مرفوض — لن يوضع في أي غرفة حتى يُعاد بناؤه.", note: "ملاحظة (اختياري)",
@@ -83,6 +83,13 @@ export function AssetsStudio({ locale, canManage }: { locale: Locale; canManage:
   const loadQueue = useCallback(() => call<Queue>("/api/assets?queue=1").then(setQueue).catch(() => {}), []);
   const loadDetail = useCallback(() => (open ? call<Detail>(`/api/assets/${open}`).then(setDetail).catch((e) => setMsg((e as Error).message)) : Promise.resolve(setDetail(null))), [open]);
   useEffect(() => void load(), [load]);
+  // First launch: the catalog is still being imported — say so and refresh until it is in.
+  const importing = list?.catalogImport?.state === "running";
+  useEffect(() => {
+    if (!importing) return;
+    const i = setInterval(() => void load(), 5000);
+    return () => clearInterval(i);
+  }, [importing, load]);
   useEffect(() => void loadQueue(), [loadQueue]);
   useEffect(() => void loadDetail(), [loadDetail]);
   const active = (queue?.counts.QUEUED ?? 0) + (queue?.counts.PROCESSING ?? 0);
@@ -117,6 +124,8 @@ export function AssetsStudio({ locale, canManage }: { locale: Locale; canManage:
           <h1 className="text-3xl">{t.title}</h1>
           <p className="text-sm text-muted">{t.sub}</p>
           {list?.strict && <p className="text-xs text-muted" data-testid="catalog-policy">{t.strict} · {list.total}</p>}
+          {importing && <p className="text-sm" role="status" data-testid="catalog-importing">{t.importing}</p>}
+          {list?.catalogImport?.state === "failed" && !list.total && <p className="text-sm text-danger" role="alert">{t.importFailed}: {list.catalogImport.error}</p>}
         </div>
         <button className="btn btn-ghost btn-sm" onClick={() => setShowQueue(!showQueue)} data-testid="queue-toggle">
           {t.queue} ({active}){queue?.paused ? " ⏸" : ""}
