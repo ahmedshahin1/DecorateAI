@@ -40,7 +40,17 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const d = typeof window !== "undefined" ? desktop() : null;
-  const loadSrv = useCallback(() => fetch("/api/settings").then((r) => r.json()).then(setSrv).catch(() => {}), []);
+  const loadSrv = useCallback(
+    () =>
+      fetch("/api/settings")
+        .then(async (r) => {
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+          setSrv(j);
+        })
+        .catch((e: Error) => setMsg(`Settings could not load: ${e.message}`)),
+    [],
+  );
   useEffect(() => void loadSrv(), [loadSrv]);
   useEffect(() => {
     const dd = desktop();

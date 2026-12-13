@@ -245,7 +245,11 @@ try {
 } finally {
   const pid = page ? await page.evaluate(() => window.decorateDesktop.aiStatus().then((s) => s.pid)).catch(() => null) : null;
   await step("quit: app closes and stops the engine", async () => {
-    await app.close();
+    const proc = app.process();
+    await Promise.race([app.close(), new Promise((_, rej) => setTimeout(() => rej(new Error("app did not exit within 30 s of quitting")), 30_000))]).catch((e) => {
+      proc.kill("SIGKILL");
+      throw e;
+    });
     if (pid) {
       try {
         process.kill(pid, 0);

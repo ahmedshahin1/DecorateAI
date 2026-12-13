@@ -1,5 +1,5 @@
 /** Local application settings (desktop prototype): render quality, storage usage, outdated-build cleanup. */
-import { readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { env } from "@/config/env";
@@ -35,7 +35,8 @@ function appVersion(): string | null {
 
 export const GET = api(async () => {
   const root = resolve(env().STORAGE_DIR);
-  const folders = root ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, bytes: du(join(root, e.name)) })) : [];
+  // A fresh install has no storage folder until the first photo or model is saved.
+  const folders = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, bytes: du(join(root, e.name)) })) : [];
   const outdated = await q<{ n: number }>("select count(*)::int as n from product_meshes where pipeline_version < $1", [MESH_PIPELINE_VERSION]);
   return {
     quality: await qualityPreset(), presets: QUALITY, catalog: catalogStrict() ? "sfd_csv" : "all", storage: { root, folders }, outdatedBuilds: outdated[0]?.n ?? 0,

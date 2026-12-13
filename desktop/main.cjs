@@ -269,7 +269,8 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting || !runtime) return;
     e.preventDefault();
     quitting = true;
-    const done = () => app.exit(0);
+    // app.exit can leave the process alive when a helper (GPU/zygote) hangs; the data is already flushed, so end it.
+    const done = () => (app.exit(0), setTimeout(() => process.exit(0), 3000).unref());
     const timer = setTimeout(done, 12_000);
     runtime
       .stop()
