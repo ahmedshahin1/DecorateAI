@@ -7,8 +7,7 @@
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { Browser, Page } from "playwright-core";
 
 export type Vec3 = [number, number, number];
@@ -56,7 +55,7 @@ export type RenderResult = { image: Buffer; ids: Record<string, number> | null; 
 // Packaged app: RENDER3D_DIR holds renderer.js + three/ (copied by scripts/stage-app.mjs). Development: the sources.
 const THREE_DIR = process.env.RENDER3D_DIR
   ? join(process.env.RENDER3D_DIR, "three")
-  : dirname(dirname(createRequire(import.meta.url).resolve("three"))); // …/three/build/three.cjs → …/three
+  : resolve(process.cwd(), "node_modules/three"); // not require.resolve: webpack turns that into a module id at build time
 const RENDERER_JS = process.env.RENDER3D_DIR ? join(process.env.RENDER3D_DIR, "renderer.js") : resolve(process.cwd(), "src/server/render3d/browser/renderer.js");
 
 /**
