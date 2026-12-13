@@ -17,6 +17,10 @@ on:
       - ".github/workflows/desktop.yml"
 permissions:
   contents: write
+# A newer push supersedes an older run on the same branch (saves the long Windows test; releases come from the newest).
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     strategy:
