@@ -40,6 +40,11 @@ async function step(name, fn, { required = true } = {}) {
   } catch (e) {
     steps.push({ name, ok: false, required, seconds: (Date.now() - s) / 1000, error: String(e?.message ?? e).slice(0, 2000) });
     log(`✘ ${name}: ${String(e?.message ?? e).slice(0, 500)}`);
+    // What the window showed (CI logs are the only view when artifacts can't be fetched).
+    if (typeof page !== "undefined" && page && !exited) {
+      const seen = await page.evaluate(() => ({ url: location.href, text: document.body?.innerText?.slice(0, 1200) ?? "" })).catch(() => null);
+      if (seen) log(`   window: ${seen.url}\n   text: ${seen.text.replace(/\s+/g, " ")}`);
+    }
     report();
     if (required) throw e;
     return null;

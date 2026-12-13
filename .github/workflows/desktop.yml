@@ -99,6 +99,10 @@ jobs:
         run: node scripts/desktop-e2e.mjs "$env:APP_EXE" "$env:RUNNER_TEMP\e2e"
         env:
           DECORATE_USER_DATA: ${{ runner.temp }}\decorate-data
+      - name: App log (last lines, on failure)
+        if: failure()
+        shell: pwsh
+        run: Get-Content "$env:RUNNER_TEMP\decorate-data\data\decorate.log" -Tail 200 -ErrorAction SilentlyContinue
       - name: Collect app log
         if: always()
         shell: pwsh
