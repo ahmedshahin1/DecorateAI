@@ -256,6 +256,9 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
 
   const bad = overlaps(pieces);
   useEffect(() => api.current?.sync(pieces, sel, overlaps(pieces)), [pieces, sel, ready]);
+  // Opened from the buttons under the picture: bring the whole editor into view.
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => panel.current?.scrollIntoView({ block: "start", behavior: "smooth" }), []);
   const selected = pieces.find((p) => p.key === sel) ?? null;
   const rotate = (deg: number) => selected && commit(pieces.map((p) => (p.key === sel ? constrain({ ...p, rotationY: (((p.rotationY + deg) % 360) + 360) % 360 }, input) : p)));
   const duplicate = () => {
@@ -318,7 +321,7 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
   };
 
   return (
-    <div className="panel overflow-hidden" data-testid="room-editor">
+    <div ref={panel} className="panel scroll-mt-20 overflow-hidden" data-testid="room-editor">
       <div className="relative" style={{ aspectRatio: `${input.W} / ${input.H}`, backgroundImage: `url(${input.background})`, backgroundSize: "cover", backgroundPosition: "center" }}>
         <div ref={host} className="absolute inset-0" />
       </div>

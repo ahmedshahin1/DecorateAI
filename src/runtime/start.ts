@@ -179,8 +179,18 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       serialization: "advanced", // Buffers and Maps (3-D render files) cross the channel as they are
       windowsHide: true,
     });
+    // Linux: the Electron binary (in Node mode) and libvips each bring glib, which prints harmless GObject warnings for
+    // every image; keep the first few and a count so the log stays readable.
+    let glibNoise = 0;
     const out = (d: Buffer) => {
-      for (const l of String(d).split(/\r?\n/)) if (l.trim()) log(`[worker] ${l}`);
+      for (const l of String(d).split(/\r?\n/)) {
+        if (!l.trim()) continue;
+        if (/GLib-GObject-(CRITICAL|WARNING)/.test(l) && ++glibNoise > 3) {
+          if (glibNoise % 1000 === 0) log(`[worker] (${glibNoise} GLib-GObject warnings so far — known Linux-only libvips/Electron glib overlap)`);
+          continue;
+        }
+        log(`[worker] ${l}`);
+      }
     };
     w.stdout?.on("data", out);
     w.stderr?.on("data", out);

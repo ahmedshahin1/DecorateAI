@@ -77,6 +77,12 @@ try {
     const w = await app.firstWindow();
     // The splash is replaced by the app URL once the local server is up.
     await w.waitForURL(/127\.0\.0\.1:\d+\//, { timeout: 300_000 });
+    // The start page must arrive on a real page (/en/… or /ar/…), not stop at "/" with a server error.
+    await w.waitForURL(/127\.0\.0\.1:\d+\/(en|ar)(\/|\?|$)/, { timeout: 30_000 }).catch(() => {
+      throw new Error(`start page stuck at ${w.url()}`);
+    });
+    const body = await w.locator("body").innerText();
+    if (/Internal Server Error|Application error/i.test(body)) throw new Error(`start page shows an error: ${body.slice(0, 200)}`);
     return w;
   });
   await page.waitForLoadState("domcontentloaded");
@@ -220,7 +226,10 @@ try {
     await page.getByTestId("edit-3d-btn").click();
     await page.getByTestId("room-editor").waitFor();
     await page.waitForTimeout(5000);
+    await page.getByTestId("editor-canvas").scrollIntoViewIfNeeded();
     const box = await page.getByTestId("editor-canvas").boundingBox();
+    const vh = page.viewportSize()?.height ?? (await page.evaluate(() => window.innerHeight));
+    if (box.y < 0 || box.y + box.height > vh) throw new Error(`editor canvas not fully visible (y ${Math.round(box.y)}, height ${Math.round(box.height)}, window ${vh})`);
     let picked = false;
     for (const fy of [0.75, 0.7, 0.8, 0.65, 0.85]) {
       for (const fx of [0.5, 0.4, 0.6, 0.3, 0.7]) {
