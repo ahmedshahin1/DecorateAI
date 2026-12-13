@@ -51,9 +51,21 @@ export type RenderRequest = {
 };
 export type RenderResult = { image: Buffer; ids: Record<string, number> | null; idImage: Buffer | null; screen: Record<string, { x: number; y: number; w: number; h: number }>; ms: number };
 
-const require_ = createRequire(import.meta.url);
-const THREE_DIR = dirname(dirname(require_.resolve("three"))); // …/three/build/three.cjs → …/three
-const RENDERER_JS = resolve(process.cwd(), "src/server/render3d/browser/renderer.js");
+// Packaged app: RENDER3D_DIR holds renderer.js + three/ (copied by scripts/stage-app.mjs). Development: the sources.
+const THREE_DIR = process.env.RENDER3D_DIR
+  ? join(process.env.RENDER3D_DIR, "three")
+  : dirname(dirname(createRequire(import.meta.url).resolve("three"))); // …/three/build/three.cjs → …/three
+const RENDERER_JS = process.env.RENDER3D_DIR ? join(process.env.RENDER3D_DIR, "renderer.js") : resolve(process.cwd(), "src/server/render3d/browser/renderer.js");
+
+/**
+ * The desktop app renders in its own Chromium (Electron): main.cjs installs this backend, which loads the same page in a
+ * hidden window and serves `files` from memory. Without it (development, CI, the website) Playwright's Chromium is used.
+ */
+export type Render3dBackend = {
+  render: (spec: unknown, files: Map<string, { body: Buffer; type: string }>, assets: { threeDir: string; rendererJs: string; page: string; origin: string }) => Promise<unknown>;
+};
+const backend = () => (globalThis as { __decorate3dBackend?: Render3dBackend }).__decorate3dBackend;
+export const renderBackendName = () => (backend() ? "electron" : "chromium");
 const ORIGIN = "http://render3d.local";
 
 let browserP: Promise<Browser> | null = null;
@@ -124,9 +136,7 @@ export async function render3d(req: RenderRequest): Promise<RenderResult> {
   const files = new Map<string, { body: Buffer; type: string }>();
   for (const [k, v] of Object.entries(req.meshes)) files.set(`/mesh/${encodeURIComponent(k)}.glb`, { body: v, type: "model/gltf-binary" });
   if (req.background) files.set("/background", { body: req.background, type: "image/jpeg" });
-  const page = await openPage(files);
-  try {
-    const spec = {
+  const spec = {
       width: req.width,
       height: req.height,
       background: req.background ? `${ORIGIN}/background` : undefined,
@@ -135,7 +145,15 @@ export async function render3d(req: RenderRequest): Promise<RenderResult> {
       receivers: req.receivers,
       idPass: req.idPass,
       instances: req.instances.map((i) => ({ ...i, mesh: `${ORIGIN}/mesh/${encodeURIComponent(i.mesh)}.glb` })),
-    };
+  };
+  type Out = { image: string; ids: Record<string, number> | null; idImage: string | null; screen: RenderResult["screen"] };
+  const b = backend();
+  if (b) {
+    const out = (await b.render(spec, files, { threeDir: THREE_DIR, rendererJs: RENDERER_JS, page: PAGE, origin: ORIGIN })) as Out;
+    return { image: dataUrlToBuffer(out.image), ids: out.ids, idImage: out.idImage ? dataUrlToBuffer(out.idImage) : null, screen: out.screen, ms: Date.now() - t };
+  }
+  const page = await openPage(files);
+  try {
     const out = (await page.evaluate((s) => (window as unknown as { __decorate3d: { render: (x: unknown) => Promise<unknown> } }).__decorate3d.render(s), spec)) as {
       image: string;
       ids: Record<string, number> | null;

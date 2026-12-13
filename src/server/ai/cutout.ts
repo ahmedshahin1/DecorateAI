@@ -45,6 +45,7 @@ async function ensureModel(): Promise<string> {
   const { file: name, url } = MODEL();
   const file = join(dir, name);
   if (existsSync(file)) return file;
+  if (process.env.LOCAL_AI_OFFLINE === "1") throw new Error("the product cut-out model is not installed — open Settings → Local AI engine → Repair");
   const res = await safeFetch(url, { allowedHosts: HF_HOSTS, timeoutMs: 30 * 60_000 });
   if (!res.ok || !res.body) throw new Error(`Cut-out model download failed (HTTP ${res.status})`);
   const tmp = `${file}.part`;

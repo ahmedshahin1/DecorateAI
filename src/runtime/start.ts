@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, connect } from "node:net";
 import { join } from "node:path";
+import { AiRuntime, detectHardware } from "./ai-runtime";
 
 export type RuntimeOptions = {
   /** Writable folder for the database, photos, renders, secrets, AI engine. */
@@ -30,9 +31,18 @@ export type RuntimeOptions = {
   /** Executable used to run Node scripts (Electron: process.execPath + ELECTRON_RUN_AS_NODE). */
   nodeExec?: string;
   log?: (line: string) => void;
+  /** Start the local AI engine when it is installed (desktop). The container sets LOCAL_AI_URL to its own engine. */
+  startEngine?: boolean;
 };
 
-export type RuntimeHandle = { url: string; stop: () => Promise<void> };
+export type RuntimeHandle = {
+  url: string;
+  stop: () => Promise<void>;
+  /** Local AI engine manager (setup wizard, start/stop/repair). */
+  ai: AiRuntime;
+  hardware: (gpuHint?: { name: string; vendor: string }[]) => ReturnType<typeof detectHardware>;
+  startupMs?: number;
+};
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -64,11 +74,6 @@ function installSecret(dataDir: string): string {
   return s;
 }
 
-export function localAiPython(dataDir: string): string | null {
-  const candidates = [process.env.LOCAL_AI_PYTHON, join(dataDir, "ai-venv", "Scripts", "python.exe"), join(dataDir, "ai-venv", "bin", "python")];
-  return candidates.find((p): p is string => !!p && existsSync(p)) ?? null;
-}
-
 export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle> {
   const log = opts.log ?? ((l: string) => console.log(l));
   mkdirSync(opts.dataDir, { recursive: true });
@@ -83,13 +88,20 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
   await dbServer.start();
   log(`[runtime] database ready on port ${dbPort}`);
 
+  // Local AI engine: managed by the app (installed by the in-app setup wizard), on a free loopback port.
+  const ai = new AiRuntime({ dataDir: opts.dataDir, appDir: opts.appDir, modelsDir: process.env.LOCAL_AI_MODELS_DIR || join(opts.dataDir, "models"), log });
+  ai.port = await freePort();
+
   // Environment shared by this process (worker) and the web server child.
   const env: Record<string, string> = {
     DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${dbPort}/postgres`,
     STORAGE_DIR: join(opts.dataDir, "storage"),
     AUTH_SECRET: process.env.AUTH_SECRET || installSecret(opts.dataDir),
-    LOCAL_AI_URL: process.env.LOCAL_AI_URL || "http://127.0.0.1:7861",
-    LOCAL_AI_MODELS_DIR: process.env.LOCAL_AI_MODELS_DIR || join(opts.dataDir, "models"),
+    LOCAL_AI_URL: process.env.LOCAL_AI_URL || `http://127.0.0.1:${ai.port}`,
+    LOCAL_AI_MODELS_DIR: ai.modelsDir,
+    // Hugging Face / transformers.js models are installed by the setup wizard (verified); never fetched behind its back.
+    LOCAL_AI_OFFLINE: opts.startEngine ? "1" : process.env.LOCAL_AI_OFFLINE || "0",
+    ...(existsSync(join(opts.appDir, "render3d", "renderer.js")) ? { RENDER3D_DIR: join(opts.appDir, "render3d") } : {}),
     NODE_ENV: "production",
   };
   Object.assign(process.env, env);
@@ -124,23 +136,17 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       .catch((e) => log(`[import] failed: ${(e as Error).message} — it will retry on next start`));
   }
 
-  // Real-product renders need the cut-out model (~224 MB, once); fetch it in the background.
-  import("@/server/ai/cutout").then(({ prefetchCutoutModel }) => prefetchCutoutModel(log)).catch(() => {});
-  // Product placement models (detector, segmenter, room depth; ~600 MB, once), downloaded one at a time.
-  import("@/server/ai/vision-models").then(({ prefetchVisionModels }) => prefetchVisionModels(log)).catch(() => {});
+  // Website/container: vision models are fetched on first use. Desktop: the setup wizard installs them (verified).
+  if (!opts.startEngine) {
+    import("@/server/ai/cutout").then(({ prefetchCutoutModel }) => prefetchCutoutModel(log)).catch(() => {});
+    import("@/server/ai/vision-models").then(({ prefetchVisionModels }) => prefetchVisionModels(log)).catch(() => {});
+  }
 
   // 4) Worker (same process)
   import("@/server/jobs/worker").then(({ runWorker }) => runWorker({ log: (m) => log(`[worker] ${m}`) })).catch((e) => log(`[worker] stopped: ${(e as Error).message}`));
 
-  // 5) Local AI engine, if installed (desktop: "Install free AI engine" menu; container: baked in)
-  const py = localAiPython(opts.dataDir);
-  if (py) {
-    const p = spawn(py, [join(opts.appDir, "local-ai", "server.py")], { env: { ...process.env, ...env, HF_HUB_OFFLINE: "1" }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    p.stdout?.on("data", (d) => log(`[local-ai] ${String(d).trim()}`));
-    p.stderr?.on("data", (d) => log(`[local-ai] ${String(d).trim()}`));
-    children.push(p);
-    log("[runtime] local AI engine starting (first load ~1 minute)");
-  }
+  // 5) Local AI engine (desktop): started in the background when installed; otherwise the app opens the setup wizard.
+  if (opts.startEngine && ai.installed()) ai.start().catch((e) => log(`[ai] engine start failed: ${(e as Error).message}`));
 
   // 6) Web server (Next.js standalone)
   const webPort = opts.webPort || (await freePort());
@@ -161,10 +167,18 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
 
   return {
     url,
+    ai,
+    hardware: (gpuHint) => detectHardware(opts.dataDir, gpuHint),
     stop: async () => {
+      const { stopWorker } = await import("@/server/jobs/worker");
+      stopWorker();
+      ai.cancel();
+      await ai.stop().catch(() => {});
       for (const c of children) if (!c.killed) c.kill();
+      await new Promise((r) => setTimeout(r, 300));
       await dbServer.stop().catch(() => {});
       await db.close().catch(() => {});
+      log("[runtime] stopped (engine, web server, worker, database)");
     },
   };
 }

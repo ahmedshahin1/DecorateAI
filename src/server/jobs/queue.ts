@@ -13,7 +13,7 @@ import { q, q1, tx } from "@/server/db";
 import { HttpError } from "@/server/http-error";
 import { InsufficientCreditsError, finalizeCredits, releaseCredits, reserveCredits } from "@/server/services/usage";
 
-export type JobKind = "design" | "render";
+export type JobKind = "design" | "render" | "prepare_mesh";
 export type JobRow = {
   id: string;
   kind: JobKind;
@@ -33,21 +33,25 @@ export type JobRow = {
 const LEASE_SECONDS = 240;
 const MAX_ACTIVE_PER_USER = 2;
 
-export async function enqueueJob(input: { kind: JobKind; userId: string; roomId: string; versionId?: string | null; payload: Record<string, unknown>; idempotencyKey: string }): Promise<JobRow> {
+export async function enqueueJob(input: { kind: JobKind; userId: string; roomId: string | null; versionId?: string | null; payload: Record<string, unknown>; idempotencyKey: string; priority?: number }): Promise<JobRow> {
   const key = `${input.userId}:${input.idempotencyKey}`.slice(0, 200);
   const existing = await q1<JobRow>("select * from generation_jobs where idempotency_key = $1", [key]);
   if (existing) return existing;
   try {
     return await tx(async (c) => {
-      const active = await c.query<{ n: number }>("select count(*)::int as n from generation_jobs where owner_user_id = $1 and status in ('QUEUED','PROCESSING')", [input.userId]);
-      if ((active.rows[0]?.n ?? 0) >= MAX_ACTIVE_PER_USER) throw new HttpError(429, "Please wait for your current generation to finish.");
+      const prep = input.kind === "prepare_mesh";
+      if (!prep) {
+        const active = await c.query<{ n: number }>("select count(*)::int as n from generation_jobs where owner_user_id = $1 and kind <> 'prepare_mesh' and status in ('QUEUED','PROCESSING')", [input.userId]);
+        if ((active.rows[0]?.n ?? 0) >= MAX_ACTIVE_PER_USER) throw new HttpError(429, "Please wait for your current generation to finish.");
+      }
       const id = randomUUID();
       const r = await c.query<JobRow>(
-        `insert into generation_jobs(id, kind, owner_user_id, room_id, design_version_id, payload, idempotency_key)
-         values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-        [id, input.kind, input.userId, input.roomId, input.versionId ?? null, JSON.stringify(input.payload), key],
+        `insert into generation_jobs(id, kind, owner_user_id, room_id, design_version_id, payload, idempotency_key, priority, max_attempts)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,
+        [id, input.kind, input.userId, input.roomId, input.versionId ?? null, JSON.stringify(input.payload), key, prep ? (input.priority ?? 0) : 100, prep ? 1 : 2],
       );
-      await reserveCredits(c, input.userId, id, env().GENERATION_CREDIT_COST);
+      // 3-D preparation runs on this computer and is free: no credits are reserved.
+      if (!prep) await reserveCredits(c, input.userId, id, env().GENERATION_CREDIT_COST);
       return r.rows[0]!;
     });
   } catch (e) {
@@ -76,8 +80,9 @@ export async function claimJob(workerId: string): Promise<JobRow | null> {
             lease_expires_at = now() + interval '${LEASE_SECONDS} seconds', started_at = coalesce(j.started_at, now()), error = null
       where j.id = (
         select id from generation_jobs
-         where status = 'QUEUED' or (status = 'PROCESSING' and lease_expires_at < now() and attempts < max_attempts)
-         order by created_at for update skip locked limit 1)
+         where (status = 'QUEUED' or (status = 'PROCESSING' and lease_expires_at < now() and attempts < max_attempts))
+           and (kind <> 'prepare_mesh' or not coalesce((select (value->>'paused')::boolean from app_settings where key = 'prep_queue'), false))
+         order by priority desc, created_at for update skip locked limit 1)
       returning j.*`,
     [workerId],
   );

@@ -1,0 +1,311 @@
+{
+ "version": 1,
+ "generated": "2026-12-13",
+ "packs": [
+  {
+   "id": "core3d",
+   "name": "3-D product engine",
+   "required": true,
+   "purpose": "Cuts each product out of its photo, finds it in multi-product photos, measures the room's depth and rebuilds products that are not turned/box/panel shapes as 3-D meshes.",
+   "bytes": 3257596515,
+   "files": [
+    {
+     "repo": "stabilityai/TripoSR",
+     "revision": "5b521936b01fbe1890f6f9baed0254ab6351c04a",
+     "path": "config.yaml",
+     "size": 987,
+     "sha256": "74ca708ce086bf68e97709ea6b3d91f14717921c04691e84043f0eb8fcc68e62",
+     "dest": "models--stabilityai--TripoSR/snapshots/5b521936b01fbe1890f6f9baed0254ab6351c04a/config.yaml",
+     "license": "MIT",
+     "hfRef": "models--stabilityai--TripoSR"
+    },
+    {
+     "repo": "stabilityai/TripoSR",
+     "revision": "5b521936b01fbe1890f6f9baed0254ab6351c04a",
+     "path": "model.ckpt",
+     "size": 1677246742,
+     "sha256": "429e2c6b22a0923967459de24d67f05962b235f79cde6b032aa7ed2ffcd970ee",
+     "dest": "models--stabilityai--TripoSR/snapshots/5b521936b01fbe1890f6f9baed0254ab6351c04a/model.ckpt",
+     "license": "MIT",
+     "hfRef": "models--stabilityai--TripoSR"
+    },
+    {
+     "repo": "facebook/dino-vitb16",
+     "revision": "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2",
+     "path": "config.json",
+     "size": 454,
+     "sha256": "b87c0270b97db085fd82cf114a761fd0f62ae7914fbd407c752a2260646b689c",
+     "dest": "models--facebook--dino-vitb16/snapshots/f205d5d8e640a89a2b8ef0369670dfc37cc07fc2/config.json",
+     "license": "Apache-2.0",
+     "hfRef": "models--facebook--dino-vitb16"
+    },
+    {
+     "repo": "onnx-community/BiRefNet-ONNX",
+     "revision": "534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67",
+     "path": "onnx/model.onnx",
+     "size": 972666916,
+     "sha256": "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c",
+     "dest": "birefnet_full.onnx",
+     "license": "MIT"
+    },
+    {
+     "repo": "onnx-community/grounding-dino-tiny-ONNX",
+     "revision": "ff690b0a8050566c290287545bd059350f3e9096",
+     "path": "config.json",
+     "size": 1579,
+     "sha256": "f4b79138d4a83efb56ebad85c194a5a99a57102204c9829f76c0cd109acb0aeb",
+     "dest": "transformers/onnx-community/grounding-dino-tiny-ONNX/config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/grounding-dino-tiny-ONNX",
+     "revision": "ff690b0a8050566c290287545bd059350f3e9096",
+     "path": "preprocessor_config.json",
+     "size": 496,
+     "sha256": "ffc8a8a93bb1782cc6f84a37b83babb0660bb19146e52600c122335a798b503f",
+     "dest": "transformers/onnx-community/grounding-dino-tiny-ONNX/preprocessor_config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/grounding-dino-tiny-ONNX",
+     "revision": "ff690b0a8050566c290287545bd059350f3e9096",
+     "path": "tokenizer.json",
+     "size": 711396,
+     "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+     "dest": "transformers/onnx-community/grounding-dino-tiny-ONNX/tokenizer.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/grounding-dino-tiny-ONNX",
+     "revision": "ff690b0a8050566c290287545bd059350f3e9096",
+     "path": "tokenizer_config.json",
+     "size": 1267,
+     "sha256": "5723ed14feabd5c974010123a7c93005116bdc5e3d69bcce3d9334987241f53c",
+     "dest": "transformers/onnx-community/grounding-dino-tiny-ONNX/tokenizer_config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/grounding-dino-tiny-ONNX",
+     "revision": "ff690b0a8050566c290287545bd059350f3e9096",
+     "path": "onnx/model_quantized.onnx",
+     "size": 203824675,
+     "sha256": "70bf2d3310d1ae73769c96a71e00cbf2861eb33a1f4d97d84a108a7bf02c03c9",
+     "dest": "transformers/onnx-community/grounding-dino-tiny-ONNX/onnx/model_quantized.onnx",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "Xenova/sam-vit-base",
+     "revision": "e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9",
+     "path": "config.json",
+     "size": 440,
+     "sha256": "5a3f8ab4fc2acf563a8ab65fa7f90c1c20cf93ec410fb9d12ae2fa52a2e4a578",
+     "dest": "transformers/Xenova/sam-vit-base/config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "Xenova/sam-vit-base",
+     "revision": "e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9",
+     "path": "preprocessor_config.json",
+     "size": 466,
+     "sha256": "225545a743c654e3c495ec6f545a0eaba57c8ba3fbbd8483b3cb1c0fc58db517",
+     "dest": "transformers/Xenova/sam-vit-base/preprocessor_config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "Xenova/sam-vit-base",
+     "revision": "e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9",
+     "path": "onnx/vision_encoder.onnx",
+     "size": 359323905,
+     "sha256": "238f9a4496b1cfe2a9d6961f3c37c2ce32d89601d4ab95edd0d27f410f682ae5",
+     "dest": "transformers/Xenova/sam-vit-base/onnx/vision_encoder.onnx",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "Xenova/sam-vit-base",
+     "revision": "e9ff25bcbb89d0be0758fcdf28e91193bb7eb6e9",
+     "path": "onnx/prompt_encoder_mask_decoder.onnx",
+     "size": 16557892,
+     "sha256": "f4514391764fbd56e08e119060d874ecd7d52994bfb1968af159e12d4943b5bb",
+     "dest": "transformers/Xenova/sam-vit-base/onnx/prompt_encoder_mask_decoder.onnx",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/depth-anything-v2-small",
+     "revision": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
+     "path": "config.json",
+     "size": 38,
+     "sha256": "3aee5b9bc4f711ee885c2526d871f0c8c6c8c4b26b8e04253d0167f6a83264f5",
+     "dest": "transformers/onnx-community/depth-anything-v2-small/config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/depth-anything-v2-small",
+     "revision": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
+     "path": "preprocessor_config.json",
+     "size": 461,
+     "sha256": "03576db3c13dd0471fdf5f5e1428befcb95de063fe699879150b293dc9e0a2c6",
+     "dest": "transformers/onnx-community/depth-anything-v2-small/preprocessor_config.json",
+     "license": "Apache-2.0"
+    },
+    {
+     "repo": "onnx-community/depth-anything-v2-small",
+     "revision": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
+     "path": "onnx/model_quantized.onnx",
+     "size": 27258801,
+     "sha256": "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d",
+     "dest": "transformers/onnx-community/depth-anything-v2-small/onnx/model_quantized.onnx",
+     "license": "Apache-2.0"
+    }
+   ]
+  },
+  {
+   "id": "refine2d",
+   "name": "Photo refinement (optional)",
+   "required": false,
+   "purpose": "Only for the explicitly chosen \"2D Preview\" mode: blends product photos into the room photo. Not used by 3-D renders.",
+   "bytes": 5712190113,
+   "files": [
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "feature_extractor/preprocessor_config.json",
+     "size": 518,
+     "sha256": "4db495644e3e5bd8fcac52f70e7fc0b413c911086021acf73ac30e5911166e95",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/feature_extractor/preprocessor_config.json",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "scheduler/scheduler_config.json",
+     "size": 539,
+     "sha256": "53b92058338ac5bee0713c90078f5ae113fe4372ee4d0b728dc5ca6b02f10482",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/scheduler/scheduler_config.json",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "text_encoder/model.safetensors",
+     "size": 492265168,
+     "sha256": "66262104f5099c84ad0e6ec156acae57b2292caebd4d7b8699327fa745145b76",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/text_encoder/model.safetensors",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "tokenizer/merges.txt",
+     "size": 524619,
+     "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/tokenizer/merges.txt",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "tokenizer/special_tokens_map.json",
+     "size": 133,
+     "sha256": "92e1e31d71a7f63cd75b4dfa1469377bd2cd6b8292cf70b3ff5b7082b0edc1c9",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/tokenizer/special_tokens_map.json",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "tokenizer/tokenizer_config.json",
+     "size": 765,
+     "sha256": "47c69084af647bc277b858faaa9871175a95eb4d36cd98a6d04039305613ceff",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/tokenizer/tokenizer_config.json",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "tokenizer/vocab.json",
+     "size": 1059962,
+     "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/tokenizer/vocab.json",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "unet/diffusion_pytorch_model.safetensors",
+     "size": 3438495328,
+     "sha256": "7be468469c513f8614a73423aa009581295fbd8c903703450632b2275c0145a9",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/unet/diffusion_pytorch_model.safetensors",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "vae/diffusion_pytorch_model.safetensors",
+     "size": 334643268,
+     "sha256": "6bb865b3478d73053007b8a76f114010e26f1a1d2ea02dc0261464caa4289c2d",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/vae/diffusion_pytorch_model.safetensors",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "SimianLuo/LCM_Dreamshaper_v7",
+     "revision": "a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5",
+     "path": "model_index.json",
+     "size": 588,
+     "sha256": "2aeb4bb750106785be3484592f1572ff40b0b5229b4db58bfff0a3bed5ae9bc8",
+     "dest": "models--SimianLuo--LCM_Dreamshaper_v7/snapshots/a85df6a8bd976cdd08b4fd8f3b73f229c9e54df5/model_index.json",
+     "license": "MIT",
+     "hfRef": "models--SimianLuo--LCM_Dreamshaper_v7"
+    },
+    {
+     "repo": "lllyasviel/control_v11p_sd15_canny",
+     "revision": "115a470d547982438f70198e353a921996e2e819",
+     "path": "config.json",
+     "size": 996,
+     "sha256": "8f13c37bac4c495785d6b5edcd604c013776690794d2dddff7579bbc70960801",
+     "dest": "models--lllyasviel--control_v11p_sd15_canny/snapshots/115a470d547982438f70198e353a921996e2e819/config.json",
+     "license": "CreativeML OpenRAIL-M",
+     "hfRef": "models--lllyasviel--control_v11p_sd15_canny"
+    },
+    {
+     "repo": "lllyasviel/control_v11p_sd15_canny",
+     "revision": "115a470d547982438f70198e353a921996e2e819",
+     "path": "diffusion_pytorch_model.fp16.safetensors",
+     "size": 722598642,
+     "sha256": "9ed3a7f834aca0d2b26f9c7f186b3ee29465de1d13e152459e8c9cbb25a0c0bc",
+     "dest": "models--lllyasviel--control_v11p_sd15_canny/snapshots/115a470d547982438f70198e353a921996e2e819/diffusion_pytorch_model.fp16.safetensors",
+     "license": "CreativeML OpenRAIL-M",
+     "hfRef": "models--lllyasviel--control_v11p_sd15_canny"
+    },
+    {
+     "repo": "lllyasviel/control_v11f1p_sd15_depth",
+     "revision": "539f99181d33db39cf1af2e517cd8056785f0a87",
+     "path": "config.json",
+     "size": 945,
+     "sha256": "ee789f6b46cd8c443c80ffb81e5c05e14b8b3cbec9e861829bfa3d2a6d3ee16f",
+     "dest": "models--lllyasviel--control_v11f1p_sd15_depth/snapshots/539f99181d33db39cf1af2e517cd8056785f0a87/config.json",
+     "license": "CreativeML OpenRAIL-M",
+     "hfRef": "models--lllyasviel--control_v11f1p_sd15_depth"
+    },
+    {
+     "repo": "lllyasviel/control_v11f1p_sd15_depth",
+     "revision": "539f99181d33db39cf1af2e517cd8056785f0a87",
+     "path": "diffusion_pytorch_model.fp16.safetensors",
+     "size": 722598642,
+     "sha256": "838f3e848cb93231d41084d858d117416ab32907a5c8c80c421a131d101ba1ef",
+     "dest": "models--lllyasviel--control_v11f1p_sd15_depth/snapshots/539f99181d33db39cf1af2e517cd8056785f0a87/diffusion_pytorch_model.fp16.safetensors",
+     "license": "CreativeML OpenRAIL-M",
+     "hfRef": "models--lllyasviel--control_v11f1p_sd15_depth"
+    }
+   ]
+  }
+ ]
+}

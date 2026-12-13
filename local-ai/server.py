@@ -165,7 +165,18 @@ def health():
     return {
         "ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None,
         "inpaint": True, "inpaint_loaded": _inpaint is not None, "reconstruct3d": True, "mesh_strategies": True,
+        **_usage(),
     }
+
+
+def _usage():
+    try:
+        import psutil
+
+        p = psutil.Process()
+        return {"rss_mb": round(p.memory_info().rss / 1e6), "cpu_percent": p.cpu_percent(interval=None), "pid": p.pid}
+    except Exception:
+        return {}
 
 
 class MeshProbeRequest(BaseModel):

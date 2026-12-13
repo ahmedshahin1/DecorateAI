@@ -20,7 +20,8 @@ export const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || ".data
 export async function tf(): Promise<any> {
   const t = await import("@huggingface/transformers");
   t.env.cacheDir = join(modelsDir(), "transformers");
-  t.env.allowRemoteModels = true;
+  // Desktop: the setup wizard installs these models (verified); they are never downloaded behind the user's back.
+  t.env.allowRemoteModels = process.env.LOCAL_AI_OFFLINE !== "1";
   return t;
 }
 

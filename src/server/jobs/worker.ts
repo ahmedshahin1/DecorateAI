@@ -20,7 +20,31 @@ async function execute(job: JobRow) {
     const versionId = String((job.payload as { versionId?: string }).versionId ?? job.design_version_id ?? "");
     if (!versionId) throw new Error("render job without version");
     const style = "products" as const; // catalog-only: the former "concept" style is disabled
-    return renderVersion(job, versionId, style);
+    const mode = (job.payload as { mode?: string }).mode === "2d_preview" ? "2d_preview" : "3d";
+    return renderVersion(job, versionId, style, mode);
+  }
+  if (job.kind === "prepare_mesh") {
+    const { productId, variantId, force } = job.payload as { productId: string; variantId?: string | null; force?: boolean };
+    const { prepareProductMesh } = await import("@/server/services/asset-prep");
+    const { reportProgress } = await import("./queue");
+    let last = "Preparing the product photo";
+    let pct = 5;
+    await reportProgress(job.id, pct, last);
+    // Heartbeat: one CPU reconstruction can outlast the job lease, so keep the lease alive while it runs.
+    const beat = setInterval(() => void reportProgress(job.id, pct, last).catch(() => {}), 60_000);
+    try {
+      const r = await prepareProductMesh({
+        productId, variantId, force, retry: force,
+        log: (m) => {
+          last = m.slice(0, 160);
+          pct = Math.min(95, pct + 8);
+          void reportProgress(job.id, pct, last).catch(() => {});
+        },
+      });
+      return { status: r.status, reason: r.reason ?? null, seconds: r.seconds, cached: r.cached, mesh: r.mesh?.meshPath ?? null, refund: true };
+    } finally {
+      clearInterval(beat);
+    }
   }
   throw new Error(`Unknown job kind ${job.kind}`);
 }
@@ -31,12 +55,18 @@ function isRetryable(e: unknown): boolean {
   return /timeout|ECONN|ENOTFOUND|fetch failed|HTTP 5\d\d|HTTP 429|aborted/i.test(m);
 }
 
+let stopping = false;
+/** Lets the current job finish, then stops the loop (desktop app shutdown). */
+export function stopWorker() {
+  stopping = true;
+}
+
 export async function runWorker(opts: { once?: boolean; log?: (m: string) => void } = {}) {
   const log = opts.log ?? ((m: string) => console.log(`[worker] ${m}`));
   const id = `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
   const slots = env().WORKER_CONCURRENCY;
   log(`started ${id} with ${slots} slot(s)`);
-  let stopping = false;
+  stopping = false;
   process.on("SIGINT", () => (stopping = true));
   process.on("SIGTERM", () => (stopping = true));
 
@@ -67,7 +97,7 @@ export async function runWorker(opts: { once?: boolean; log?: (m: string) => voi
         const retry = isRetryable(e);
         await failJob(job, msg, retry);
         log(`job ${job.id} ${retry && job.attempts < job.max_attempts ? "will retry" : "failed"}: ${msg}`);
-        if (!(retry && job.attempts < job.max_attempts)) {
+        if (!(retry && job.attempts < job.max_attempts) && job.room_id) {
           await addMessage(job.room_id, "assistant", `Sorry — that generation failed (${msg.slice(0, 160)}). Your credits for it were released. You can try again.`).catch(() => {});
         }
       }

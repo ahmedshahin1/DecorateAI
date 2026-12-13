@@ -61,7 +61,11 @@ export type ProductMesh = {
   strategy?: string | null;
   attempts?: MeshAttempt[];
   variantLabel?: string | null;
+  /** The user's decision on the 3-D Assets page: a rejected model is never rendered until it is rebuilt. */
+  reviewDecision?: "approved" | "rejected" | null;
 };
+/** May this model be placed in a room render? Validated (ready / approximate) and not rejected by the user. */
+export const isRenderable = (m: Pick<ProductMesh, "status" | "reviewDecision"> | null | undefined): boolean => !!m && RENDERABLE.has(m.status) && m.reviewDecision !== "rejected";
 export type MeshStats = {
   vertices: number;
   faces: number;
@@ -108,10 +112,10 @@ export async function engine3dStatus(): Promise<{ ok: boolean; device: string | 
     const r = await safeFetch(`${env().LOCAL_AI_URL}/health`, { allowHttpHosts: [host()], timeoutMs: 2500 });
     if (!r.ok) return { ok: false, device: null, reason: `engine HTTP ${r.status}` };
     const j = (await r.json()) as { device?: string; reconstruct3d?: boolean };
-    if (!j.reconstruct3d) return { ok: false, device: j.device ?? null, reason: "local engine has no 3-D reconstruction (update and run pnpm ai:setup, then pnpm ai:local)" };
+    if (!j.reconstruct3d) return { ok: false, device: j.device ?? null, reason: "the local AI engine is an older version without 3-D reconstruction (Settings → Local AI engine → Repair)" };
     return { ok: true, device: j.device ?? null };
   } catch {
-    return { ok: false, device: null, reason: "local engine not running (start it with: pnpm ai:local)" };
+    return { ok: false, device: null, reason: "the local AI engine is not running (Settings → Local AI engine → Start, or finish Setup)" };
   }
 }
 
@@ -119,11 +123,12 @@ type Row = {
   product_id: string; variant_key: string; source_url: string; source_hash: string; status: MeshStatus; mesh_path: string | null; texture_path: string | null;
   input_path: string | null; views_path: string | null; dims_cm: ProductMesh["dimsCm"]; stats: MeshStats | null; quality: MeshQuality | null; method: string; confidence: number;
   shape_class?: string | null; strategy?: string | null; attempts?: MeshAttempt[] | null; variant_label?: string | null;
+  review_decision?: "approved" | "rejected" | null;
 };
 const fromRow = (r: Row): ProductMesh => ({
   productId: r.product_id, variantKey: r.variant_key, sourceUrl: r.source_url, sourceHash: r.source_hash, status: r.status, meshPath: r.mesh_path, texturePath: r.texture_path,
   inputPath: r.input_path, viewsPath: r.views_path, dimsCm: r.dims_cm, stats: r.stats, quality: r.quality, method: r.method, confidence: Number(r.confidence),
-  shapeClass: r.shape_class ?? null, strategy: r.strategy ?? null, attempts: r.attempts ?? [], variantLabel: r.variant_label ?? null,
+  shapeClass: r.shape_class ?? null, strategy: r.strategy ?? null, attempts: r.attempts ?? [], variantLabel: r.variant_label ?? null, reviewDecision: r.review_decision ?? null,
 });
 
 /**
@@ -283,7 +288,7 @@ export async function getProductMesh(input: {
   const existing = await q1<Row>("select * from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version=$3", [input.productId, vk, MESH_PIPELINE_VERSION]);
   if (existing && FINAL.has(existing.status) && !input.force && !(input.retry && !RENDERABLE.has(existing.status))) {
     const m = fromRow(existing);
-    return { mesh: m, glb: RENDERABLE.has(m.status) && m.meshPath ? await getFile(m.meshPath) : null };
+    return { mesh: m, glb: isRenderable(m) && m.meshPath ? await getFile(m.meshPath) : null };
   }
   const t0 = Date.now();
   const dims = meshDims(input.role, input.dims);
@@ -292,7 +297,7 @@ export async function getProductMesh(input: {
     await q(
       `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, variant_label, stage_message)
        values ($1,$2,$3,$4,'',$5,$6,$7)
-       on conflict (product_id, variant_key, pipeline_version) do update set status=excluded.status, stage_message=excluded.stage_message, processed_at=now()`,
+       on conflict (product_id, variant_key, pipeline_version) do update set status=excluded.status, stage_message=excluded.stage_message, processed_at=now(), review_decision=null, review_note=null, reviewed_at=null`,
       [input.productId, vk, MESH_PIPELINE_VERSION, input.sourceUrl, status, input.variantLabel ?? null, msg],
     ).catch(() => {});
   };

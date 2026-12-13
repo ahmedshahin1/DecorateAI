@@ -31,7 +31,16 @@ copy("dist/server-entry.cjs", "runtime/server-entry.cjs");
 copy("supabase/migrations", "supabase/migrations");
 copy("supabase/seed.sql", "supabase/seed.sql");
 copy("catalog-data", "catalog-data");
-for (const f of ["server.py", "requirements.txt", "download_models.py"]) copy(`local-ai/${f}`, `local-ai/${f}`);
+// Local AI engine: sources, vendored TripoSR, hash-locked package lists, the one bundled wheel, the model manifest.
+for (const f of ["server.py", "reconstruct3d.py", "mesh_strategies.py", "requirements.txt", "download_models.py", "models-manifest.json", "locks", "wheels"]) copy(`local-ai/${f}`, `local-ai/${f}`);
+cpSync(join(root, "local-ai", "triposr"), join(stage, "local-ai", "triposr"), { recursive: true, filter: (src) => !/__pycache__|\.pyc$/.test(src) });
+// 3-D renderer page assets (served from memory to the app's hidden render window)
+copy("src/server/render3d/browser/renderer.js", "render3d/renderer.js");
+copy("node_modules/three/build/three.module.js", "render3d/three/build/three.module.js");
+copy("node_modules/three/examples/jsm/loaders/GLTFLoader.js", "render3d/three/examples/jsm/loaders/GLTFLoader.js");
+copy("node_modules/three/examples/jsm/utils/BufferGeometryUtils.js", "render3d/three/examples/jsm/utils/BufferGeometryUtils.js");
+copy("node_modules/three/examples/jsm/environments/RoomEnvironment.js", "render3d/three/examples/jsm/environments/RoomEnvironment.js");
+copy("node_modules/three/LICENSE", "render3d/three/LICENSE");
 
 // Minimal package.json: only the native/WASM packages the runtime keeps external.
 const deps = Object.fromEntries(["@electric-sql/pglite", "@electric-sql/pglite-socket", "sharp", "pg", "onnxruntime-node", "@huggingface/transformers"].map((d) => [d, rootPkg.dependencies[d]]));
@@ -69,5 +78,6 @@ rmSync(shell, { recursive: true, force: true });
 mkdirSync(shell, { recursive: true });
 cpSync(join(root, "desktop", "main.cjs"), join(shell, "main.cjs"));
 cpSync(join(root, "desktop", "splash.html"), join(shell, "splash.html"));
+cpSync(join(root, "desktop", "preload.cjs"), join(shell, "preload.cjs"));
 writeFileSync(join(shell, "package.json"), JSON.stringify({ name: "decorate-ai", productName: "Decorate AI", version: rootPkg.version, description: "AI interior design with real, shoppable products", author: "X Tech Agency", main: "main.cjs" }, null, 2));
 console.log(`[stage] ready: ${stage} (+ desktop shell ${shell})`);
