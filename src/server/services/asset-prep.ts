@@ -8,6 +8,7 @@
 import { getFile } from "@/lib/storage";
 import { q, q1 } from "@/server/db";
 import { dimsFor, getProductAsset } from "@/server/ai/product-assets";
+import { releaseModel } from "@/server/ai/vision-models";
 import { getProductMesh, type ProductMesh } from "@/server/ai/mesh-assets";
 import { QUALITY, qualityPreset } from "./app-settings";
 import { assetVariant, productSemantics } from "@/server/catalog/product-semantics";
@@ -36,6 +37,9 @@ export async function prepareProductMesh(opts: { productId: string; variantId?: 
   const urls = (await q<{ url: string }>("select url from product_images where product_id=$1 order by position", [p.id])).map((r) => r.url);
   const av = assetVariant(sem, p.name_en);
   const ref = await getProductAsset({ productId: p.id, role: sem.role, name: p.name_en, urls, dims, ...av, log });
+  // The photo models are not needed while the engine builds the mesh: give their memory back first.
+  await releaseModel("sam");
+  await releaseModel("detector");
   if (!ref.best || !ref.png) {
     return { ...base, role: sem.role, status: "no_reference", reason: `no validated product photo (${ref.all.map((a) => a.qualityStatus ?? a.status).join(", ") || "no photos"})`, seconds: (Date.now() - t) / 1000, cached: false };
   }

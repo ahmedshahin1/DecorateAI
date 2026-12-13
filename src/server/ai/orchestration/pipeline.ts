@@ -15,6 +15,7 @@ import { planPlacement, validatePlan, type PlanInput } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
 import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
+import { releaseModel } from "../vision-models";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
 import { engine3dStatus, getProductMesh, RENDERABLE } from "../mesh-assets";
@@ -477,7 +478,12 @@ async function renderWithRealProducts(
   if (!inputs.length) return null;
   await reportProgress(job.id, 86, "Measuring your room (floor, walls, doors, windows)");
   const room = await sharp(await getFile(roomPath)).rotate().jpeg().toBuffer();
+  // Free each photo model as soon as its step is done: detector + segmenter + depth held together peaked at
+  // ~7 GB in the worker (the desktop app's main process). Reloading costs seconds; running out of memory costs the job.
+  await releaseModel("sam");
   const geometry = await analyzeRoomGeometry(room, size);
+  await releaseModel("depth");
+  await releaseModel("detector");
   await reportProgress(job.id, 88, "Placing every product at its real size");
   let plan = planPlacement(geometry, inputs);
 
