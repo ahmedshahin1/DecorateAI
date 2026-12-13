@@ -32,8 +32,9 @@ async function step(name, fn, { required = true } = {}) {
   log(`▶ ${name}`);
   try {
     const detail = await fn();
-    steps.push({ name, ok: true, seconds: (Date.now() - s) / 1000, detail: detail ?? null });
-    log(`✔ ${name} (${((Date.now() - s) / 1000).toFixed(1)} s)${detail ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`);
+    const shown = detail && typeof detail === "object" && "_guid" in detail ? null : (detail ?? null); // a Page is not a result
+    steps.push({ name, ok: true, seconds: (Date.now() - s) / 1000, detail: shown });
+    log(`✔ ${name} (${((Date.now() - s) / 1000).toFixed(1)} s)${shown ? ` — ${JSON.stringify(shown).slice(0, 300)}` : ""}`);
     report();
     return detail;
   } catch (e) {
