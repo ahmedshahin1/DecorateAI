@@ -5,7 +5,7 @@
  *   1. embedded PostgreSQL (PGlite) on a free localhost port
  *   2. migrations + seed
  *   3. real catalog import on first run (Shaheen Farouk Designs store API)
- *   4. the generation worker (in this process)
+ *   4. the generation worker (desktop: its own Node child process, supervised; website: in this process)
  *   5. the local AI image engine (Python) when it is installed
  *   6. the Next.js production server (standalone build) as a child process
  *
@@ -16,7 +16,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, connect } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { AiRuntime, detectHardware } from "./ai-runtime";
 
 export type RuntimeOptions = {
@@ -163,8 +163,56 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     import("@/server/ai/vision-models").then(({ prefetchVisionModels }) => prefetchVisionModels(log)).catch(() => {});
   }
 
-  // 4) Worker (same process)
-  import("@/server/jobs/worker").then(({ runWorker }) => runWorker({ log: (m) => log(`[worker] ${m}`) })).catch((e) => log(`[worker] stopped: ${(e as Error).message}`));
+  // 4) Worker. Desktop: a separate Node process (worker-entry.cjs), so native AI/image libraries and their memory never
+  //    share Electron's main process, and a crash ends only the worker (it is restarted; its job is failed with the reason).
+  //    Website/development: in this process.
+  const workerFile = join(__dirname, "worker-entry.cjs");
+  const workerAsChild = !!opts.nodeExec && existsSync(workerFile);
+  let worker: ChildProcess | null = null;
+  let workerStopping = false;
+  let workerRestarts = 0;
+  const startWorkerChild = (): ChildProcess => {
+    const w = spawn(opts.nodeExec!, [workerFile], {
+      cwd: dirname(workerFile),
+      env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: "1" },
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      serialization: "advanced", // Buffers and Maps (3-D render files) cross the channel as they are
+      windowsHide: true,
+    });
+    const out = (d: Buffer) => {
+      for (const l of String(d).split(/\r?\n/)) if (l.trim()) log(`[worker] ${l}`);
+    };
+    w.stdout?.on("data", out);
+    w.stderr?.on("data", out);
+    // 3-D renders: the worker asks, this process renders in the app's own Chromium (installed by main.cjs).
+    w.on("message", async (m: { t?: string; id?: number; spec?: unknown; files?: Map<string, { body: Buffer; type: string }>; assets?: { threeDir: string; rendererJs: string; page: string; origin: string } }) => {
+      if (m?.t !== "render") return;
+      const reply = (r: Record<string, unknown>) => {
+        if (w.connected) w.send({ t: "render-result", id: m.id, ...r });
+      };
+      try {
+        const b = (globalThis as { __decorate3dBackend?: import("@/server/render3d/engine").Render3dBackend }).__decorate3dBackend;
+        if (!b) throw new Error("the app's 3-D renderer is not available");
+        reply({ ok: true, value: await b.render(m.spec, m.files!, m.assets!) });
+      } catch (e) {
+        reply({ ok: false, error: (e as Error).message });
+      }
+    });
+    w.on("exit", (code, signal) => {
+      if (worker === w) worker = null;
+      if (workerStopping) return;
+      const why = signal ? `signal ${signal}` : `exit code ${code}`;
+      log(`[worker] process ended unexpectedly (${why})`);
+      void releaseCrashedJobs(w.pid, `The background worker stopped unexpectedly (${why}) while working on this.`, log);
+      if (++workerRestarts > 20) return log("[worker] not restarted: it failed too many times — see this log");
+      setTimeout(() => {
+        if (!workerStopping) worker = startWorkerChild();
+      }, Math.min(30_000, 2000 * workerRestarts));
+    });
+    return w;
+  };
+  if (workerAsChild) worker = startWorkerChild();
+  else import("@/server/jobs/worker").then(({ runWorker }) => runWorker({ log: (m) => log(`[worker] ${m}`) })).catch((e) => log(`[worker] stopped: ${(e as Error).message}`));
 
   // 5) Local AI engine (desktop): started in the background when installed; otherwise the app opens the setup wizard.
   if (opts.startEngine && ai.installed()) ai.start().catch((e) => log(`[ai] engine start failed: ${(e as Error).message}`));
@@ -173,10 +221,13 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
   const webPort = opts.webPort || (await freePort());
   const host = opts.webHost ?? "127.0.0.1";
   const webDir = join(opts.appDir, "web");
-  const web = spawn(opts.nodeExec ?? process.execPath, [join(webDir, "server.js")], {
+  // Desktop: through web-entry.cjs, which ends the server when the app's stdin pipe closes (app closed or crashed).
+  const webEntry = join(__dirname, "web-entry.cjs");
+  const webViaEntry = !!opts.nodeExec && existsSync(webEntry);
+  const web = spawn(opts.nodeExec ?? process.execPath, webViaEntry ? [webEntry, join(webDir, "server.js")] : [join(webDir, "server.js")], {
     cwd: webDir,
     env: { ...process.env, ...env, PORT: String(webPort), HOSTNAME: host, ELECTRON_RUN_AS_NODE: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [webViaEntry ? "pipe" : "ignore", "pipe", "pipe"],
     windowsHide: true,
   });
   web.stdout?.on("data", (d) => log(`[web] ${String(d).trim()}`));
@@ -191,8 +242,17 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     ai,
     hardware: (gpuHint) => detectHardware(opts.dataDir, gpuHint),
     stop: async () => {
-      const { stopWorker } = await import("@/server/jobs/worker");
-      stopWorker();
+      workerStopping = true;
+      if (worker) {
+        const w = worker;
+        const exited = new Promise((r) => w.once("exit", r));
+        if (w.connected) w.send({ t: "stop" });
+        await Promise.race([exited, new Promise((r) => setTimeout(r, 4000))]);
+        if (w.exitCode === null && w.signalCode === null) w.kill("SIGKILL");
+      } else if (!workerAsChild) {
+        const { stopWorker } = await import("@/server/jobs/worker");
+        stopWorker();
+      }
       ai.cancel();
       await ai.stop().catch(() => {});
       for (const c of children) if (!c.killed) c.kill();
@@ -202,6 +262,38 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       log("[runtime] stopped (engine, web server, worker, database)");
     },
   };
+}
+
+/**
+ * The worker process ended while it held jobs: give each job back to the queue (next attempt starts at once), or fail
+ * it with the reason when it has no attempts left — never leave it "processing" until its lease runs out.
+ */
+async function releaseCrashedJobs(pid: number | undefined, reason: string, log: (l: string) => void) {
+  if (!pid) return;
+  try {
+    const { q } = await import("@/server/db");
+    const rows = await q<{ id: string; attempts: number; max_attempts: number; room_id: string | null }>(
+      `update generation_jobs set lease_expires_at = now() - interval '1 second', error = $2
+        where status = 'PROCESSING' and locked_by like $1 returning id, attempts, max_attempts, room_id`,
+      [`%:${pid}:%`, reason],
+    );
+    for (const r of rows) {
+      if (r.attempts < r.max_attempts) {
+        log(`[worker] job ${r.id} returned to the queue (attempt ${r.attempts} of ${r.max_attempts})`);
+        continue;
+      }
+      await q(`update generation_jobs set status = 'FAILED', finished_at = now(), locked_by = null where id = $1`, [r.id]);
+      const { releaseCredits } = await import("@/server/services/usage");
+      await releaseCredits(r.id, "worker stopped").catch(() => {});
+      if (r.room_id) {
+        const { addMessage } = await import("@/server/services/conversations");
+        await addMessage(r.room_id, "assistant", `Sorry — that generation failed (${reason}) Your credits for it were released. You can try again.`).catch(() => {});
+      }
+      log(`[worker] job ${r.id} failed: ${reason}`);
+    }
+  } catch (e) {
+    log(`[worker] could not release its jobs: ${(e as Error).message}`);
+  }
 }
 
 /** Applies the merchant's official price lists shipped with the app (e.g. EGP), after the store import. */

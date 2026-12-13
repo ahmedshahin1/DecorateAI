@@ -31,7 +31,7 @@ async function step(name, fn, { required = true } = {}) {
   const s = Date.now();
   log(`▶ ${name}`);
   try {
-    const detail = await fn();
+    const detail = await Promise.race([fn(), appGone]); // a crashed app fails the step at once
     const shown = detail && typeof detail === "object" && "_guid" in detail ? null : (detail ?? null); // a Page is not a result
     steps.push({ name, ok: true, seconds: (Date.now() - s) / 1000, detail: shown });
     log(`✔ ${name} (${((Date.now() - s) / 1000).toFixed(1)} s)${shown ? ` — ${JSON.stringify(shown).slice(0, 300)}` : ""}`);
@@ -54,6 +54,21 @@ log(`app ${exe}\n data ${dataDir}`);
 // Linux containers run as root, where Chromium refuses to start without --no-sandbox.
 const args = process.platform === "linux" && process.getuid?.() === 0 ? ["--no-sandbox"] : [];
 const app = await electron.launch({ executablePath: exe, args, env: { ...process.env, DECORATE_USER_DATA: dataDir }, timeout: 180_000 });
+// The app process ending before the quit step is a crash: fail the running step instead of waiting out its timeouts.
+let quitting = false;
+const appGone = new Promise((_, reject) =>
+  app.process().once("exit", (code, signal) => {
+    if (!quitting) reject(new Error(`the app process ended unexpectedly (${signal ?? `exit code ${code}`}) — see decorate.log`));
+  }),
+);
+appGone.catch(() => {});
+let exited = false;
+app.process().once("exit", () => (exited = true));
+// Remember the engine's pid as the test goes, to check after quit (or a crash) that it did not keep running.
+let enginePid = null;
+const pidTimer = setInterval(() => {
+  page?.evaluate(() => window.decorateDesktop?.aiStatus().then((s) => s.pid)).then((p) => p && (enginePid = p), () => {});
+}, 5000);
 let page;
 let failed = false;
 const shot = (n) => page.screenshot({ path: join(out, `${n}.png`) }).catch(() => {});
@@ -252,9 +267,20 @@ try {
 } catch {
   failed = true;
 } finally {
-  const pid = page ? await page.evaluate(() => window.decorateDesktop.aiStatus().then((s) => s.pid)).catch(() => null) : null;
+  clearInterval(pidTimer);
+  quitting = true;
+  const pid = (page && !exited ? await page.evaluate(() => window.decorateDesktop.aiStatus().then((s) => s.pid)).catch(() => null) : null) ?? enginePid;
   await step("quit: app closes and stops the engine", async () => {
     const proc = app.process();
+    if (exited) {
+      // Crashed earlier: the engine (and the app's other helpers) must still have ended with it.
+      await new Promise((r) => setTimeout(r, 3000));
+      let alive = false;
+      try {
+        if (pid) (process.kill(pid, 0), (alive = true));
+      } catch {}
+      throw new Error(`the app had already ended before quit${alive ? `; engine process ${pid} was left running` : "; no engine process left running"}`);
+    }
     await Promise.race([app.close(), new Promise((_, rej) => setTimeout(() => rej(new Error("app did not exit within 30 s of quitting")), 30_000))]).catch((e) => {
       proc.kill("SIGKILL");
       throw e;

@@ -19,4 +19,7 @@ const common = {
 };
 await build({ ...common, entryPoints: ["src/runtime/start.ts"], outfile: "dist/runtime.cjs" });
 await build({ ...common, entryPoints: ["src/runtime/server-entry.ts"], outfile: "dist/server-entry.cjs" });
-console.log("[build-runtime] dist/runtime.cjs, dist/server-entry.cjs");
+// Desktop: the worker and the web server run as child processes of the app (see the files' headers).
+await build({ ...common, entryPoints: ["src/runtime/worker-entry.ts"], outfile: "dist/worker-entry.cjs" });
+await build({ ...common, entryPoints: ["src/runtime/web-entry.ts"], outfile: "dist/web-entry.cjs" });
+console.log("[build-runtime] dist/runtime.cjs, dist/server-entry.cjs, dist/worker-entry.cjs, dist/web-entry.cjs");

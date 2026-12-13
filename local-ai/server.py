@@ -395,8 +395,21 @@ def on_error(_req, exc):  # never leak internals
     return JSONResponse(status_code=500, content={"error": type(exc).__name__})
 
 
+def _exit_with_parent() -> None:
+    """Desktop app: it holds our stdin open; when it closes or crashes the pipe ends and the engine stops too."""
+    try:
+        while sys.stdin.buffer.read(65536):
+            pass
+    except Exception:
+        pass
+    os._exit(0)
+
+
 if __name__ == "__main__":
     import uvicorn
+
+    if os.environ.get("LOCAL_AI_EXIT_WITH_PARENT") == "1":
+        threading.Thread(target=_exit_with_parent, daemon=True).start()
 
     if os.environ.get("LOCAL_AI_PRELOAD", "1") == "1":
         threading.Thread(target=get_pipe, daemon=True).start()

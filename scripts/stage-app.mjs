@@ -28,6 +28,8 @@ if (existsSync(join(root, "public"))) copy("public", "web/public");
 // Runtime bundles, SQL, local AI engine sources, desktop shell
 copy("dist/runtime.cjs", "runtime/runtime.cjs");
 copy("dist/server-entry.cjs", "runtime/server-entry.cjs");
+copy("dist/worker-entry.cjs", "runtime/worker-entry.cjs");
+copy("dist/web-entry.cjs", "runtime/web-entry.cjs");
 copy("supabase/migrations", "supabase/migrations");
 copy("supabase/seed.sql", "supabase/seed.sql");
 copy("catalog-data", "catalog-data");
