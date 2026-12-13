@@ -160,11 +160,23 @@ class RenderRequest(BaseModel):
 app = FastAPI(title="Decorate local image engine")
 
 
+def _cached(repo: str, fname: str) -> bool:
+    """True when the model file is on disk (Hugging Face cache layout, as the app's verified installer writes it)."""
+    import glob
+    return bool(glob.glob(os.path.join(MODELS_DIR, "models--" + repo.replace("/", "--"), "snapshots", "*", fname)))
+
+
+def refine_installed() -> bool:
+    """The optional photo-refinement pack (SD 1.5 LCM + edge and depth ControlNets). Never downloaded implicitly."""
+    return _cached(BASE_MODEL, "model_index.json") and _cached(CONTROLNET, "config.json") and _cached(CONTROLNET_DEPTH, "config.json")
+
+
 @app.get("/health")
 def health():
+    refine = refine_installed()
     return {
         "ok": True, "device": DEVICE, "model": f"{BASE_MODEL}+{CONTROLNET}", "loaded": _pipe is not None,
-        "inpaint": True, "inpaint_loaded": _inpaint is not None, "reconstruct3d": True, "mesh_strategies": True,
+        "inpaint": refine, "refine_installed": refine, "inpaint_loaded": _inpaint is not None, "reconstruct3d": True, "mesh_strategies": True,
         **_usage(),
     }
 
@@ -298,6 +310,8 @@ def reconstruct3d(req: Reconstruct3DRequest):
 
 @app.post("/render")
 def render(req: RenderRequest):
+    if not refine_installed():
+        raise HTTPException(status_code=503, detail="photo-refinement models not installed (optional pack, Settings → AI engine)")
     try:
         raw = base64.b64decode(req.image_b64.split(",")[-1], validate=False)
         room = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
@@ -334,6 +348,8 @@ def render(req: RenderRequest):
 
 @app.post("/inpaint")
 def inpaint(req: InpaintRequest):
+    if not refine_installed():
+        raise HTTPException(status_code=503, detail="photo-refinement models not installed (optional pack, Settings → AI engine)")
     try:
         img = _decode(req.image_b64, "RGB")
         mask = _decode(req.mask_b64, "L")

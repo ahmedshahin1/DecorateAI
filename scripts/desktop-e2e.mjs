@@ -97,7 +97,7 @@ try {
         await page.waitForTimeout(3000);
       }
     }
-    await page.getByTestId("engine-state").waitFor({ timeout: 120_000 }).catch(() => {});
+    if (/\/setup/.test(page.url())) await page.getByTestId("engine-state").waitFor({ timeout: 120_000 }).catch(() => {});
     await shot("02-installed");
     const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
     if (st.engine !== "running") throw new Error(`engine state ${st.engine}: ${st.lastError}`);
@@ -147,17 +147,22 @@ try {
     const name = await page.locator('[data-testid="asset-detail"] h2').textContent();
     await page.getByTestId("rebuild").first().click();
     const until = Date.now() + 40 * 60_000;
+    let outcome = null;
     for (;;) {
-      const st = await page.locator('[data-testid="variant-mesh"]').first().getByTestId("mesh-status").textContent().catch(() => "");
-      if (/Ready|Approximate|Needs review|Failed/.test(st ?? "")) break;
+      // The job's recorded outcome (model built, or why not); reopen the panel so it is current.
+      outcome = await page.locator('[data-testid="job-result"][data-status="COMPLETED"], [data-testid="job-result"][data-status="FAILED"]').first().textContent({ timeout: 1000 }).catch(() => null);
+      if (outcome) break;
       if (Date.now() > until) throw new Error("model build timed out");
-      await page.waitForTimeout(5000);
+      await page.waitForTimeout(10_000);
+      await page.getByTestId("asset-open").first().click().catch(() => {});
     }
+    log(`   job: ${outcome.slice(0, 200)}`);
     const status = await page.locator('[data-testid="variant-mesh"]').first().getByTestId("mesh-status").textContent();
     const viewer = await page.getByTestId("mesh-viewer").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
     if (viewer) await page.waitForSelector('[data-testid="mesh-viewer"][data-ready="1"]', { timeout: 60_000 }).catch(() => {});
     await shot("04-asset");
-    return { product: name, status, viewer, dims: await page.getByTestId("mesh-dims").first().textContent().catch(() => null) };
+    if (!/Ready|Approximate|Needs review/.test(status ?? "")) throw new Error(`no 3-D model: ${outcome}`);
+    return { product: name, status, job: outcome, viewer, dims: await page.getByTestId("mesh-dims").first().textContent().catch(() => null) };
   });
 
   const room = await step("project → room photo → chat → design from the real catalog", async () => {

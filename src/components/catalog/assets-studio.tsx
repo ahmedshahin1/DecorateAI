@@ -315,7 +315,15 @@ export function AssetsStudio({ locale, canManage }: { locale: Locale; canManage:
               <>
                 <h3 className="eyebrow mt-4">{t.jobs}</h3>
                 <ul className="text-xs">
-                  {detail.jobs.map((j) => <li key={j.id}>{new Date(j.created_at).toLocaleString(locale)} — {t.js[j.status] ?? j.status}{j.status === "PROCESSING" ? ` ${j.progress}% ${j.progress_message ?? ""}` : ""}{j.error ? `: ${j.error}` : ""}</li>)}
+                  {detail.jobs.map((j) => (
+                    <li key={j.id} data-testid="job-result" data-status={j.status} data-outcome={j.cost_meta?.status ?? ""}>
+                      {new Date(j.created_at).toLocaleString(locale)} — {t.js[j.status] ?? j.status}
+                      {j.status === "PROCESSING" ? ` ${j.progress}% ${j.progress_message ?? ""}` : ""}
+                      {j.error ? `: ${j.error}` : ""}
+                      {/* A finished job that produced no usable model says why (e.g. no validated product photo). */}
+                      {j.status === "COMPLETED" && j.cost_meta?.status ? ` · ${t.st[j.cost_meta.status] ?? j.cost_meta.status.replace(/_/g, " ")}${j.cost_meta.reason ? `: ${j.cost_meta.reason}` : ""}${j.cost_meta.seconds ? ` (${Math.round(j.cost_meta.seconds)} s)` : ""}` : ""}
+                    </li>
+                  ))}
                 </ul>
               </>
             )}

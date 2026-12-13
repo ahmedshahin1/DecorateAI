@@ -35,7 +35,8 @@ export async function engineStatus(): Promise<{ ok: boolean; device: string | nu
   try {
     const r = await safeFetch(`${env().LOCAL_AI_URL}/health`, { allowHttpHosts: [host()], timeoutMs: 2500 });
     if (!r.ok) return { ok: false, device: null, reason: `engine HTTP ${r.status}` };
-    const j = (await r.json()) as { device?: string; inpaint?: boolean };
+    const j = (await r.json()) as { device?: string; inpaint?: boolean; refine_installed?: boolean };
+    if (j.refine_installed === false) return { ok: false, device: j.device ?? null, reason: "photo-refinement models not installed (optional pack — add it in Settings → AI engine)" };
     if (!j.inpaint) return { ok: false, device: j.device ?? null, reason: "local engine is an older version (no /inpaint) — restart it in Settings → AI engine, or repair it there" };
     return { ok: true, device: j.device ?? null };
   } catch {
