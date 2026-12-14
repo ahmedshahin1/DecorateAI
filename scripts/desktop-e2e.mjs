@@ -117,6 +117,10 @@ const shot = (n) => page.screenshot({ path: join(out, `${n}.png`) }).catch(() =>
 try {
   page = await step("first launch opens the app window", async () => {
     const w = await app.firstWindow();
+    // E2E_WINDOW=WxH forces the window's content size (e.g. 1024x655 = what the Windows runner's 1024×768 screen
+    // leaves), so small-screen layouts can be checked on any machine.
+    const forced = /^(\d+)x(\d+)$/.exec(process.env.E2E_WINDOW ?? "");
+    if (forced) await app.evaluate(({ BrowserWindow }, [cw, ch]) => BrowserWindow.getAllWindows().find((x) => x.isVisible())?.setContentSize(cw, ch), [Number(forced[1]), Number(forced[2])]);
     // The splash is replaced by the app URL once the local server is up.
     await w.waitForURL(/127\.0\.0\.1:\d+\//, { timeout: 300_000 });
     // The start page must arrive on a real page (/en/… or /ar/…), not stop at "/" with a server error.
