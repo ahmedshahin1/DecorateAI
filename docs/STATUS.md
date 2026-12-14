@@ -58,6 +58,9 @@ now fits the window at the photo's aspect ratio. (That step was optional in the 
 **Run 46 (real installer, clean Windows runner, window 1024×655): 13/13 passed** — AI install 100 s, model build 119 s,
 design with 6 products, 3-D render 21 min, editor 2→3→2 and save, CSV + quote PDF, quit with the engine stopped. Build
 46 is the "latest" release.
+**Run 49 (real installer, clean Windows runner, online AI off — the new default): 13/13 passed** — AI install 73 s,
+model build 78 s, design with 7 products by the local planner, 3-D render 14 min, editor, exports, quit; no request to
+any online AI service in the log. Build 49 is the "latest" release.
 **Packaged Linux run 14 (online AI off, the new default; window 1024×655): 13/13 passed** — the local rules planner
 chose 7 real products; the app log shows no request to any online AI service. Only 1 of the 7 was placed in the 3-D
 picture: the other 6 models failed the quality checks (silhouette vs the photo, size vs the catalog) and are listed by

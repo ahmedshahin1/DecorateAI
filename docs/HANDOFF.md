@@ -10,7 +10,7 @@ engine (`local-ai/server.py`, exits when `LOCAL_AI_PARENT_PID` ends). 3-D render
 through a temp folder (small JSON over IPC). `desktop/main.cjs` maps `localhost:<port>` back to `127.0.0.1` (Next
 normalises redirects to localhost). `scripts/stage-app.mjs` makes the server's pnpm links relative to the package and
 drops local-only folders. Details and results: `docs/STATUS.md` (update 11).
-Results: the real Windows installer passes the whole packaged test (CI run 46, 13/13: install, in-app AI setup,
+Results: the real Windows installer passes the whole packaged test (CI runs 46 and 49, 13/13 each; install, in-app AI setup,
 model build, design, 3-D render, editor, exports, quit). Desktop privacy: online AI services are off until the owner
 turns them on in Settings (`server/ai/registry.ts` → `syncOnlineConsent`, setting `online_ai`).
 **Next:** test on the founder's PC (GPU, SmartScreen, Windows 10/11); improve 3-D model acceptance (most products fail
