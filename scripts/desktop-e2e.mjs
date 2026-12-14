@@ -246,6 +246,12 @@ try {
       }
       if (picked) break;
     }
+    // Clicking a small piece in the picture can miss; the editor's piece list selects by name (as a user can).
+    if (!picked) {
+      const first = await page.getByTestId("editor-pick").locator("option").nth(1).getAttribute("value");
+      if (first) await page.getByTestId("editor-pick").selectOption(first);
+      picked = !/Nothing selected/.test((await page.getByTestId("editor-selected").textContent()) ?? "");
+    }
     if (!picked) throw new Error("could not select a piece");
     const before = await page.getByTestId("editor-count").textContent();
     await page.getByTestId("editor-rotr").click();

@@ -15,7 +15,7 @@ export type EditorInput = {
   light: { keyDir?: [number, number, number]; keyIntensity?: number; keyColor?: string; sky?: string; ground?: string; hemiIntensity?: number } | null;
   meshUrl: (itemKey: string) => string; pieces: EditorPiece[];
 };
-type L = { glb: string; save: string; saving: string; undo: string; redo: string; rotL: string; rotR: string; dup: string; del: string; close: string; hint: string; overlap: string; outside: string; noSel: string; saved: string; pieces: string };
+type L = { pick: string; glb: string; save: string; saving: string; undo: string; redo: string; rotL: string; rotR: string; dup: string; del: string; close: string; hint: string; overlap: string; outside: string; noSel: string; saved: string; pieces: string };
 
 const footprint = (p: EditorPiece) => {
   const a = (p.rotationY * Math.PI) / 180;
@@ -329,6 +329,11 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
         <button className="btn btn-ghost btn-sm" onClick={undo} disabled={!past.length} data-testid="editor-undo">{t.undo}</button>
         <button className="btn btn-ghost btn-sm" onClick={redo} disabled={!future.length} data-testid="editor-redo">{t.redo}</button>
         <span className="mx-1 h-5 w-px bg-line" />
+        {/* Small pieces are hard to click in the picture: they can also be picked by name. */}
+        <select className="input h-8 w-44 py-0 text-xs" value={sel ?? ""} onChange={(e) => setSel(e.target.value || null)} aria-label={t.pick} data-testid="editor-pick">
+          <option value="">{t.pick}</option>
+          {pieces.map((p, i) => <option key={p.key} value={p.key}>{i + 1}. {p.name}</option>)}
+        </select>
         <button className="btn btn-ghost btn-sm" onClick={() => rotate(-15)} disabled={!selected} data-testid="editor-rotl">{t.rotL}</button>
         <button className="btn btn-ghost btn-sm" onClick={() => rotate(15)} disabled={!selected} data-testid="editor-rotr">{t.rotR}</button>
         <button className="btn btn-ghost btn-sm" onClick={duplicate} disabled={!selected} data-testid="editor-dup">{t.dup}</button>

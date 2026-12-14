@@ -282,7 +282,7 @@ function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { s
         <RoomEditor3d
           key={editorInput.versionId}
           input={editorInput}
-          labels={{ glb: t.edGlb, save: t.edSave, saving: t.edSaving, undo: t.edUndo, redo: t.edRedo, rotL: t.edRotL, rotR: t.edRotR, dup: t.edDup, del: t.edDel, close: t.edClose, hint: t.edHint, overlap: t.edOverlap, outside: t.edOutside, noSel: t.edNoSel, saved: t.edSaved, pieces: t.edPieces }}
+          labels={{ pick: t.edPick, glb: t.edGlb, save: t.edSave, saving: t.edSaving, undo: t.edUndo, redo: t.edRedo, rotL: t.edRotL, rotR: t.edRotR, dup: t.edDup, del: t.edDel, close: t.edClose, hint: t.edHint, overlap: t.edOverlap, outside: t.edOutside, noSel: t.edNoSel, saved: t.edSaved, pieces: t.edPieces }}
           onSave={async (p) => {
             await onSaveScene(p);
             setEditing(false); // back to the picture: the saved layout is shown by the next "Render in 3-D"
