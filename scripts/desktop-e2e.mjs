@@ -42,8 +42,9 @@ async function step(name, fn, { required = true } = {}) {
     log(`✘ ${name}: ${String(e?.message ?? e).slice(0, 500)}`);
     // What the window showed (CI logs are the only view when artifacts can't be fetched).
     if (typeof page !== "undefined" && page && !exited) {
-      const seen = await page.evaluate(() => ({ url: location.href, text: document.body?.innerText?.slice(0, 1200) ?? "" })).catch(() => null);
-      if (seen) log(`   window: ${seen.url}\n   text: ${seen.text.replace(/\s+/g, " ")}`);
+      const seen = await page.evaluate(() => ({ url: location.href, focus: document.hasFocus(), active: document.activeElement?.outerHTML?.slice(0, 120) ?? null, text: document.body?.innerText?.slice(0, 1200) ?? "" })).catch(() => null);
+      const wins = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ id: w.id, visible: w.isVisible(), focused: w.isFocused(), focusable: w.isFocusable() }))).catch(() => null);
+      if (seen) log(`   window: ${seen.url} · page has focus: ${seen.focus} · active: ${seen.active}\n   windows: ${JSON.stringify(wins)}\n   text: ${seen.text.replace(/\s+/g, " ")}`);
     }
     report();
     if (required) throw e;

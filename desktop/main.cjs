@@ -91,12 +91,18 @@ function renderBackend() {
   });
   const ensureWin = () => {
     if (renderWin && !renderWin.isDestroyed()) return renderWin;
+    // Hidden helper window: it must never take keyboard focus from the app window (on Windows a new window
+    // can, and typing in the app then goes nowhere until the user clicks it again).
+    const hadFocus = !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused();
     renderWin = new BrowserWindow({
       show: false,
+      focusable: false,
+      skipTaskbar: true,
       width: 64,
       height: 64,
       webPreferences: { partition: "decorate-render3d", offscreen: true, backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
+    if (hadFocus && !mainWindow.isDestroyed() && !mainWindow.isFocused()) mainWindow.focus();
     return renderWin;
   };
   globalThis.__decorate3dBackend = {
@@ -198,7 +204,7 @@ function registerIpc() {
     const name = String(suggestedName || "quote.pdf").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
     const r = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath("documents"), name), filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (r.canceled || !r.filePath) return { saved: false };
-    const w = new BrowserWindow({ show: false, webPreferences: { session: mainWindow.webContents.session, sandbox: true, contextIsolation: true, javascript: false } });
+    const w = new BrowserWindow({ show: false, focusable: false, skipTaskbar: true, webPreferences: { session: mainWindow.webContents.session, sandbox: true, contextIsolation: true, javascript: false } });
     try {
       await w.loadURL(runtime.url + p);
       const pdf = await w.webContents.printToPDF({ pageSize: "A4", printBackground: true, margins: { marginType: "default" } });
