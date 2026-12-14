@@ -33,10 +33,16 @@ Run 33 (worker in-process): silent install → first launch → **in-app AI inst
 account → Settings → catalog → **model build (Amara Side Table, Ready, 73 s)** pass; the design step then timed out.
 Runs 34–39 (worker as its own process): every engine call took exactly 15 min. Cause: the engine's
 stdin-watch thread blocked new-process creation on Windows; replaced by a parent-process watch (run 41+).
-Run 41: install → first launch → AI install (84 s) → account → Settings → catalog → **model build Ready in 81 s**
-(was 15+ min) pass; typing into the chat then hung while clicks still worked. Likely cause (to be confirmed by run 42): the hidden offscreen 3-D
-renderer window, created at the first model build, took keyboard focus from the app window. Change made (hidden
-windows are non-focusable; focus handed back). Not tested on Windows yet: a full design →
+Runs 41–44: install → first launch → AI install (84–109 s) → account → Settings → catalog → **model build Ready in
+81–138 s** (was 15+ min) pass; the chat box then could not be typed into. Cause: the runner's screen is 1024×768, so
+the window is narrower than the app's 1024 px breakpoint and the room workspace shows its Design / Assistant /
+Products tabs — the chat was behind the Assistant tab and the test never opened it. The test now opens the right tab.
+Along the way: a one-off "fetch failed" on first launch left the catalog empty until the next start (run 42) — the
+import now retries each store page and retries the whole import in the same session; the hidden 3-D/PDF helper
+windows were made non-focusable.
+**Packaged Linux run 12 at 1024×768 (the narrow, tabbed layout): 13/13 passed** (design with 6 products, 3-D render
+in 19.7 min, editor 2→3→2 pieces and save, CSV + quote PDF; this Linux package predates the import-retry and
+non-focusable-window changes). Not tested on Windows yet: a full design →
 3-D render → editor pass; a real founder PC (GPU, SmartScreen prompt, Windows 10).
 
 
