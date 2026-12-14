@@ -36,6 +36,7 @@ async function execute(job: JobRow) {
       const r = await prepareProductMesh({
         productId, variantId, force, retry: force,
         log: (m) => {
+          jobLog?.(`job ${job.id}: ${m.slice(0, 200)}`);
           last = m.slice(0, 160);
           pct = Math.min(95, pct + 8);
           void reportProgress(job.id, pct, last).catch(() => {});
@@ -56,6 +57,7 @@ function isRetryable(e: unknown): boolean {
 }
 
 let stopping = false;
+let jobLog: ((m: string) => void) | null = null;
 /** Lets the current job finish, then stops the loop (desktop app shutdown). */
 export function stopWorker() {
   stopping = true;
@@ -63,6 +65,7 @@ export function stopWorker() {
 
 export async function runWorker(opts: { once?: boolean; log?: (m: string) => void } = {}) {
   const log = opts.log ?? ((m: string) => console.log(`[worker] ${m}`));
+  jobLog = log;
   const id = `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
   const slots = env().WORKER_CONCURRENCY;
   log(`started ${id} with ${slots} slot(s)`);

@@ -8,9 +8,12 @@
  *
  * 3-D renders still use the app's own Chromium: requests go to the main process over this process's IPC channel.
  */
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Render3dBackend } from "@/server/render3d/engine";
 
-type FromParent = { t: "stop" } | { t: "render-result"; id: number; ok: boolean; value?: unknown; error?: string };
+type FromParent = { t: "stop" } | { t: "render-result"; id: number; ok: boolean; file?: string; error?: string };
 
 const log = (m: string) => process.stdout.write(`${m}\n`);
 
@@ -19,18 +22,36 @@ if (!process.send) {
   process.exit(2);
 }
 
-// 3-D render backend: forwarded to the main process (the offscreen Chromium window lives there).
+// 3-D render backend: forwarded to the main process (the offscreen Chromium window lives there). The scene files and
+// the rendered images are several MB, so they go through a temporary folder; the IPC channel carries only small JSON
+// messages (large IPC messages are unreliable on Windows named pipes).
 let nextId = 1;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+const RENDER_TIMEOUT_MS = 10 * 60_000;
 const backend: Render3dBackend = {
-  render: (spec, files, assets) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      pending.set(id, { resolve, reject });
-      process.send!({ t: "render", id, spec, files, assets }, undefined, undefined, (err) => {
-        if (err) (pending.delete(id), reject(err));
+  render: async (spec, files, assets) => {
+    const id = nextId++;
+    const dir = await mkdtemp(join(tmpdir(), "decorate-render-"));
+    try {
+      const entries: { path: string; type: string; file: string }[] = [];
+      let i = 0;
+      for (const [path, f] of files) {
+        const file = join(dir, `${i++}.bin`);
+        await writeFile(file, f.body);
+        entries.push({ path, type: f.type, file });
+      }
+      const resultFile = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => (pending.delete(id), reject(new Error("3-D render timed out (10 min)"))), RENDER_TIMEOUT_MS);
+        pending.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v as string)), reject: (e) => (clearTimeout(timer), reject(e)) });
+        process.send!({ t: "render", id, spec, assets, dir, entries }, undefined, undefined, (err) => {
+          if (err) pending.get(id)?.reject(err), pending.delete(id);
+        });
       });
-    }),
+      return JSON.parse(await readFile(resultFile, "utf8"));
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+  },
 };
 (globalThis as { __decorate3dBackend?: Render3dBackend }).__decorate3dBackend = backend;
 
@@ -50,7 +71,7 @@ process.on("message", (m: FromParent) => {
     const p = pending.get(m.id);
     if (!p) return;
     pending.delete(m.id);
-    if (m.ok) p.resolve(m.value);
+    if (m.ok) p.resolve(m.file);
     else p.reject(new Error(m.error || "3-D render failed"));
   }
 });

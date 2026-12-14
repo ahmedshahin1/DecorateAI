@@ -255,6 +255,12 @@ if (!app.requestSingleInstanceLock()) {
       runtime = await startRuntime({ dataDir: DATA_DIR, appDir: APP_DIR, nodeExec: process.execPath, log, startEngine: true });
       runtime.startupMs = Date.now() - t0;
       log(`[desktop] started in ${runtime.startupMs} ms`);
+      // Next.js writes every 127.0.0.1 URL as "localhost" (its URL normalisation), so its redirects would move the
+      // window to another origin, which the app does not trust (IPC bridge, cookies). Bring them back before they leave.
+      const port = new URL(runtime.url).port;
+      mainWindow.webContents.session.webRequest.onBeforeRequest({ urls: [`http://localhost:${port}/*`] }, (d, cb) =>
+        cb({ redirectURL: runtime.url + d.url.slice(`http://localhost:${port}`.length) }),
+      );
       // No local AI yet (first launch, or removed/damaged): the setup wizard, not a silent 2-D app.
       mainWindow.loadURL(`${runtime.url}${runtime.ai.installed() ? "/" : "/en/setup?first=1"}`);
     } catch (e) {

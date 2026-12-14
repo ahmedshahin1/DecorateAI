@@ -176,7 +176,6 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
       cwd: dirname(workerFile),
       env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: "1" },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
-      serialization: "advanced", // Buffers and Maps (3-D render files) cross the channel as they are
       windowsHide: true,
     });
     // Linux: the Electron binary (in Node mode) and libvips each bring glib, which prints harmless GObject warnings for
@@ -194,17 +193,25 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     };
     w.stdout?.on("data", out);
     w.stderr?.on("data", out);
-    // 3-D renders: the worker asks, this process renders in the app's own Chromium (installed by main.cjs).
-    w.on("message", async (m: { t?: string; id?: number; spec?: unknown; files?: Map<string, { body: Buffer; type: string }>; assets?: { threeDir: string; rendererJs: string; page: string; origin: string } }) => {
-      if (m?.t !== "render") return;
+    // 3-D renders: the worker asks, this process renders in the app's own Chromium (installed by main.cjs). Files and
+    // the result go through the worker's temporary folder; the channel carries only small JSON messages.
+    w.on("message", async (m: { t?: string; id?: number; spec?: unknown; dir?: string; entries?: { path: string; type: string; file: string }[]; assets?: { threeDir: string; rendererJs: string; page: string; origin: string } }) => {
+      if (m?.t !== "render" || !m.dir || !Array.isArray(m.entries)) return;
       const reply = (r: Record<string, unknown>) => {
         if (w.connected) w.send({ t: "render-result", id: m.id, ...r });
       };
+      const t0 = Date.now();
       try {
         const b = (globalThis as { __decorate3dBackend?: import("@/server/render3d/engine").Render3dBackend }).__decorate3dBackend;
         if (!b) throw new Error("the app's 3-D renderer is not available");
-        reply({ ok: true, value: await b.render(m.spec, m.files!, m.assets!) });
+        const files = new Map(m.entries.map((e) => [e.path, { body: readFileSync(e.file), type: e.type }] as const));
+        const value = await b.render(m.spec, files, m.assets!);
+        const file = join(m.dir, "result.json");
+        writeFileSync(file, JSON.stringify(value));
+        reply({ ok: true, file });
+        log(`[render3d] ${files.size} files rendered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       } catch (e) {
+        log(`[render3d] failed: ${(e as Error).message}`);
         reply({ ok: false, error: (e as Error).message });
       }
     });
