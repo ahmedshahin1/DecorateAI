@@ -2,6 +2,19 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 11 (2026-12-14): packaged-app testing + fixes.** The packaged app is tested with
+`scripts/desktop-e2e.mjs` (Linux package under Xvfb here; the real Windows installer in CI job `e2e-windows`). Desktop
+process layout now: Electron main (window, IPC, PGlite, offscreen 3-D renderer) + children web server
+(`src/runtime/web-entry.ts`), worker (`src/runtime/worker-entry.ts`, supervised in `src/runtime/start.ts`) and AI
+engine (`local-ai/server.py`, exits when `LOCAL_AI_PARENT_PID` ends). 3-D render data between worker and main goes
+through a temp folder (small JSON over IPC). `desktop/main.cjs` maps `localhost:<port>` back to `127.0.0.1` (Next
+normalises redirects to localhost). `scripts/stage-app.mjs` makes the server's pnpm links relative to the package and
+drops local-only folders. Details and results: `docs/STATUS.md` (update 11).
+**Next:** read the latest `e2e-windows` job log (Desktop apps workflow) — the Windows design → 3-D render → editor
+steps have not passed on the newest build yet; test on the founder's PC (GPU, SmartScreen, Windows 10); macOS/AppImage
+packages are still untested end-to-end; the optional photo-refinement pack (5.7 GB) was not installed in any
+packaged test.
+
 **Done in update 10 (2026-12-13): standalone desktop app.** In-app AI runtime (`src/runtime/ai-runtime.ts`,
 `local-ai/locks/`, `local-ai/models-manifest.json`, setup page `components/system/setup-wizard.tsx`), engine
 lifecycle + IPC (`desktop/main.cjs`, `desktop/preload.cjs`), offscreen Electron 3-D render backend

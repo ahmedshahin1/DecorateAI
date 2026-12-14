@@ -18,15 +18,15 @@ build): Linux package under Xvfb in this container, and the real Windows install
 - CI: no release from cancelled runs; only a build whose Windows test passed is "latest" (others are pre-releases);
   runs queue instead of cancelling the long Windows test; failures print the window text and the app log.
 
-### Packaged Linux app (this container, 4 CPU, no GPU, Xvfb) — run 9, fresh database
-Pass: first launch (start 4 s) · bridge 0.3.0 · AI engine running (installed earlier in-app with verified
+### Packaged Linux app (this container, 4 CPU, no GPU, Xvfb) — run 11: 13/13 steps passed
+Fresh database, and the build folder (`.next`) moved away during the run, so the package ran on its own files:
+first launch (start 3.9 s, lands on /en) · bridge 0.3.0 · AI engine running (installed earlier in-app with verified
 downloads; a full in-app install passed in run 1, 175 s) · account · Settings (verify files, stop/start) · strict CSV
-catalog (391) · model build through the queue (Amara Side Table, Ready, 110 s, viewer, 31×31×50 cm) · project → photo
-→ chat → design (6 real products) · **3-D render in the app's own Chromium** (18 min on CPU: 6 product models built
-first; 2 of 6 placed in the picture, the others reported in the design notes) · exports CSV + quote PDF through the
-native dialog · quit in 1.4 s with the engine stopped. Login survives a restart (checked by relaunching).
-Editor step: the editor opened with the room and both pieces; the automated click missed the small pieces, so a
-piece picker was added — rerun pending at the time of writing (see HANDOFF).
+catalog (391) · model build through the queue (Amara Side Table, Ready, 104 s, viewer, 31×31×50 cm) · project → photo
+→ chat → design (6 real products) · **3-D render in the app's own Chromium** (18.5 min on CPU: the products' models
+are built first; 2 of 6 placed in the picture, the others reported in the design notes) · **editor** (select, rotate,
+duplicate 2→3, undo 3→2, save as a new version) · exports CSV + quote PDF through the native dialog · quit in 1.9 s
+with the engine stopped. Login survives a restart (checked by relaunching).
 
 ### Windows (GitHub's clean Windows Server runner, real NSIS installer, silent install)
 Run 33 (worker in-process): silent install → first launch → **in-app AI install with verified downloads (72 s)** →
