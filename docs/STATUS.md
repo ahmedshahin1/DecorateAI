@@ -40,10 +40,15 @@ Products tabs — the chat was behind the Assistant tab and the test never opene
 Along the way: a one-off "fetch failed" on first launch left the catalog empty until the next start (run 42) — the
 import now retries each store page and retries the whole import in the same session; the hidden 3-D/PDF helper
 windows were made non-focusable.
-**Packaged Linux run 12 at 1024×768 (the narrow, tabbed layout): 13/13 passed** (design with 6 products, 3-D render
-in 19.7 min, editor 2→3→2 pieces and save, CSV + quote PDF; this Linux package predates the import-retry and
-non-focusable-window changes). Not tested on Windows yet: a full design →
-3-D render → editor pass; a real founder PC (GPU, SmartScreen prompt, Windows 10).
+**Run 45 (real installer, clean Windows runner): 12/13** — install → AI install with verified downloads (112 s) →
+account → Settings → strict CSV catalog (391) → model build (Amara Side Table, Ready, 141 s) → design with 6 real
+products → **3-D render of the room (26 min on the runner's CPU)** → CSV + quote PDF through the save dialog → quit
+with the engine stopped. Failed: the 3-D editor was 718 px tall in a 655 px window (part off-screen). Fixed: the editor
+now fits the window at the photo's aspect ratio. (That step was optional in the test, so run 45 was still published as
+"latest"; the editor step is now required.)
+**Packaged Linux run 13 (rebuilt with all of the above, window forced to 1024×655 like the runner): 13/13 passed**
+(design with 6 products, 3-D render 18.3 min, editor 2→3→2 and save, exports, quit). Run 12 at 1024×768: 13/13.
+Not tested: a real founder PC (GPU, SmartScreen prompt, Windows 10).
 
 
 ## Added in update 10 — standalone desktop prototype (all local, $0)
