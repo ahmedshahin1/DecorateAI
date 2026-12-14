@@ -31,9 +31,13 @@ with the engine stopped. Login survives a restart (checked by relaunching).
 ### Windows (GitHub's clean Windows Server runner, real NSIS installer, silent install)
 Run 33 (worker in-process): silent install → first launch → **in-app AI install with verified downloads (72 s)** →
 account → Settings → catalog → **model build (Amara Side Table, Ready, 73 s)** pass; the design step then timed out.
-Runs 34/36 (worker as its own process): model job stalled — fixed by moving render data off the IPC channel
-(run 37+). Not tested on Windows yet: a full design → 3-D render → editor pass on the latest build; a real
-founder PC (GPU, SmartScreen prompt, Windows 10).
+Runs 34–39 (worker as its own process): every engine call took exactly 15 min. Cause: the engine's
+stdin-watch thread blocked new-process creation on Windows; replaced by a parent-process watch (run 41+).
+Run 41: install → first launch → AI install (84 s) → account → Settings → catalog → **model build Ready in 81 s**
+(was 15+ min) pass; typing into the chat then hung while clicks still worked. Likely cause (to be confirmed by run 42): the hidden offscreen 3-D
+renderer window, created at the first model build, took keyboard focus from the app window. Change made (hidden
+windows are non-focusable; focus handed back). Not tested on Windows yet: a full design →
+3-D render → editor pass; a real founder PC (GPU, SmartScreen prompt, Windows 10).
 
 
 ## Added in update 10 — standalone desktop prototype (all local, $0)
