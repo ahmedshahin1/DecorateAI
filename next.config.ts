@@ -5,10 +5,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // sharp and pg are native/server-only: keep them out of the bundle.
   serverExternalPackages: ["sharp", "pg"],
-  // Backstop: never ship earlier build outputs or local .env files inside the standalone server. (Next matches these
-  // anywhere in a path, so they are kept specific.)
+  // Backstop: never ship earlier build outputs or local .env files inside the standalone server. Next matches these as
+  // substrings of any path (e.g. "storage/**" would also drop next/dist/server/async-storage), so they stay specific.
   outputFileTracingExcludes: {
-    "*": ["desktop/stage/**", "desktop/release/**", "desktop/shell-stage/**", "storage/**", ".data/**", "test-results/**", "playwright-report/**", "**/.env", "**/.env.local"],
+    "*": ["desktop/stage/**", "desktop/release/**", "desktop/shell-stage/**", "**/.env", "**/.env.local"],
   },
   images: {
     // Merchant product photos are hot-linked from the official store.

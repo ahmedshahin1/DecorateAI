@@ -5,9 +5,9 @@
  * Run after `next build` and `node scripts/build-runtime.mjs`:
  *   node scripts/stage-app.mjs [--no-install]
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 const root = process.cwd();
 const stage = join(root, "desktop", "stage");
@@ -23,6 +23,34 @@ const copy = (from, to) => cpSync(need(join(root, from)), join(stage, to), { rec
 
 // Next.js standalone server + its static assets
 copy(".next/standalone", "web");
+// cpSync turns the standalone server's relative pnpm links into absolute links back into this build folder, so the
+// package would only run on the machine that built it. Point each one at the staged copy, relatively; where links
+// cannot be made (Windows without symlink rights), copy the target instead.
+const fixLinks = (dir, srcRoot, dstRoot) => {
+  let n = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isSymbolicLink()) {
+      const t = readlinkSync(p);
+      const abs = isAbsolute(t) ? t : null;
+      if (abs && (abs === srcRoot || abs.startsWith(srcRoot + sep))) {
+        const mapped = join(dstRoot, relative(srcRoot, abs));
+        unlinkSync(p);
+        try {
+          symlinkSync(relative(dirname(p), mapped), p, lstatSync(mapped).isDirectory() ? "dir" : "file");
+        } catch {
+          cpSync(mapped, p, { recursive: true, dereference: true });
+        }
+        n++;
+      }
+    } else if (e.isDirectory()) n += fixLinks(p, srcRoot, dstRoot);
+  }
+  return n;
+};
+const fixed = fixLinks(join(stage, "web"), join(root, ".next", "standalone"), join(stage, "web"));
+console.log(`[stage] ${fixed} links in web/ made relative to the package`);
+// Local-only folders the file tracer can pick up (dev uploads, test output) never go into the package.
+for (const d of ["storage", ".data", "data", "test-results", "playwright-report"]) rmSync(join(stage, "web", d), { recursive: true, force: true });
 copy(".next/static", "web/.next/static");
 if (existsSync(join(root, "public"))) copy("public", "web/public");
 // Runtime bundles, SQL, local AI engine sources, desktop shell
