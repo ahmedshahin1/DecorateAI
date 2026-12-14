@@ -10,8 +10,14 @@ Job `e2e-windows` installs the Windows installer silently on a clean runner and 
 (setup wizard with real downloads, account, Settings, 3-D Assets, design + 3-D render, editor, exports, quit); its
 result is written into the release notes and its report/screenshots are the `desktop-e2e-windows` artifact.
 The installers are not code-signed (no paid certificate): Windows SmartScreen asks "More info → Run anyway".
+Only a build whose Windows test passed becomes the "latest" release; any other build is published as a pre-release.
+Runs on the same branch queue (one at a time) so the long Windows test is not cancelled by a newer push. On a test
+failure the job log shows the failing window's URL and text and the last 200 lines of the app log.
+Processes (desktop): Electron main (window, IPC, database, offscreen 3-D renderer) starts three children — the web
+server (`runtime/web-entry.cjs`), the worker (`runtime/worker-entry.cjs`, restarted if it dies) and the AI engine
+(Python). Each child exits when the app's stdin pipe closes, so none outlive a closed or crashed app.
 Layout: `desktop/main.cjs` (Electron shell) + `resources/app-bundle` = `desktop/stage` (Next standalone server in `web/`,
-runtime bundle + PGlite/sharp/pg in `runtime/`, SQL, local-AI sources). User data: the OS app-data folder
+runtime bundle (`runtime.cjs`, `worker-entry.cjs`, `web-entry.cjs`) + PGlite/sharp/pg in `runtime/`, SQL, local-AI sources). User data: the OS app-data folder
 (`%APPDATA%/Decorate AI/data` on Windows). Local build: `pnpm desktop:dist`.
 
 ## Website (Docker / Hugging Face Space)

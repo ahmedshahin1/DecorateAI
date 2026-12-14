@@ -435,7 +435,7 @@ async function qualityAndCompletion(a: ProductAsset, input: { productId: string;
   const engine = await engineStatus();
   if (!engine.ok) {
     await save("needs_completion");
-    log(`${input.name}: part of the product is hidden in the photo; local engine offline — placed as photographed`);
+    log(`${input.name}: part of the product is hidden in the photo; not completed (${engine.reason ?? "local engine unavailable"}) — placed as photographed`);
     return { asset: { qualityStatus: "needs_completion", quality }, png: cut };
   }
   const range = aspectRange(input.dims, input.role);
