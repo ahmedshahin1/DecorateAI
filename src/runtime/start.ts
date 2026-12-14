@@ -145,16 +145,28 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     const { setSetting } = await import("@/server/services/app-settings");
     const mark = (state: string, error?: string) => setSetting("catalog_import", { state, at: new Date().toISOString(), error: error ?? null }).catch(() => {});
     await mark("running");
-    import("@/server/services/catalog-import")
-      .then(({ importWooCommerceCatalog }) =>
-        importWooCommerceCatalog({ merchantSlug: "shaheen-farouk-designs", merchantName: "Shaheen Farouk Designs", baseUrl: "https://shaheenfaroukdesigns.com", market: "EG", log: (m) => log(`[import] ${m}`) }),
-      )
-      .then(() => applyBundledPriceLists(opts.appDir, log))
-      .then(() => mark("done"))
-      .catch((e) => {
-        log(`[import] failed: ${(e as Error).message} — it will retry on next start`);
-        return mark("failed", (e as Error).message);
-      });
+    // A failed import (no internet yet, the store briefly unreachable) is retried in this session with growing
+    // gaps; the pages keep saying "importing" meanwhile. Rows are upserted, so a retry never duplicates products.
+    const delays = [20_000, 60_000, 180_000, 300_000, 600_000];
+    const attempt = (n: number): Promise<void> =>
+      import("@/server/services/catalog-import")
+        .then(({ importWooCommerceCatalog }) =>
+          importWooCommerceCatalog({ merchantSlug: "shaheen-farouk-designs", merchantName: "Shaheen Farouk Designs", baseUrl: "https://shaheenfaroukdesigns.com", market: "EG", log: (m) => log(`[import] ${m}`) }),
+        )
+        .then(() => applyBundledPriceLists(opts.appDir, log))
+        .then(() => mark("done"))
+        .catch(async (e) => {
+          const msg = (e as Error).message;
+          if (n < delays.length) {
+            const wait = delays[n] ?? 600_000;
+            log(`[import] attempt ${n + 1} failed: ${msg} — retrying in ${wait / 1000} s`);
+            await new Promise((r) => setTimeout(r, wait).unref?.());
+            return attempt(n + 1);
+          }
+          log(`[import] failed: ${msg} — it will retry on next start`);
+          await mark("failed", msg);
+        });
+    void attempt(0);
   }
 
   // Website/container: vision models are fetched on first use. Desktop: the setup wizard installs them (verified).

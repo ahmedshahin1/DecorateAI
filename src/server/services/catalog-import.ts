@@ -142,12 +142,27 @@ async function fetchAll(base: string, extraQuery: string, log: (m: string) => vo
   const all: WooProduct[] = [];
   for (let page = 1; page < 200; page++) {
     const url = `${base}/wp-json/wc/store/v1/products?per_page=100&page=${page}${extraQuery}`;
-    const res = await safeFetch(url, { allowedHosts: [new URL(base).hostname], timeoutMs: 60000 });
-    if (!res.ok) throw new Error(`Store API ${res.status} for ${url}`);
-    const batch = (await res.json()) as WooProduct[];
+    // A dropped connection or a busy server (5xx/429) is retried a few times before the import gives up.
+    let batch: WooProduct[] = [];
+    let res: Response | null = null;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        res = await safeFetch(url, { allowedHosts: [new URL(base).hostname], timeoutMs: 60000 });
+        if (res.ok) {
+          batch = (await res.json()) as WooProduct[];
+          break;
+        }
+        if (res.status !== 429 && res.status < 500) throw Object.assign(new Error(`Store API ${res.status} for ${url}`), { final: true });
+        throw new Error(`Store API ${res.status} for ${url}`);
+      } catch (e) {
+        if ((e as { final?: boolean }).final || attempt >= 4) throw e;
+        log(`page ${page}: ${(e as Error).message} — retrying (${attempt}/3)`);
+        await new Promise((r) => setTimeout(r, 2000 * 3 ** (attempt - 1)));
+      }
+    }
     all.push(...batch);
     log(`fetched ${extraQuery ? "variations" : "products"} page ${page} (${batch.length})`);
-    const totalPages = Number(res.headers.get("x-wp-totalpages") || "1");
+    const totalPages = Number(res!.headers.get("x-wp-totalpages") || "1");
     if (page >= totalPages || batch.length === 0) break;
   }
   return all;
