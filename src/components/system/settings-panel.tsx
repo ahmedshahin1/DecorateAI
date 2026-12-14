@@ -10,6 +10,7 @@ import { desktop, mb, type AiStatus } from "@/lib/desktop";
 const T = {
   en: {
     title: "Settings", language: "Language", appearance: "Appearance", light: "Light", dark: "Dark", system: "System",
+    online: "Online AI (optional)", onlineOn: "Allow free online AI services", onlineNote: "Off (default): everything stays on this computer — the design planner uses built-in rules and pictures are made by the local engine. On: your design brief and chat messages are sent to Pollinations (text.pollinations.ai) for better plans, and in 2D Preview the room picture may be sent to free Hugging Face Spaces (FLUX Kontext / Qwen Image Edit) for light blending. Free, no account; the 3-D render always stays on this computer.",
     quality: "Render quality", fast: "Fast", balanced: "Balanced", high: "High", qualityNote: "Fast: shadow map 1024 px, up to 3 reconstruction attempts per product. Balanced: 2048 px, up to 6. High: 4096 px, up to 6.",
     engine: "Local AI engine", state: "State", start: "Start", stop: "Stop", restart: "Restart", verify: "Verify files", repair: "Repair", setup: "Open setup", device: "Device", memory: "Memory", cpu: "CPU",
     models: "Models", installed: "Installed", notInstalled: "Not installed", hardware: "This computer", disk: "Disk use", clean: "Remove outdated 3-D builds", cleanNote: "builds from older reconstruction versions (kept if a saved design shows them)",
@@ -19,6 +20,7 @@ const T = {
   },
   ar: {
     title: "الإعدادات", language: "اللغة", appearance: "المظهر", light: "فاتح", dark: "داكن", system: "حسب النظام",
+    online: "الذكاء الاصطناعي عبر الإنترنت (اختياري)", onlineOn: "اسمح بخدمات الذكاء الاصطناعي المجانية عبر الإنترنت", onlineNote: "مغلق (الافتراضي): كل شيء يبقى على هذا الكمبيوتر — مخطط التصميم يستخدم قواعد مدمجة والصور يصنعها المحرك المحلي. مفتوح: وصف التصميم ورسائل المحادثة تُرسل إلى Pollinations (text.pollinations.ai) لخطط أفضل، وفي المعاينة ثنائية الأبعاد قد تُرسل صورة الغرفة إلى مساحات Hugging Face المجانية (FLUX Kontext / Qwen Image Edit) لدمج الإضاءة. مجاني بدون حساب؛ العرض ثلاثي الأبعاد يبقى دائمًا على هذا الكمبيوتر.",
     quality: "جودة التصميم", fast: "سريع", balanced: "متوازن", high: "عالي", qualityNote: "سريع: ظلال 1024 بكسل وحتى 3 محاولات بناء لكل منتج. متوازن: 2048 وحتى 6. عالي: 4096 وحتى 6.",
     engine: "محرك الذكاء الاصطناعي المحلي", state: "الحالة", start: "تشغيل", stop: "إيقاف", restart: "إعادة تشغيل", verify: "فحص الملفات", repair: "إصلاح", setup: "فتح التجهيز", device: "الجهاز", memory: "الذاكرة", cpu: "المعالج",
     models: "النماذج", installed: "مثبّت", notInstalled: "غير مثبّت", hardware: "هذا الكمبيوتر", disk: "المساحة المستخدمة", clean: "احذف نسخ النماذج القديمة", cleanNote: "نماذج من إصدارات بناء أقدم (تُترك لو ظهرت في تصميم محفوظ)",
@@ -27,7 +29,7 @@ const T = {
     states: { not_installed: "غير مثبّت", stopped: "متوقف", starting: "جارٍ التشغيل…", running: "يعمل", crashed: "توقف فجأة", stopping: "جارٍ الإيقاف…" } as Record<string, string>,
   },
 };
-type Srv = { quality: string; catalog: string; storage: { root: string; folders: { name: string; bytes: number }[] }; outdatedBuilds: number; version: string | null };
+type Srv = { onlineAI?: boolean; quality: string; catalog: string; storage: { root: string; folders: { name: string; bytes: number }[] }; outdatedBuilds: number; version: string | null };
 type Metrics = Awaited<ReturnType<NonNullable<ReturnType<typeof desktop>>["metrics"]>>;
 type Info = Awaited<ReturnType<NonNullable<ReturnType<typeof desktop>>["info"]>>;
 
@@ -112,6 +114,15 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
           </select>
         </label>
         <p className="text-xs text-muted sm:col-span-3">{t.qualityNote}</p>
+      </section>
+
+      <section className="panel space-y-2 p-4" data-testid="online-ai">
+        <h2 className="text-lg">{t.online}</h2>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={!!srv?.onlineAI} disabled={!isOwner || busy || !srv} onChange={(e) => void post({ action: "online_ai", allowed: e.target.checked })} data-testid="set-online-ai" />
+          {t.onlineOn}
+        </label>
+        <p className="text-xs text-muted">{t.onlineNote}</p>
       </section>
 
       <section className="panel p-4" data-testid="engine-panel">

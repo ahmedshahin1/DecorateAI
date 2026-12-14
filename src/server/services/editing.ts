@@ -11,7 +11,7 @@ import { HttpError } from "@/server/http-error";
 import type { CurrentUser } from "@/server/auth/session";
 import { assertRoomAccess, assertUuid, assertVersionAccess } from "@/server/authorization";
 import { q, q1 } from "@/server/db";
-import { getTextProvider } from "@/server/ai/registry";
+import { getTextProvider, syncOnlineConsent } from "@/server/ai/registry";
 import { rulesIntent } from "@/server/ai/rules";
 import { IntentSchema, type Intent } from "@/server/ai/schemas";
 import { chooseVariant } from "@/server/ai/orchestration/planner";
@@ -24,6 +24,7 @@ type Item = ItemRow & { id: string; position: number };
 
 async function classify(text: string, hasDesign: boolean, items: Item[]): Promise<Intent> {
   const rules = rulesIntent(text, hasDesign);
+  await syncOnlineConsent();
   const llm = getTextProvider();
   if (!llm || !hasDesign) return rules;
   try {

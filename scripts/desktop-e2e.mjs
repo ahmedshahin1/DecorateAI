@@ -201,7 +201,10 @@ try {
     await page.getByTestId("engine-start").click();
     await page.waitForFunction(() => document.querySelector('[data-testid="engine-state"]')?.getAttribute("data-state") === "running", null, { timeout: 300_000 });
     await shot("03-settings");
-    return { verify, version: await page.getByTestId("app-version").textContent() };
+    // Privacy: online AI services are off until the owner turns them on.
+    await page.getByTestId("set-online-ai").waitFor({ state: "attached" });
+    if (await page.getByTestId("set-online-ai").isChecked()) throw new Error("Online AI is on by default");
+    return { verify, onlineAI: "off by default", version: await page.getByTestId("app-version").textContent() };
   });
 
   await step("3-D Assets: strict CSV catalog listed", async () => {

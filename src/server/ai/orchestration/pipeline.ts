@@ -30,7 +30,7 @@ import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
-import { getImageProvider, getTextProvider } from "../registry";
+import { getImageProvider, getTextProvider, syncOnlineConsent } from "../registry";
 import { DEFAULT_ROLES, rulesBrief } from "../rules";
 import { DesignBriefSchema, RoomAnalysisSchema, type DesignBrief, type RoomAnalysis } from "../schemas";
 import { enforceBudget, planDeterministic, planWithLLM, type PlanResult } from "./planner";
@@ -117,6 +117,7 @@ export function buildRenderPrompts(opts: { concept: string; palette: string[]; r
 }
 
 async function analyzeRoom(room: RoomCtx, image: { id: string; storage_path: string } | null): Promise<RoomAnalysis | null> {
+  await syncOnlineConsent();
   const llm = getTextProvider();
   if (!image || !llm?.info.capabilities.imageInput) return room.room_analysis;
   if (room.room_analysis && room.room_analysis_image_id === image.id) return room.room_analysis; // cached: same photo
@@ -140,6 +141,7 @@ async function extractBrief(prompt: string, room: RoomCtx, analysis: RoomAnalysi
   const prefs = room.preferences as Partial<DesignBrief>;
   let brief = rules;
   let source = "rules";
+  await syncOnlineConsent();
   const llm = getTextProvider();
   if (llm) {
     try {
@@ -212,7 +214,8 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
 
     await reportProgress(job.id, 60, "Planning the design");
     let plan: PlanResult;
-    const llm = getTextProvider();
+    await syncOnlineConsent();
+  const llm = getTextProvider();
     if (llm && candidates.length) {
       try {
         plan = await planWithLLM(llm, brief, analysis, candidates, budgetMinor, room.currency);
@@ -305,6 +308,7 @@ export function applySceneEdits(inst: SceneInstance[], edits: SceneEdits | null)
 }
 
 export async function renderVersion(job: JobRow, versionId: string, style: RenderStyle = "products", mode: "3d" | "2d_preview" = "3d"): Promise<Record<string, unknown>> {
+  await syncOnlineConsent();
   const provider = getImageProvider();
   const version = await getVersion(versionId);
   if (!version) throw new Error("Version not found");

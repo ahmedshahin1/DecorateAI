@@ -9,7 +9,7 @@ import { HttpError } from "@/server/http-error";
 import { api } from "@/server/page-helpers";
 import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
 import { catalogStrict } from "@/server/services/catalog";
-import { QUALITY, qualityPreset, setSetting } from "@/server/services/app-settings";
+import { QUALITY, getSetting, qualityPreset, setSetting } from "@/server/services/app-settings";
 
 function du(dir: string, depth = 0): number {
   let n = 0;
@@ -41,16 +41,27 @@ export const GET = api(async () => {
   return {
     quality: await qualityPreset(), presets: QUALITY, catalog: catalogStrict() ? "sfd_csv" : "all", storage: { root, folders }, outdatedBuilds: outdated[0]?.n ?? 0,
     version: process.env.DECORATE_VERSION || appVersion(),
+    onlineAI: (await getSetting<{ allowed?: boolean }>("online_ai", {})).allowed === true,
   };
 });
 
-const Body = z.discriminatedUnion("action", [z.object({ action: z.literal("quality"), preset: z.enum(["fast", "balanced", "high"]) }), z.object({ action: z.literal("clean_outdated") })]);
+const Body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("quality"), preset: z.enum(["fast", "balanced", "high"]) }),
+  z.object({ action: z.literal("clean_outdated") }),
+  // The owner's explicit choice to let free online AI services receive the design brief / chat text and, in 2D
+  // Preview, the room picture. Off by default.
+  z.object({ action: z.literal("online_ai"), allowed: z.boolean() }),
+]);
 
 export const POST = api(async (req, user) => {
   if (!user.is_platform_admin) throw new HttpError(403, "Only this computer's owner account can change settings");
   const b = Body.parse(await req.json());
   if (b.action === "quality") {
     await setSetting("render_quality", { preset: b.preset });
+    return { ok: true };
+  }
+  if (b.action === "online_ai") {
+    await setSetting("online_ai", { allowed: b.allowed, at: new Date().toISOString(), by: user.id });
     return { ok: true };
   }
   // Removes 3-D builds made by older reconstruction pipelines that no saved design refers to (renders always use the

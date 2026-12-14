@@ -6,7 +6,7 @@ import { computeBudget } from "@/lib/currency";
 import type { CurrentUser } from "@/server/auth/session";
 import { assertRoomAccess } from "@/server/authorization";
 import { q, q1 } from "@/server/db";
-import { describeAIMode } from "@/server/ai/registry";
+import { describeAIMode, syncOnlineConsent } from "@/server/ai/registry";
 import { listMessages } from "./conversations";
 import { getItems } from "./designs";
 import { usageSummary } from "./usage";
@@ -78,7 +78,7 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
     active_job: jobs.find((j) => j.status === "QUEUED" || j.status === "PROCESSING") ?? null,
     shares,
     usage: await usageSummary(user.id),
-    ai: describeAIMode(),
+    ai: (await syncOnlineConsent(), describeAIMode()),
   };
 }
 

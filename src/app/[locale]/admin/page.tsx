@@ -7,7 +7,7 @@ import { requireUser } from "@/server/auth/session";
 import { assertAdmin } from "@/server/authorization";
 import { q, tx } from "@/server/db";
 import { localeFrom, requirePageUser } from "@/server/page-helpers";
-import { describeAIMode } from "@/server/ai/registry";
+import { describeAIMode, syncOnlineConsent } from "@/server/ai/registry";
 
 async function setOrgStatus(form: FormData) {
   "use server";
@@ -53,6 +53,7 @@ export default async function Admin({ params }: { params: Promise<{ locale: stri
     q<{ code: string; name: string }>("select code, name from plans where active order by audience, code"),
     q<{ id: string; name_en: string; merchant: string; source: string }>("select p.id, p.name_en, o.name as merchant, p.source from products p join organizations o on o.id=p.merchant_org_id where p.moderation_status='pending' order by p.updated_at limit 100"),
   ]);
+  await syncOnlineConsent();
   const ai = describeAIMode();
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-10">
