@@ -15,6 +15,13 @@ build): Linux package under Xvfb in this container, and the real Windows install
 - **First launch:** catalog pages say "importing the catalog" and refresh themselves instead of showing an empty list.
 - **Settings** failed on a fresh install (missing storage folder); **quit** hung after a clean stop — both fixed.
 - Editor: opens scrolled into view; pieces can be picked by name. Messages give the real reason a step was skipped.
+- **Privacy (desktop): online AI is opt-in.** The chat brief went to the free Pollinations text API by default, and an
+  explicitly chosen 2D Preview could send the room picture to free Hugging Face Spaces. Now off until the owner ticks
+  Settings → "Allow free online AI services" (`app_settings.online_ai`, gate in `server/ai/registry.ts`
+  `syncOnlineConsent`/`onlineAIAllowed`); meanwhile the planner is the local rules engine and pictures come only from
+  the local engine. The 3-D render was always local. Unit tests: `tests/unit/online-consent.test.ts`.
+- First-launch catalog import retries (store pages and the whole import, same session); hidden helper windows are
+  non-focusable; the 3-D editor fits short windows.
 - CI: no release from cancelled runs; only a build whose Windows test passed is "latest" (others are pre-releases);
   runs queue instead of cancelling the long Windows test; failures print the window text and the app log.
 
@@ -48,6 +55,13 @@ now fits the window at the photo's aspect ratio. (That step was optional in the 
 "latest"; the editor step is now required.)
 **Packaged Linux run 13 (rebuilt with all of the above, window forced to 1024×655 like the runner): 13/13 passed**
 (design with 6 products, 3-D render 18.3 min, editor 2→3→2 and save, exports, quit). Run 12 at 1024×768: 13/13.
+**Run 46 (real installer, clean Windows runner, window 1024×655): 13/13 passed** — AI install 100 s, model build 119 s,
+design with 6 products, 3-D render 21 min, editor 2→3→2 and save, CSV + quote PDF, quit with the engine stopped. Build
+46 is the "latest" release.
+**Packaged Linux run 14 (online AI off, the new default; window 1024×655): 13/13 passed** — the local rules planner
+chose 7 real products; the app log shows no request to any online AI service. Only 1 of the 7 was placed in the 3-D
+picture: the other 6 models failed the quality checks (silhouette vs the photo, size vs the catalog) and are listed by
+name with the reason (2 of 6 placed in earlier runs). This is the main quality limit today.
 Not tested: a real founder PC (GPU, SmartScreen prompt, Windows 10).
 
 

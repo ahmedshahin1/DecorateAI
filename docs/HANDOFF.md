@@ -10,10 +10,13 @@ engine (`local-ai/server.py`, exits when `LOCAL_AI_PARENT_PID` ends). 3-D render
 through a temp folder (small JSON over IPC). `desktop/main.cjs` maps `localhost:<port>` back to `127.0.0.1` (Next
 normalises redirects to localhost). `scripts/stage-app.mjs` makes the server's pnpm links relative to the package and
 drops local-only folders. Details and results: `docs/STATUS.md` (update 11).
-**Next:** read the latest `e2e-windows` job log (Desktop apps workflow) — the Windows design → 3-D render → editor
-steps have not passed on the newest build yet; test on the founder's PC (GPU, SmartScreen, Windows 10); macOS/AppImage
-packages are still untested end-to-end; the optional photo-refinement pack (5.7 GB) was not installed in any
-packaged test.
+Results: the real Windows installer passes the whole packaged test (CI run 46, 13/13: install, in-app AI setup,
+model build, design, 3-D render, editor, exports, quit). Desktop privacy: online AI services are off until the owner
+turns them on in Settings (`server/ai/registry.ts` → `syncOnlineConsent`, setting `online_ai`).
+**Next:** test on the founder's PC (GPU, SmartScreen, Windows 10/11); improve 3-D model acceptance (most products fail
+the silhouette/size checks on CPU from one photo — see the warnings on a rendered design and the 3-D Assets "Needs
+review" filter); macOS/AppImage packages are untested end-to-end; the optional photo-refinement pack (5.7 GB) was not
+installed in any packaged test. `E2E_WINDOW=1024x655` reproduces the Windows runner's window locally.
 
 **Done in update 10 (2026-12-13): standalone desktop app.** In-app AI runtime (`src/runtime/ai-runtime.ts`,
 `local-ai/locks/`, `local-ai/models-manifest.json`, setup page `components/system/setup-wizard.tsx`), engine
