@@ -30,6 +30,19 @@ const report = () => writeFileSync(join(out, "report.json"), JSON.stringify({ ex
 // Typing into a field. Seen on the Windows runner only: Playwright's own pre-check ("wait for the pending
 // navigation to finish") can hang after a page load. When that happens the stuck URL is logged, recorded in the
 // report as a test-harness note, and the fill is retried without that pre-check (the field itself is still checked).
+// Narrow windows (below 1024 px, e.g. the Windows runner's 1024×768 screen) show the room workspace as tabs
+// (Design · Assistant · Products). Open whichever tab holds the element; a wide window has no tabs.
+async function reveal(selector) {
+  const el = page.locator(selector).first();
+  await el.waitFor({ state: "attached", timeout: 60_000 });
+  if (await el.isVisible()) return;
+  const tabs = page.getByRole("tab");
+  for (let i = 0; i < (await tabs.count()); i++) {
+    if (!(await tabs.nth(i).isVisible())) continue;
+    await tabs.nth(i).click();
+    if (await el.isVisible()) return;
+  }
+}
 const harnessNotes = [];
 async function fillIn(selector, text) {
   try {
@@ -226,9 +239,10 @@ try {
     await page.waitForURL(/\/rooms\//);
     await page.setInputFiles("[data-testid=upload-input]", fixture);
     await page.getByTestId("design-image").waitFor({ timeout: 60_000 });
+    await reveal("[data-testid=chat-input]");
     await fillIn("[data-testid=chat-input]", "Modern living room with a coffee table, a side table and a planter. Budget 150000 EGP");
     await page.click("[data-testid=chat-send]");
-    await page.getByTestId("product-item").first().waitFor({ timeout: 900_000 });
+    await page.getByTestId("product-item").first().waitFor({ state: "attached", timeout: 900_000 });
     return { url: page.url(), items: await page.getByTestId("product-item").count() };
   });
 
@@ -238,12 +252,14 @@ try {
     if (!fid?.includes("3-D render")) {
       const failed = await page.getByTestId("render3d-failed").textContent().catch(() => null);
       if (!failed) {
+        await reveal('[data-testid="render-products-btn"]');
         await page.getByTestId("render-products-btn").click();
-        await page.getByTestId("job-status").waitFor({ timeout: 30_000 }).catch(() => {});
+        await page.getByTestId("job-status").waitFor({ state: "attached", timeout: 30_000 }).catch(() => {});
         await page.waitForFunction(() => !document.querySelector('[data-testid="job-status"]'), null, { timeout: 90 * 60_000 });
         fid = await page.getByTestId("fidelity").textContent().catch(() => null);
       }
     }
+    await reveal('[data-testid="fidelity"]').catch(() => {});
     await shot("05-render");
     const failed = await page.getByTestId("render3d-failed").textContent().catch(() => null);
     if (fid && /2D Preview|not a 3-D render/.test(fid)) throw new Error(`2-D picture shown without being chosen: ${fid}`);
@@ -252,6 +268,7 @@ try {
   });
 
   await step("interactive 3-D editor: select, rotate, duplicate, undo, save", async () => {
+    await reveal('[data-testid="edit-3d-btn"]');
     await page.getByTestId("edit-3d-btn").click();
     await page.getByTestId("room-editor").waitFor();
     await page.waitForTimeout(5000);
@@ -297,7 +314,7 @@ try {
         dialog.showSaveDialog = async () => ({ canceled: false, filePath: p });
       }, target);
       await page.goto(room.url);
-      await page.getByTestId("export-select").waitFor();
+      await reveal('[data-testid="export-select"]');
       await page.selectOption('[data-testid="export-select"]', fmt);
       const until = Date.now() + 60_000;
       while (!existsSync(target) && Date.now() < until) await page.waitForTimeout(500);
