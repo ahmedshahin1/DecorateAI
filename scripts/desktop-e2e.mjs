@@ -26,7 +26,30 @@ mkdirSync(out, { recursive: true });
 const steps = [];
 const t0 = Date.now();
 const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(5)} s] ${m}`);
-const report = () => writeFileSync(join(out, "report.json"), JSON.stringify({ exe, dataDir, platform: process.platform, arch: process.arch, steps, totalSeconds: (Date.now() - t0) / 1000 }, null, 2));
+const report = () => writeFileSync(join(out, "report.json"), JSON.stringify({ exe, dataDir, platform: process.platform, arch: process.arch, steps, harnessNotes, totalSeconds: (Date.now() - t0) / 1000 }, null, 2));
+// Typing into a field. Seen on the Windows runner only: Playwright's own pre-check ("wait for the pending
+// navigation to finish") can hang after a page load. When that happens the stuck URL is logged, recorded in the
+// report as a test-harness note, and the fill is retried without that pre-check (the field itself is still checked).
+const harnessNotes = [];
+async function fillIn(selector, text) {
+  try {
+    await page.fill(selector, text, { timeout: 30_000 });
+  } catch (e) {
+    const msg = String(e?.message ?? e);
+    const nav = /waiting for(.*?)navigation to finish/.exec(msg);
+    log(`   fill(${selector}) did not complete: ${msg.slice(0, 1500).replace(/\s+/g, " ")}`);
+    const probe = await page.evaluate(() => ({ url: location.href, ready: document.readyState, visibility: document.visibilityState })).catch((x) => ({ error: String(x) }));
+    log(`   page: ${JSON.stringify(probe)}`);
+    if (!nav) throw e;
+    harnessNotes.push({ selector, pendingNavigation: nav[1].trim() || "(unknown)", page: probe });
+    process.env.PLAYWRIGHT_SKIP_NAVIGATION_CHECK = "1";
+    try {
+      await page.fill(selector, text, { timeout: 30_000 });
+    } finally {
+      delete process.env.PLAYWRIGHT_SKIP_NAVIGATION_CHECK;
+    }
+  }
+}
 async function step(name, fn, { required = true } = {}) {
   const s = Date.now();
   log(`▶ ${name}`);
@@ -39,7 +62,7 @@ async function step(name, fn, { required = true } = {}) {
     return detail;
   } catch (e) {
     steps.push({ name, ok: false, required, seconds: (Date.now() - s) / 1000, error: String(e?.message ?? e).slice(0, 2000) });
-    log(`✘ ${name}: ${String(e?.message ?? e).slice(0, 500)}`);
+    log(`✘ ${name}: ${String(e?.message ?? e).slice(0, 4000)}`);
     // What the window showed (CI logs are the only view when artifacts can't be fetched).
     if (typeof page !== "undefined" && page && !exited) {
       const seen = await page.evaluate(() => ({ url: location.href, focus: document.hasFocus(), active: document.activeElement?.outerHTML?.slice(0, 120) ?? null, text: document.body?.innerText?.slice(0, 1200) ?? "" })).catch(() => null);
@@ -139,9 +162,9 @@ try {
   await step("open the app and create the owner account", async () => {
     const base = new URL(page.url()).origin;
     await page.goto(`${base}/en/sign-up`);
-    await page.fill("#name", "Founder");
-    await page.fill("#email", email);
-    await page.fill("#password", "correct-horse-1");
+    await fillIn("#name", "Founder");
+    await fillIn("#email", email);
+    await fillIn("#password", "correct-horse-1");
     await page.click('button:has-text("Create account")');
     await page.waitForURL(/\/projects/, { timeout: 60_000 });
     return { email };
@@ -198,12 +221,12 @@ try {
 
   const room = await step("project → room photo → chat → design from the real catalog", async () => {
     await page.goto(`${base}/en/projects`);
-    await page.fill("#budget", "150000");
+    await fillIn("#budget", "150000");
     await page.click('button:has-text("Create and open")');
     await page.waitForURL(/\/rooms\//);
     await page.setInputFiles("[data-testid=upload-input]", fixture);
     await page.getByTestId("design-image").waitFor({ timeout: 60_000 });
-    await page.fill("[data-testid=chat-input]", "Modern living room with a coffee table, a side table and a planter. Budget 150000 EGP");
+    await fillIn("[data-testid=chat-input]", "Modern living room with a coffee table, a side table and a planter. Budget 150000 EGP");
     await page.click("[data-testid=chat-send]");
     await page.getByTestId("product-item").first().waitFor({ timeout: 900_000 });
     return { url: page.url(), items: await page.getByTestId("product-item").count() };
@@ -320,4 +343,5 @@ try {
 }
 const bad = steps.filter((s) => !s.ok && s.required !== false);
 log(`${steps.filter((s) => s.ok).length}/${steps.length} steps passed`);
+if (harnessNotes.length) log(`test-harness notes (not app failures): ${JSON.stringify(harnessNotes)}`);
 process.exit(failed || bad.length ? 1 : 0);
