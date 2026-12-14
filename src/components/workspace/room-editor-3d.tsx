@@ -322,7 +322,9 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
 
   return (
     <div ref={panel} className="panel scroll-mt-20 overflow-hidden" data-testid="room-editor">
-      <div className="relative" style={{ aspectRatio: `${input.W} / ${input.H}`, backgroundImage: `url(${input.background})`, backgroundSize: "cover", backgroundPosition: "center" }}>
+      {/* Fits the window on short screens (e.g. 1366×768 laptops): never taller than the window minus the header
+          and toolbar, same aspect ratio as the photo, centred. */}
+      <div className="relative mx-auto" style={{ aspectRatio: `${input.W} / ${input.H}`, width: `min(100%, calc((100vh - 140px) * ${input.W / input.H}))`, backgroundImage: `url(${input.background})`, backgroundSize: "cover", backgroundPosition: "center" }}>
         <div ref={host} className="absolute inset-0" />
       </div>
       <div className="flex flex-wrap items-center gap-2 p-3 text-xs">

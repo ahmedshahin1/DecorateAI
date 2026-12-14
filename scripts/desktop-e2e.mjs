@@ -304,7 +304,7 @@ try {
     await page.getByTestId("editor-save").click();
     await page.getByTestId("toast").waitFor({ timeout: 60_000 });
     return { before, dup, undone, saved: await page.getByTestId("toast").textContent() };
-  }, { required: false });
+  });
 
   await step("exports through the native save dialog (CSV, quote PDF)", async () => {
     const results = {};
