@@ -577,10 +577,10 @@ export class AiRuntime {
       HF_HUB_OFFLINE: "1",
       TRANSFORMERS_OFFLINE: "1",
       LOCAL_AI_PRELOAD: s.packs.refine2d ? "1" : "0",
-      // The engine stops when the app's stdin pipe ends (app closed or crashed), so it never keeps running alone.
-      LOCAL_AI_EXIT_WITH_PARENT: "1",
+      // The engine stops when this process ends (app closed or crashed), so it never keeps running alone.
+      LOCAL_AI_PARENT_PID: String(process.pid),
     };
-    const p = spawn(this.pythonExe(), [join(this.appDir, "local-ai", "server.py")], { env: env as unknown as NodeJS.ProcessEnv, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], cwd: join(this.appDir, "local-ai") });
+    const p = spawn(this.pythonExe(), [join(this.appDir, "local-ai", "server.py")], { env: env as unknown as NodeJS.ProcessEnv, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], cwd: join(this.appDir, "local-ai") });
     this.proc = p;
     this.startedAt = Date.now();
     const on = (d: Buffer) => {

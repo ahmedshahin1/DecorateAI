@@ -53,10 +53,11 @@ export type RenderRequest = {
 export type RenderResult = { image: Buffer; ids: Record<string, number> | null; idImage: Buffer | null; screen: Record<string, { x: number; y: number; w: number; h: number }>; ms: number };
 
 // Packaged app: RENDER3D_DIR holds renderer.js + three/ (copied by scripts/stage-app.mjs). Development: the sources.
-const THREE_DIR = process.env.RENDER3D_DIR
-  ? join(process.env.RENDER3D_DIR, "three")
-  : resolve(process.cwd(), "node_modules/three"); // not require.resolve: webpack turns that into a module id at build time
-const RENDERER_JS = process.env.RENDER3D_DIR ? join(process.env.RENDER3D_DIR, "renderer.js") : resolve(process.cwd(), "src/server/render3d/browser/renderer.js");
+// Development only: resolved through a function so Next's file tracing does not treat the whole project folder as a
+// server dependency (a plain process.cwd() path here copied the project, earlier builds included, into the server).
+const devPath = (...p: string[]) => resolve(String(Reflect.apply(process.cwd, process, [])), ...p);
+const THREE_DIR = process.env.RENDER3D_DIR ? join(process.env.RENDER3D_DIR, "three") : devPath("node_modules", "three");
+const RENDERER_JS = process.env.RENDER3D_DIR ? join(process.env.RENDER3D_DIR, "renderer.js") : devPath("src", "server", "render3d", "browser", "renderer.js");
 
 /**
  * The desktop app renders in its own Chromium (Electron): main.cjs installs this backend, which loads the same page in a

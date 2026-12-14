@@ -396,20 +396,36 @@ def on_error(_req, exc):  # never leak internals
 
 
 def _exit_with_parent() -> None:
-    """Desktop app: it holds our stdin open; when it closes or crashes the pipe ends and the engine stops too."""
+    """Desktop app: stop the engine when the app's process ends (closed or crashed).
+
+    Watches the parent's process id, not stdin: on Windows a pending read on the stdin pipe blocks subprocess
+    creation in other threads (Popen duplicates the std handles), which stalled the 3-D builders.
+    """
     try:
-        while sys.stdin.buffer.read(65536):
-            pass
-    except Exception:
-        pass
-    os._exit(0)
+        ppid = int(os.environ.get("LOCAL_AI_PARENT_PID", "0") or 0)
+    except ValueError:
+        return
+    if ppid <= 0:
+        return
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x00100000, False, ppid)  # SYNCHRONIZE
+        if not handle:
+            return  # cannot watch it; never guess that the app is gone
+        kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+        os._exit(0)
+    while True:
+        time.sleep(2)
+        if os.getppid() != ppid:
+            os._exit(0)
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    if os.environ.get("LOCAL_AI_EXIT_WITH_PARENT") == "1":
-        threading.Thread(target=_exit_with_parent, daemon=True).start()
+    threading.Thread(target=_exit_with_parent, daemon=True).start()
 
     if os.environ.get("LOCAL_AI_PRELOAD", "1") == "1":
         threading.Thread(target=get_pipe, daemon=True).start()

@@ -1,4 +1,40 @@
-# Status — 2026-12-13 (update 10, version 0.3.0)
+# Status — 2026-12-14 (update 11, version 0.3.0)
+
+## Update 11 — packaged-app testing and the fixes it found
+Tested the **installed/packaged app** itself with `scripts/desktop-e2e.mjs` (Playwright driving the real Electron
+build): Linux package under Xvfb in this container, and the real Windows installer on GitHub's clean Windows runner
+(CI job `e2e-windows`). Fixed what those runs showed:
+- **App crashed on the first 3-D model build (Linux):** the worker's native image/AI libraries clashed with Electron's
+  glib inside the main process. The worker now runs as its own supervised process (`runtime/worker-entry.cjs`):
+  restarted if it dies, its job returned to the queue or failed with the reason. 3-D renders still use the app's
+  Chromium; scene files and images pass through a temporary folder (a multi-MB IPC message stalled on Windows).
+- **No orphan processes:** web server, worker and AI engine exit when the app closes or crashes (stdin-pipe watch).
+- **Start page:** Next.js rewrites 127.0.0.1 to "localhost" in redirects, which moved the window off the app's
+  trusted origin; the app maps it back. (An intermediate fix had made "/" answer with a server error — caught by the
+  packaged test, fixed.)
+- **First launch:** catalog pages say "importing the catalog" and refresh themselves instead of showing an empty list.
+- **Settings** failed on a fresh install (missing storage folder); **quit** hung after a clean stop — both fixed.
+- Editor: opens scrolled into view; pieces can be picked by name. Messages give the real reason a step was skipped.
+- CI: no release from cancelled runs; only a build whose Windows test passed is "latest" (others are pre-releases);
+  runs queue instead of cancelling the long Windows test; failures print the window text and the app log.
+
+### Packaged Linux app (this container, 4 CPU, no GPU, Xvfb) — run 9, fresh database
+Pass: first launch (start 4 s) · bridge 0.3.0 · AI engine running (installed earlier in-app with verified
+downloads; a full in-app install passed in run 1, 175 s) · account · Settings (verify files, stop/start) · strict CSV
+catalog (391) · model build through the queue (Amara Side Table, Ready, 110 s, viewer, 31×31×50 cm) · project → photo
+→ chat → design (6 real products) · **3-D render in the app's own Chromium** (18 min on CPU: 6 product models built
+first; 2 of 6 placed in the picture, the others reported in the design notes) · exports CSV + quote PDF through the
+native dialog · quit in 1.4 s with the engine stopped. Login survives a restart (checked by relaunching).
+Editor step: the editor opened with the room and both pieces; the automated click missed the small pieces, so a
+piece picker was added — rerun pending at the time of writing (see HANDOFF).
+
+### Windows (GitHub's clean Windows Server runner, real NSIS installer, silent install)
+Run 33 (worker in-process): silent install → first launch → **in-app AI install with verified downloads (72 s)** →
+account → Settings → catalog → **model build (Amara Side Table, Ready, 73 s)** pass; the design step then timed out.
+Runs 34/36 (worker as its own process): model job stalled — fixed by moving render data off the IPC channel
+(run 37+). Not tested on Windows yet: a full design → 3-D render → editor pass on the latest build; a real
+founder PC (GPU, SmartScreen prompt, Windows 10).
+
 
 ## Added in update 10 — standalone desktop prototype (all local, $0)
 The installed app is the product: install → first launch → in-app AI setup → work. No terminal, Python, git or
