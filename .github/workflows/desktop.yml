@@ -154,7 +154,11 @@ jobs:
             ### Hardware
             - Windows 10/11 64-bit, 4+ CPU cores, **16 GB RAM recommended** (8 GB minimum, slower), ~12 GB free disk.
             - NVIDIA GPU (CUDA) optional — much faster 3-D model builds; without one everything runs on the CPU (minutes per product, longer for a first room).
-            - Internet only for the one-time AI setup and product photos; designs and renders run locally.
+            - Internet only for the one-time AI setup and the catalog (product list and photos); designs and renders run locally.
+
+            ### Privacy
+            - Room photos and projects stay on your computer. Free online AI services (better chat planning; light blending in 2D Preview) are **off** until you turn on "Allow free online AI services" in Settings, which says exactly what would be sent where.
+            - Known limit: 3-D product models are built on the CPU from a single product photo; models that fail the quality checks (shape vs the photo, size vs the catalog) are listed by name with the reason and left out of the 3-D picture rather than shown wrong.
 
             ### Also
             - macOS `.dmg` / Linux `.AppImage` are built from the same code but were not tested end-to-end (unsigned; macOS: right-click → Open).
