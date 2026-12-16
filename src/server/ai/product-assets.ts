@@ -231,6 +231,45 @@ export function stripFoliage(alpha: Buffer, rgb: Buffer, W: number, H: number): 
   return { alpha: out, removed: 1 - left / on };
 }
 
+/** Tight RGBA cut-out of a crop under an alpha mask (null when nearly empty). */
+async function cutoutOf(alpha: Buffer, rgb: Buffer, W: number, H: number): Promise<Buffer | null> {
+  const rgba = Buffer.alloc(W * H * 4);
+  let x0 = W, y0 = H, x1 = -1, y1 = -1, filled = 0;
+  for (let i = 0; i < W * H; i++) {
+    const a = alpha[i]! < 20 ? 0 : alpha[i]!;
+    rgba.set([rgb[i * 3]!, rgb[i * 3 + 1]!, rgb[i * 3 + 2]!, a], i * 4);
+    if (a > 128) {
+      filled++;
+      const x = i % W, y = (i / W) | 0;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+  }
+  if (x1 < 0 || filled < 400) return null;
+  return sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }).png().toBuffer();
+}
+
+/** Chooses between the object mask (SAM) and the edge model's mask (BiRefNet) when they disagree. */
+async function pickSegmentation(sam: Buffer, bir: Buffer, rgb: Buffer, W: number, H: number, box: Box, role: string): Promise<{ use: "sam" | "birefnet"; why?: string }> {
+  const noHidden = { hidden: { cutSides: [], occluders: [] }, notes: [] };
+  const samPng = await cutoutOf(sam, rgb, W, H);
+  const samQ = samPng ? await assessQuality(samPng, noHidden, role) : null;
+  if (samQ && samQ.status !== "needs_review") return { use: "sam" };
+  let n = 0, inside = 0, bx0 = W, by0 = H, bx1 = -1, by1 = -1;
+  for (let i = 0; i < W * H; i++) if (bir[i]! > 127) {
+    n++;
+    const x = i % W, y = (i / W) | 0;
+    if (x >= box.xmin - 2 && x <= box.xmax + 2 && y >= box.ymin - 2 && y <= box.ymax + 2) inside++;
+    bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y);
+  }
+  if (!n || inside / n < 0.9) return { use: "sam", why: "edge model's mask leaves the detected product" };
+  const boxOverlap = boxIoU(box, { xmin: bx0, ymin: by0, xmax: bx1, ymax: by1 });
+  if (boxOverlap < 0.5) return { use: "sam", why: `edge model's mask covers another part of the photo (box overlap ${Math.round(boxOverlap * 100)}%)` };
+  const birPng = await cutoutOf(bir, rgb, W, H);
+  const birQ = birPng ? await assessQuality(birPng, noHidden, role) : null;
+  if (!birQ || birQ.status === "needs_review") return { use: "sam", why: "both masks fail the quality gate" };
+  return { use: "birefnet", why: `object mask: ${samQ?.reasons[0] ?? "empty"}` };
+}
+
 const statusFor = (c: number): AssetStatus => (c >= 0.55 ? "ready" : c >= 0.35 ? "ambiguous" : "unusable");
 
 /** Processes ONE photo into a product reference (no DB). Exported for the evaluation script. */
@@ -310,7 +349,15 @@ export async function processPhoto(
       for (let i = 0; i < cw * ch; i++) alpha[i] = Math.min(samDil[i]!, bir[i]!);
       method = "sam+birefnet";
     } else {
-      cls.notes.push(`edge model disagreed with the object mask (${Math.round(agree * 100)}%) — object mask used`);
+      // Two segmentations disagree: re-segmentation, not a guess. Each is checked by the quality gate; the edge
+      // model's mask is used only when the object mask fails the gate, it passes, and it stays on the detected product
+      // (≥ 90% inside its box, box overlap ≥ 50%) — a plain studio backdrop can pull SAM onto the background.
+      const pick = await pickSegmentation(samSoft, bir, cropRgb, cw, ch, { xmin: unionBox.xmin - cx0, ymin: unionBox.ymin - cy0, xmax: unionBox.xmax - cx0, ymax: unionBox.ymax - cy0 }, ctx.role);
+      if (pick.use === "birefnet") {
+        alpha = bir;
+        method = "birefnet (object mask failed the quality gate)";
+      }
+      cls.notes.push(`edge model disagreed with the object mask (${Math.round(agree * 100)}%) — ${pick.use === "birefnet" ? "edge model's mask used" : "object mask used"}${pick.why ? ` (${pick.why})` : ""}`);
     }
   } catch {
     /* edge refinement is optional */
