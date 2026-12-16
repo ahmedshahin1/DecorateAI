@@ -39,7 +39,7 @@ import { completeAsset } from "./product-completion";
 import { engineStatus } from "./local-engine";
 
 /** Bump when the processing logic changes: old rows are ignored and photos are re-processed. */
-export const ASSET_PIPELINE_VERSION = 7;
+export const ASSET_PIPELINE_VERSION = 8;
 const MAX_SIDE = 1400;
 const LEGGED = new Set(["coffee_table", "side_table", "dining_table", "console", "counter", "seating"]);
 const FLOOR_STANDING = new Set([...LEGGED, "floor_lamp", "planter", "fountain", "fireplace"]);
@@ -88,14 +88,19 @@ const interArea = (a: Box, b: Box) => Math.max(0, Math.min(a.xmax, b.xmax) - Mat
  * Decides how to read a photo from its detections (pure function, unit-tested).
  * Returns the boxes to segment and the classification.
  */
-export function classifyPhoto(targets: Detection[], others: Detection[], opts: { isSet: boolean; plainBackground: boolean; W: number; H: number; expectedAspect?: number | null; sizeRank?: { index: number; count: number } | null }) {
+export function classifyPhoto(targets: Detection[], others: Detection[], opts: { isSet: boolean; plainBackground: boolean; W: number; H: number; expectedAspect?: number | null; sizeRank?: { index: number; count: number } | null; keepInner?: boolean }) {
   const notes: string[] = [];
   const t = nms(targets);
   if (!t.length) return { classification: "no_target" as AssetClass, chosen: [] as Box[], rivals: [] as Box[], targetCount: 0, notes: ["product type not detected in this photo"] };
   const top = t[0]!;
   // Group boxes (one box around several pieces) are dropped when they contain ≥2 confident member boxes.
   const members = t.filter((d) => d !== top && d.score >= top.score * 0.6 && interArea(top.box, d.box) / Math.max(1, area(d.box)) > 0.8);
-  const pieces = members.length >= 2 ? members : t.filter((d) => d.score >= Math.max(0.28, top.score * 0.55));
+  let pieces = members.length >= 2 ? members : t.filter((d) => d.score >= Math.max(0.28, top.score * 0.55));
+  // Nested boxes are ONE object seen twice (a pot, and the same pot with its plant): a box that almost wholly
+  // contains another piece is merged with it. Planters keep the inner box (the pot — foliage is not the product);
+  // other products keep the outer one (the whole object, e.g. a lamp and its shade).
+  const nested = (outer: Detection, inner: Detection) => outer !== inner && area(outer.box) > area(inner.box) && interArea(outer.box, inner.box) / Math.max(1, area(inner.box)) > 0.85;
+  pieces = pieces.filter((p) => opts.keepInner ? !pieces.some((q) => nested(p, q)) : !pieces.some((q) => nested(q, p)));
   // Pieces of a similar size are "instances"; much smaller ones are accessories.
   const big = Math.max(...pieces.map((p) => area(p.box)));
   const instances = pieces.filter((p) => area(p.box) >= big * 0.25);
@@ -160,6 +165,72 @@ export function assetConfidence(s: { detScore: number; boxFit: number; occlusion
   return { confidence: Math.max(0, Math.min(1, c)), notes };
 }
 
+/**
+ * Removes plant foliage from a planter mask (pure; unit-tested). Green pixels are dropped, then only the largest
+ * connected part is kept and thin rows at its top (stems, a trunk) are trimmed. Not applied when the pot itself is
+ * green (green in the lower part of the mask), nor when the plant hides most of the pot.
+ */
+export function stripFoliage(alpha: Buffer, rgb: Buffer, W: number, H: number): { alpha: Buffer; removed: number; note?: string } {
+  const n = W * H;
+  const green = (i: number) => {
+    const r = rgb[i * 3]!, g = rgb[i * 3 + 1]!, b = rgb[i * 3 + 2]!;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 35 || (mx - mn) / mx < 0.22 || g < r) return false;
+    const hue = mx === g ? 60 * ((b - r) / (mx - mn)) + 120 : 60 * ((r - g) / (mx - mn)) + 240; // g ≥ r: max is g or b
+    return hue >= 65 && hue <= 170;
+  };
+  let y0 = H, y1 = -1, on = 0, veg = 0;
+  for (let i = 0; i < n; i++) if (alpha[i]! > 127) {
+    on++;
+    if (green(i)) veg++;
+    const y = (i / W) | 0;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (!on || veg / on < 0.03) return { alpha, removed: 0 };
+  const low = Math.round(y1 - (y1 - y0) * 0.45);
+  let lowOn = 0, lowVeg = 0;
+  for (let y = low; y <= y1; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (alpha[i]! > 127) { lowOn++; if (green(i)) lowVeg++; }
+  }
+  if (lowOn && lowVeg / lowOn > 0.15) return { alpha, removed: 0, note: "green in the pot's own lower part — foliage not separated" };
+  const out = Buffer.from(alpha);
+  for (let i = 0; i < n; i++) if (out[i]! > 127 && green(i)) out[i] = 0;
+  // largest 4-connected part
+  const lab = new Int32Array(n).fill(-1);
+  let best = -1, bestSize = 0;
+  const stack: number[] = [];
+  for (let s = 0, id = 0; s < n; s++) {
+    if (out[s]! <= 127 || lab[s] !== -1) continue;
+    let size = 0;
+    lab[s] = id;
+    stack.push(s);
+    while (stack.length) {
+      const i = stack.pop()!;
+      size++;
+      const x = i % W;
+      for (const j of [i - W, i + W, x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1]) if (j >= 0 && j < n && lab[j] === -1 && out[j]! > 127) { lab[j] = id; stack.push(j); }
+    }
+    if (size > bestSize) { bestSize = size; best = id; }
+    id++;
+  }
+  for (let i = 0; i < n; i++) if (lab[i] !== best) out[i] = 0;
+  // thin rows on top (stems, trunk): trimmed down to the first row at least 20% of the widest
+  const width = (y: number) => { let c = 0; for (let x = 0; x < W; x++) if (out[y * W + x]! > 127) c++; return c; };
+  let wmax = 0;
+  for (let y = 0; y < H; y++) wmax = Math.max(wmax, width(y));
+  for (let y = 0; y < H; y++) {
+    const w = width(y);
+    if (w >= 0.2 * wmax) break;
+    if (w) out.fill(0, y * W, (y + 1) * W);
+  }
+  let left = 0;
+  for (let i = 0; i < n; i++) if (out[i]! > 127) left++;
+  if (left < on * 0.35) return { alpha, removed: 0, note: "the plant hides most of the pot — foliage not separated" };
+  return { alpha: out, removed: 1 - left / on };
+}
+
 const statusFor = (c: number): AssetStatus => (c >= 0.55 ? "ready" : c >= 0.35 ? "ambiguous" : "unusable");
 
 /** Processes ONE photo into a product reference (no DB). Exported for the evaluation script. */
@@ -183,7 +254,7 @@ export async function processPhoto(
   const others = nms(clutterAll).filter((o) => !tBoxes.some((t) => boxIoU(t.box, o.box) > 0.5));
   const objectCount = tBoxes.length + others.length;
   const expected = !isSet && !HANGING.has(ctx.role) && ctx.dims.heightCm && ctx.dims.widthCm && !ctx.dims.approximate ? ctx.dims.heightCm / ctx.dims.widthCm : null;
-  const cls = classifyPhoto(targets, others, { isSet, plainBackground: plain, W, H, expectedAspect: expected, sizeRank: ctx.sizeRank ?? null });
+  const cls = classifyPhoto(targets, others, { isSet, plainBackground: plain, W, H, expectedAspect: expected, sizeRank: ctx.sizeRank ?? null, keepInner: ctx.role === "planter" });
   const empty = { classification: cls.classification, targetCount: cls.targetCount, objectCount, box: null, widthPx: 0, heightPx: 0, aspect: 0 };
   if (!cls.chosen.length) return { asset: { ...empty, status: "unusable", confidence: 0, method: "none", notes: cls.notes }, png: null };
 
@@ -243,6 +314,14 @@ export async function processPhoto(
     }
   } catch {
     /* edge refinement is optional */
+  }
+  // A planter is sold without its plant: foliage photographed in it is removed from the mask (never for a green pot).
+  if (ctx.role === "planter") {
+    const f = stripFoliage(alpha, cropRgb, cw, ch);
+    if (f.removed > 0) {
+      alpha = f.alpha;
+      cls.notes.push(`plant removed from the cut-out (${Math.round(f.removed * 100)}% of the mask) — the product is the pot`);
+    } else if (f.note) cls.notes.push(f.note);
   }
   // Assemble RGBA, crop tight.
   const rgba = Buffer.alloc(cw * ch * 4);
