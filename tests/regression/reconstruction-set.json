@@ -1,0 +1,182 @@
+[
+  {
+    "id": "b1cfd17e-f016-41a0-a637-645ec82a6de0",
+    "name": "Grit Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "8eef29f9-b445-4bfb-801c-bd4aae2b28e7",
+    "name": "Bolder Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "fc5e5c27-76a0-4615-8446-39fbfe80108a",
+    "name": "Hummingbird Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "f725c1bb-b008-4d24-8068-cbe53774a0ba",
+    "name": "Pompei Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "e198b037-3449-4484-9457-094e58ef52fc",
+    "name": "Capri Botanical Pot",
+    "role": "planter"
+  },
+  {
+    "id": "59d3b8fd-7fb2-4269-9962-ccc460733df0",
+    "name": "Bultaa Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "1ddd1e14-511a-48bb-a845-9df7abd9e7e0",
+    "name": "Odyssia Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "1c287b7e-c838-4552-aef6-189079c2c4c5",
+    "name": "Strata Planter Pot",
+    "role": "planter"
+  },
+  {
+    "id": "067a6508-3416-45c4-8372-2cfca5c20dcd",
+    "name": "Peblora Outdoor table",
+    "role": "coffee_table"
+  },
+  {
+    "id": "c218abb7-33f0-4bba-97ca-88c35a36705a",
+    "name": "Octopia Table",
+    "role": "coffee_table"
+  },
+  {
+    "id": "07c694c1-1295-4895-afdc-a6a214b7dd06",
+    "name": "Pearla Table",
+    "role": "coffee_table"
+  },
+  {
+    "id": "c57c666e-5507-4738-b582-04952c335bd4",
+    "name": "Serapeum Coffee Table",
+    "role": "coffee_table"
+  },
+  {
+    "id": "ed6c00cf-bf76-4533-b448-f1fa636377bd",
+    "name": "Seashell Pendant",
+    "role": "pendant_light"
+  },
+  {
+    "id": "aeb0d9a5-5905-434e-9119-4a49d19d7c69",
+    "name": "Vogue Pendant",
+    "role": "pendant_light"
+  },
+  {
+    "id": "1a9d2fd6-762c-450a-a33b-e1ee70127e60",
+    "name": "Anthill Pendant",
+    "role": "pendant_light"
+  },
+  {
+    "id": "d1c858ea-4fd0-4f3f-bd88-202917b8fd3b",
+    "name": "Sorna Pendant",
+    "role": "pendant_light"
+  },
+  {
+    "id": "7e216d4a-2476-4f08-aba4-c07c50376a9a",
+    "name": "Strata Side Table",
+    "role": "side_table"
+  },
+  {
+    "id": "1b114918-92eb-470e-88dd-0049467a2c56",
+    "name": "Cava Side Table",
+    "role": "side_table"
+  },
+  {
+    "id": "18aa9db9-7037-4069-aa7c-17918c26217a",
+    "name": "Nero Side Table",
+    "role": "side_table"
+  },
+  {
+    "id": "99dec275-658c-45b2-907f-bc50b152c1c7",
+    "name": "Suma fountain",
+    "role": "fountain"
+  },
+  {
+    "id": "dd51ca79-7c00-4f39-a1d9-73c04b3eda4e",
+    "name": "Petra Artisan Basin",
+    "role": "fountain"
+  },
+  {
+    "id": "4f1e4d41-433a-4e7d-9032-87140fcb1de8",
+    "name": "Botanical Sink",
+    "role": "sink"
+  },
+  {
+    "id": "8c77344c-79ce-49b0-9daa-c5a3d48ab847",
+    "name": "Ravora Stone Sink",
+    "role": "sink"
+  },
+  {
+    "id": "c276b144-5d5c-4295-ac04-466b6dc3e828",
+    "name": "Cascaro Sink",
+    "role": "sink"
+  },
+  {
+    "id": "ba887123-2795-4a31-9ec1-453049835464",
+    "name": "Brisa Wall Light",
+    "role": "wall_light"
+  },
+  {
+    "id": "e2a7cee3-0598-46fd-b1ad-104007342da6",
+    "name": "Gravura Wall Light",
+    "role": "wall_light"
+  },
+  {
+    "id": "4ed7094e-f5e5-482e-a26d-e44dafad0803",
+    "name": "Stoneza Lamp",
+    "role": "table_lamp"
+  },
+  {
+    "id": "b1d25b24-a466-4f48-a6e5-bdd43ca7e48a",
+    "name": "Flama Lamp",
+    "role": "floor_lamp"
+  },
+  {
+    "id": "b12f802e-e6e5-457c-b2d5-a458ccc4b505",
+    "name": "The Lithos Bench",
+    "role": "seating"
+  },
+  {
+    "id": "192399fd-6482-448b-9065-121d0403c4c1",
+    "name": "Hexagon Terrazo Ashtray",
+    "role": "decor"
+  },
+  {
+    "id": "9410df16-1ada-461e-8e97-1389ba5af5e2",
+    "name": "Terracotta Whisper",
+    "role": "wall_art"
+  },
+  {
+    "id": "672a6724-844d-4f3b-87bf-ca281b6ebc7f",
+    "name": "Oliva Limestone Set",
+    "role": "wall_art"
+  },
+  {
+    "id": "7628f75e-9539-4492-92d9-b55b53d0d133",
+    "name": "Tuscan Wall Mirror",
+    "role": "mirror"
+  },
+  {
+    "id": "c97b5d4e-c712-4afe-a604-0b0d25397293",
+    "name": "Lyra Dinning Table",
+    "role": "dining_table"
+  },
+  {
+    "id": "96c12108-a36f-42f3-b1c7-d733a422f7ee",
+    "name": "TallyFlow Counter",
+    "role": "counter"
+  },
+  {
+    "id": "91e10074-f21d-4221-8771-197bf08ee642",
+    "name": "Tuscan Console",
+    "role": "console"
+  }
+]
