@@ -106,7 +106,9 @@ export function parseDimensions(text: string): { width_cm: number | null; height
   };
   const w = grab(/\b(?:W|Width)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i) ?? grab(/\b(?:L|Length)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
   const h = grab(/\b(?:H|Height)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
-  const d = grab(/\b(?:D|Depth|Dia|Diameter|Ø)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
+  // "D1 13cm D2 14cm" (top / bottom diameter): the larger is the piece's diameter — never "D = 1".
+  const d12 = [...t.matchAll(/\bD[12]\s*[:=]?\s*(\d+(?:\.\d+)?)/gi)].map((m) => Number(m[1]));
+  const d = d12.length ? Math.max(...d12) : grab(/\b(?:Diameter|Dia|Depth|D|Ø)(?![\d])\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
   out.width_cm = w ?? d;
   out.height_cm = h;
   out.depth_cm = d ?? null;

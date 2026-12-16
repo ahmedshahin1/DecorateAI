@@ -239,7 +239,7 @@ async function validate(b: Built, refPng: Buffer, cls: ShapeClass, c: Candidate,
   if (sil.iou < tol.iou) reasons.push(`silhouette matches the product photo only ${Math.round(sil.iou * 100)}% (needs ≥ ${Math.round(tol.iou * 100)}%)`);
   if (sil.filledShare > 0.25) reasons.push(`over a quarter of the product is hidden in this photo (${Math.round(sil.filledShare * 100)}%)`);
   const dc = checkDims(b.stats.size_cm, input.dims, tol, {
-    depthVerified: !!input.dims.depthCm && cls !== "wall_flat" && cls !== "wall_halfround",
+    depthVerified: !!input.dims.depthCm && !input.dims.depthInferred && cls !== "wall_flat" && cls !== "wall_halfround",
     faceAnyOrientation: cls === "wall_flat" && !/\bH\s*\d/i.test(input.variantLabel ?? ""),
   });
   for (const [k, e] of Object.entries(dc.errors))
@@ -247,7 +247,7 @@ async function validate(b: Built, refPng: Buffer, cls: ShapeClass, c: Candidate,
   if ((b.stats.mask_gap ?? 0) > 0.01) reasons.push(`the cut-out is missing part of the product (${Math.round((b.stats.mask_gap ?? 0) * 100)}% of its height empty)`);
   if (b.stats.footprint_fill !== undefined && b.stats.footprint_fill < 0.85) reasons.push(`open shell — the back was not reconstructed (closed footprint ${Math.round(b.stats.footprint_fill * 100)}%)`);
   if (["wall_art", "mirror"].includes(input.role) && b.stats.size_cm.d > Math.max(10, 0.2 * b.stats.size_cm.w)) reasons.push(`a wall piece ${b.stats.size_cm.d} cm deep (flat product expected)`);
-  if (c.strategy === "triposr" && ROUND.has(input.role) && !input.dims.depthCm) {
+  if (c.strategy === "triposr" && ROUND.has(input.role) && (!input.dims.depthCm || input.dims.depthInferred)) {
     const ratio = b.stats.size_cm.d / Math.max(1, b.stats.size_cm.w);
     if (ratio > 1.6 || ratio < 0.6) reasons.push(`depth/width ${ratio.toFixed(2)} implausible for a round piece`);
   }

@@ -295,7 +295,7 @@ export async function processPhoto(
   // SAM dilated by ~3px (lets BiRefNet's soft edge through) and feathered fallback.
   const samDil = await sharp(samCrop, { raw: { width: cw, height: ch, channels: 1 } }).blur(2).threshold(20).extractChannel(0).raw().toBuffer();
   const samSoft = await sharp(samCrop, { raw: { width: cw, height: ch, channels: 1 } }).blur(1.2).extractChannel(0).raw().toBuffer();
-  let alpha = samSoft;
+  let alpha: Buffer = samSoft;
   if (opts.refine !== false) try {
     const bir = await birefnetAlpha(cropRgb, cw, ch);
     let inter = 0, uni = 0;

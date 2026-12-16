@@ -19,6 +19,8 @@ export type Dims = {
   source: "variant" | "product" | "typical" | "mixed";
   /** true when any value is a typical-size guess */
   approximate: boolean;
+  /** depth not in the catalog: estimated from the category's typical proportions (never checked as catalog data) */
+  depthInferred?: boolean;
   issues: string[];
 };
 
@@ -57,7 +59,7 @@ export function parseSize(text: string | null | undefined): { w: number | null; 
   const t = text.replace(/,(?=\d)/g, ".").replace(/[×*]/g, "x");
   const unitOf = (rest: string) => rest.match(/^\s*(mm|cm|m|in)\b/i)?.[1];
   const wl: number[] = []; // W and L values: the longer is the visible width, the shorter the depth
-  const tagged = [...t.matchAll(/\b(W|Width|L|Length|D|Depth|Dia|Diameter|Ø|H|Height|D1|D2)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|in)?/gi)];
+  const tagged = [...t.matchAll(/\b(Width|W|Length|L|D1|D2|Diameter|Dia|Depth|D|Ø|Height|H)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|in)?/gi)];
   for (const m of tagged) {
     const tag = m[1]!.toLowerCase();
     const v = toCm(Number(m[2]), m[3] ?? unitOf(t.slice((m.index ?? 0) + m[0].length)));
@@ -148,6 +150,8 @@ export function normalizeDims(input: {
     source = "typical";
     issues.push("no dimensions in the catalog — typical size used (approximate)");
   }
-  if (depth === null && width !== null) depth = Math.round(width * (roleTypical[1] / roleTypical[0]));
-  return { widthCm: width, depthCm: depth, heightCm: height, source, approximate, issues };
+  // An unknown depth is estimated from the category's typical proportions — flagged, never validated as catalog data.
+  const depthInferred = depth === null && width !== null;
+  if (depthInferred) depth = Math.round(width! * (roleTypical[1] / roleTypical[0]));
+  return { widthCm: width, depthCm: depth, heightCm: height, source, approximate, issues, ...(depthInferred ? { depthInferred } : {}) };
 }
