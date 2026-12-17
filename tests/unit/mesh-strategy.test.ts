@@ -66,8 +66,15 @@ describe("planStrategies", () => {
   });
   it("wall art: a thin panel, never image-to-3D", () => {
     const c = planStrategies("wall_flat", { role: "wall_art", name: "Oliva Limestone Set", dims: dims(100, 70, null) });
-    expect(c.map((x) => x.strategy)).toEqual(["panel"]);
+    expect(c.map((x) => x.strategy)).toEqual(["panel", "hull"]);
     expect(c[0]!.params.thickness_cm).toBe(3);
+    expect(c[1]!.params).toEqual({ depth_cm: 3, fourfold: false, opening: false });
+  });
+  it("shaped wall piece (does not fill its corner quad): its own outline first, rectangle as fallback", () => {
+    const probe = { quad_fill: 0.72, top_ellipse_ratio: 0, symmetry: { half_profiles_agree: 0.5 } } as unknown as Parameters<typeof planStrategies>[1]["probe"];
+    const c = planStrategies("wall_flat", { role: "mirror", name: "Tuscan Wall Mirror", dims: dims(40, 60, null), probe });
+    expect(c.map((x) => x.strategy)).toEqual(["hull", "panel"]);
+    expect(c.some((x) => x.strategy === "triposr")).toBe(false);
   });
 });
 

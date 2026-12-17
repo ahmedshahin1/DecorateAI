@@ -122,7 +122,11 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
     out.push(triposr);
   } else if (cls === "wall_flat") {
     const t = dims.depthCm && dims.depthCm <= 10 ? dims.depthCm : 3;
-    out.push({ strategy: "panel", params: { thickness_cm: t }, approximate: false, why: `rectified artwork on a ${t} cm panel` });
+    const panel: Candidate = { strategy: "panel", params: { thickness_cm: t }, approximate: false, why: `rectified artwork on a ${t} cm panel` };
+    // A shaped piece (wavy mirror frame, round or organic wall art) does not fill its corner quadrilateral: rectifying
+    // it to a rectangle crops it. Its own outline is extruded to the same thickness instead (rectangle as fallback).
+    const shaped: Candidate = { strategy: "hull", params: { depth_cm: t, fourfold: false, opening: false }, approximate: false, why: `shaped panel: the photo's own outline extruded to ${t} cm` };
+    out.push(...(probe && probe.quad_fill < 0.9 ? [shaped, panel] : [panel, shaped]));
   } else if (cls === "wall_halfround") {
     out.push({ strategy: "revolve", params: { sweep: 180, scale_by: "height" }, approximate: false, why: "half-round wall shell (180° revolution, flat back)" });
     out.push({ strategy: "panel", params: { thickness_cm: Math.min(12, (dims.widthCm ?? 20) / 2) }, approximate: true, why: "flat panel fallback" });
