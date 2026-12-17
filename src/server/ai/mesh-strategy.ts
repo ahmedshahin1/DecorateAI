@@ -127,8 +127,11 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
     out.push({ strategy: "revolve", params: { sweep: 180, scale_by: "height" }, approximate: false, why: "half-round wall shell (180° revolution, flat back)" });
     out.push({ strategy: "panel", params: { thickness_cm: Math.min(12, (dims.widthCm ?? 20) / 2) }, approximate: true, why: "flat panel fallback" });
   } else {
+    // A visible rim ellipse means a round plan even when a neighbour in front breaks the mirror symmetry (revolution
+    // rebuilds from the unoccluded half): tried first. A symmetric outline alone: revolution after image-to-3D.
+    if (probe && probe.top_ellipse_ratio > 0.05) out.push({ strategy: "revolve", params: { hollow: container }, approximate: false, why: "round rim visible in the photo: revolution from the unoccluded half" });
     out.push(triposr);
-    if (probe && probe.symmetry.half_profiles_agree >= 0.85) out.push({ strategy: "revolve", params: { hollow: container }, approximate: false, why: "symmetric silhouette: revolution as alternative" });
+    if (probe && probe.top_ellipse_ratio <= 0.05 && probe.symmetry.half_profiles_agree >= 0.85) out.push({ strategy: "revolve", params: { hollow: container }, approximate: false, why: "symmetric silhouette: revolution as alternative" });
   }
   return out;
 }

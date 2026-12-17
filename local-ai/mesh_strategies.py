@@ -173,6 +173,28 @@ def top_ellipse(a: np.ndarray, from_bottom: bool = False) -> float:
     return float(k)
 
 
+def ellipse_fit(a: np.ndarray, b: float, from_bottom: bool = False, tol: float = 0.03) -> bool:
+    """Does the outline's end follow a half-ellipse of semi-minor axis b? Row half-widths vs a·sqrt(1 - (1 - t/b)²),
+    RMS residual relative to the semi-major axis a ≤ tol."""
+    m = a[::-1] if from_bottom else a
+    rows = np.flatnonzero(m.any(1))
+    if not len(rows) or b < 3:
+        return False
+    y0 = rows[0]
+    k = int(round(b))
+    hw = []
+    for t in range(1, k + 1):
+        nz = np.flatnonzero(m[y0 + t])
+        hw.append((nz[-1] - nz[0] + 1) / 2 if len(nz) else 0.0)
+    hw = np.array(hw)
+    ax = float(hw.max())
+    if ax <= 0:
+        return False
+    t = np.arange(1, k + 1, dtype=float)
+    model = ax * np.sqrt(np.clip(1 - (1 - t / b) ** 2, 0, 1))
+    return float(np.sqrt(np.mean((hw - model) ** 2))) / ax <= tol
+
+
 def probe(png: bytes) -> dict[str, Any]:
     rgb, a = load_cutout(png)
     H, W = a.shape
@@ -242,9 +264,12 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     # Visible top/bottom ellipse (photo taken from above): the true profile starts at the rim's centre line.
     b_top = top_ellipse(a)
     b_bot = top_ellipse(a, from_bottom=True)
-    if b_top > 0.12 * H:
+    # A deep "ellipse" (> 12 % of the height) is trusted only when the outline really follows an ellipse: a ragged rim
+    # (rough stone) also reads as one, and removing it would make the profile look truncated (then a non-existent
+    # hidden bottom would be extended).
+    if b_top > 0.12 * H and not (b_top <= 0.4 * H and ellipse_fit(a, b_top)):
         b_top = 0.0
-    if b_bot > 0.12 * H:
+    if b_bot > 0.12 * H and not (b_bot <= 0.4 * H and ellipse_fit(a, b_bot, from_bottom=True)):
         b_bot = 0.0
     y_top, y_bot = int(round(b_top)), H - 1 - int(round(b_bot))
     # Axis from the upper rows (rims are rarely occluded); per-row radius from the cleaner side.
@@ -290,18 +315,23 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     rows = np.linspace(y_top, y_bot, min(max_rings, y_bot - y_top + 1))
     radius = np.interp(rows, np.arange(H), r)
     hpx = max(1.0, y_bot - y_top)
+    # Camera elevation from the rim ellipse (b/a = sin e): vertical lengths appear shortened by cos e. Without the
+    # correction a piece photographed from above is rebuilt too squat (height-scaled: too wide).
+    r_rim = float(radius[: max(2, len(radius) // 6)].max()) if len(radius) else 0.0
+    sin_e = min(0.6, b_top / max(1.0, r_rim)) if b_top else 0.0
+    cos_e = math.sqrt(1 - sin_e**2)
     target = {k: (float(v) if v else None) for k, v in dims_cm.items()}
     # Construction scale: height from the catalog; a catalog diameter is a check, not a stretch — unless the photo
     # hides one end, then the diameter is the scale and the hidden end continues the visible profile.
     extended_cm = 0.0
     if scale_by == "diameter" and target.get("w") and target.get("h"):
         s = target["w"] / (2 * radius.max())
-        vis = hpx * s
+        vis = hpx * s / cos_e
         if vis > target["h"] * 1.08:
             raise ValueError(f"visible part ({vis:.0f} cm) is taller than the catalog height ({target['h']:.0f} cm) at the catalog diameter")
         if vis < target["h"] * 0.98:
             # extend the bottom with the trend of the lowest 12 % of the visible profile (clamped), texture = last row
-            extra_px = (target["h"] - vis) / s
+            extra_px = (target["h"] - vis) / s * cos_e
             # continue straight down from the widest of the lowest quarter, easing to 92 % at the base (a pot's foot)
             r_ref = float(radius[int(0.75 * len(radius)) :].max())
             n_ext = max(2, int(len(rows) * extra_px / hpx))
@@ -314,12 +344,14 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
             extended_cm = target["h"] - vis
             notes.append(f"bottom {extended_cm:.0f} cm hidden in the photo — scale from the catalog diameter, profile extended (assumed)")
     elif target.get("h"):
-        s = target["h"] / hpx
+        s = target["h"] * cos_e / hpx
     elif target.get("w"):
         s = target["w"] / (2 * radius.max())
     else:
         s = 50.0 / hpx
-    ys = (y_bot - rows) * s  # cm, base at 0
+    ys = (y_bot - rows) * s / cos_e  # cm, base at 0 (foreshortening removed)
+    if sin_e > 0.05:
+        notes.append(f"photo taken from {math.degrees(math.asin(sin_e)):.0f}° above (rim ellipse): heights corrected for foreshortening")
     rc = radius * s
     a_vis = ndimage.binary_dilation(a, iterations=3)  # edge tolerance for the "hidden side" test
     # Points the photo does not show at all (both sides hidden by a neighbour) take the colour of the nearest visible
