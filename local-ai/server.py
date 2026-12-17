@@ -209,7 +209,7 @@ _BUILD_PARAMS = {
     "hull": {"depth_cm", "fourfold", "opening"},
     "panel": {"thickness_cm"},
     "slab_table": set(),
-    "round_table": set(),
+    "round_table": {"legs"},
 }
 
 

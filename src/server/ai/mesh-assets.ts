@@ -157,7 +157,7 @@ export function meshDims(role: string, dims: Dims): ProductMesh["dimsCm"] {
  *  row of the cut-out is compared as the span between its outer edges, so an occluder is not counted as a shape
  *  error. `cropBottomFrac`: the part of the mesh extended below what the photo shows (assumed, reported) is left out
  *  of the comparison. */
-async function silhouetteIoU(
+export async function silhouetteIoU(
   glb: Buffer, refPng: Buffer, view: { azimuth: number; elevation: number } = { azimuth: 0, elevation: 0 }, opts: { fillSpans?: boolean; cropBottomFrac?: number } = {},
 ): Promise<{ iou: number; colourDelta: number; front: Buffer; filledShare: number }> {
   const r = await render3d({

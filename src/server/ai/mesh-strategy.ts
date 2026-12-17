@@ -106,8 +106,12 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
     out.push(triposr);
     // A round TABLE is a top on legs or a pedestal: a solid of revolution of its photo outline fills the space under
     // the top, and a photo from above turns the top surface into "height". Built first, at the catalog D × H.
+    // Legs behind the top's overhang are hidden in the photo: the legs it shows, or as many again behind them.
     if (TABLES.has(ctx.role) && dims.widthCm && dims.heightCm && !dims.approximate)
-      out.unshift({ strategy: "round_table", params: {}, approximate: true, why: "round table: disc top + legs / pedestal at the catalog diameter × height, camera elevation from the top ellipse" });
+      out.unshift(
+        { strategy: "round_table", params: { legs: "visible" }, approximate: true, why: "round table: disc top + the legs (or pedestal) the photo shows, at the catalog diameter × height" },
+        { strategy: "round_table", params: { legs: "double" }, approximate: true, why: "round table: as above, with as many legs again hidden behind the top" },
+      );
   } else if (cls === "box") {
     const w = dims.widthCm ?? 0, d = dims.depthCm ?? null;
     const square = !!d && Math.abs(d - w) / Math.max(1, w) < 0.05;

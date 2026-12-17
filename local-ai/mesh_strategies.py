@@ -788,7 +788,7 @@ def _strut(p0, p1, r: float, seg: int = 20, tile_cm: float = 40.0):
     return V + p0, F, UV
 
 
-def round_table(png: bytes, *, dims_cm: dict[str, float | None], roughness: float = 0.8) -> dict[str, Any]:
+def round_table(png: bytes, *, dims_cm: dict[str, float | None], roughness: float = 0.8, legs: str = "visible") -> dict[str, Any]:
     """
     Round table (coffee / side / dining) from one photo, built at the catalog diameter × height: a disc top whose
     thickness is measured from the photo, and below it either legs on a ring (count, ring radius, splay and section
@@ -865,8 +865,10 @@ def round_table(png: bytes, *, dims_cm: dict[str, float | None], roughness: floa
         kind = "pedestal"
         assumed.append("pedestal turned (rotationally symmetric) from its front profile")
     else:
-        n_legs = n_vis if n_vis >= 3 else 4
-        if n_vis < 3:
+        # Legs behind the top's overhang are hidden: "visible" builds the legs the photo shows (≥ 3), "double" assumes
+        # as many again behind them. The repair loop keeps whichever matches the photo better.
+        n_legs = (n_vis if n_vis >= 3 else 4) if legs == "visible" else max(4, 2 * n_vis)
+        if n_legs != n_vis:
             assumed.append(f"{n_legs} legs ({n_vis} visible in the photo)")
         mid = (y_top + y_bot) / 2
         cx = float(np.median([(rs[0][0] + rs[-1][1]) / 2 for r in band for rs in [runs(a[r])] if rs])) if counts else W / 2

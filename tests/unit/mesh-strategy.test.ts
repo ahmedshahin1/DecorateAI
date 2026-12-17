@@ -49,7 +49,8 @@ describe("planStrategies", () => {
   });
   it("round tables: top + legs / pedestal first (approximate), then revolution and TripoSR", () => {
     const c = planStrategies("round", { role: "coffee_table", name: "Octopia Table", dims: dims(110, 45, 110), probe: probe({ W: 300, H: 180 }) });
-    expect(c.map((x) => x.strategy)).toEqual(["round_table", "revolve", "triposr"]);
+    expect(c.map((x) => x.strategy)).toEqual(["round_table", "round_table", "revolve", "triposr"]);
+    expect(c.slice(0, 2).map((x) => x.params.legs)).toEqual(["visible", "double"]);
     expect(c[0]!.approximate).toBe(true);
     // never from a typical (guessed) size
     expect(planStrategies("round", { role: "coffee_table", name: "X", dims: dims(110, 45, 110, true) }).map((x) => x.strategy)).not.toContain("round_table");
