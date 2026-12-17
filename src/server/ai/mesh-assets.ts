@@ -148,13 +148,27 @@ export function roundHint(role: string, name: string): boolean {
   return ["floor_lamp", "table_lamp", "pendant_light"].includes(role);
 }
 
+/** Overlap of two cut-outs' masks, each trimmed to its box and resized to 128² (position and scale ignored). */
+export async function maskIoU(a: Buffer, b: Buffer): Promise<number> {
+  const N = 128;
+  const m = async (png: Buffer) => (await sharp(png).ensureAlpha().extractChannel(3).trim({ threshold: 1 }).resize(N, N, { fit: "fill" }).raw().toBuffer());
+  const [x, y] = await Promise.all([m(a), m(b)]);
+  let inter = 0, uni = 0;
+  for (let i = 0; i < N * N; i++) {
+    const p = x[i]! > 127, q = y[i]! > 127;
+    if (p && q) inter++;
+    if (p || q) uni++;
+  }
+  return uni ? inter / uni : 0;
+}
+
 /**
  * After a pipeline update, a mesh that passed validation in an earlier version (ready / approximate, not rejected by
  * the user) is reused instead of rebuilt — if it was built from a photo the product still has and for the same
  * catalog size. It is copied into the current version (same files) with a note; needs_review / failed rows are not
  * carried over, so those products are reconstructed with the new pipeline.
  */
-async function carryOver(input: { productId: string; urls?: string[]; sourceUrl: string; log?: (m: string) => void; name: string }, vk: string, dims: ProductMesh["dimsCm"]) {
+async function carryOver(input: { productId: string; log?: (m: string) => void; name: string }, cutouts: { url: string; png: Buffer }[], vk: string, dims: ProductMesh["dimsCm"]) {
   const old = await q1<Row & { id: string; pipeline_version: number; dims_cm: { w: number | null; h: number | null; d: number | null } | null }>(
     `select * from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version < $3 and status in ('ready','approximate')
         and mesh_path is not null and (review_decision is null or review_decision <> 'rejected')
@@ -162,20 +176,29 @@ async function carryOver(input: { productId: string; urls?: string[]; sourceUrl:
     [input.productId, vk, MESH_PIPELINE_VERSION],
   );
   if (!old?.mesh_path) return null;
-  const photos = new Set([input.sourceUrl, ...(input.urls ?? [])]);
-  if (!photos.has(old.source_url)) return null;
+  // The photo must still be one of today's reconstruction references, and the cut-out the old mesh was built from must
+  // match today's cut-out of that photo: a mesh built from a wrong cut-out (backdrop, neighbour) is not carried over.
+  const now = cutouts.find((c) => c.url === old.source_url);
+  if (!now || !old.input_path) return null;
+  const oldInput = await getFile(old.input_path).catch(() => null);
+  if (!oldInput || (await maskIoU(oldInput, now.png)) < 0.9) return null;
   const same = (a: number | null | undefined, b: number | null | undefined) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) <= 0.5);
   if (!old.dims_cm || !same(old.dims_cm.w, dims.w) || !same(old.dims_cm.h, dims.h) || !same(old.dims_cm.d, dims.d)) return null;
   const glb = await getFile(old.mesh_path).catch(() => null);
   if (!glb) return null;
-  const note = `${old.status} — validated with pipeline v${old.pipeline_version}, reused (same photo, same catalog size)`;
+  const note = `${old.status} — validated with pipeline v${old.pipeline_version}, reused (same photo and cut-out, same catalog size)`;
   await q(
     `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, mesh_path, texture_path, input_path, views_path, dims_cm, stats, quality,
         method, confidence, variant_label, shape_class, strategy, attempts, stage_message, review_decision, review_note, reviewed_at, build_seconds)
      select product_id, variant_key, $2, source_url, source_hash, status, mesh_path, texture_path, input_path, views_path, dims_cm, stats, quality,
         method, confidence, variant_label, shape_class, strategy, attempts, $3, review_decision, review_note, reviewed_at, build_seconds
        from product_meshes where id=$1
-     on conflict (product_id, variant_key, pipeline_version) do nothing`,
+     on conflict (product_id, variant_key, pipeline_version) do update set source_url=excluded.source_url, source_hash=excluded.source_hash,
+        status=excluded.status, mesh_path=excluded.mesh_path, texture_path=excluded.texture_path, input_path=excluded.input_path,
+        views_path=excluded.views_path, dims_cm=excluded.dims_cm, stats=excluded.stats, quality=excluded.quality, method=excluded.method,
+        confidence=excluded.confidence, variant_label=excluded.variant_label, shape_class=excluded.shape_class, strategy=excluded.strategy,
+        attempts=excluded.attempts, stage_message=excluded.stage_message, review_decision=excluded.review_decision,
+        review_note=excluded.review_note, reviewed_at=excluded.reviewed_at, build_seconds=excluded.build_seconds, processed_at=now()`,
     [old.id, MESH_PIPELINE_VERSION, note],
   );
   const row = await q1<Row>("select * from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version=$3", [input.productId, vk, MESH_PIPELINE_VERSION]);
@@ -386,10 +409,6 @@ export async function getProductMesh(input: {
     return { mesh: m, glb: isRenderable(m) && m.meshPath ? await getFile(m.meshPath) : null };
   }
   const dims = meshDims(input.role, input.dims);
-  if (!existing && !input.force && !input.retry) {
-    const carried = await carryOver(input, vk, dims);
-    if (carried) return carried;
-  }
   const t0 = Date.now();
   const stage = async (status: MeshStatus, msg: string) => {
     input.log?.(`${input.name}: ${msg}`);
@@ -429,6 +448,10 @@ export async function getProductMesh(input: {
     });
   }
   if (!pool.length) pool.push({ png: input.isolatedPng ?? input.refPng, url: input.sourceUrl, rank: 1, why: ["validated cut-out from the asset library"], hiddenBottom: false });
+  if (!existing && !input.force && !input.retry) {
+    const carried = await carryOver(input, pool, vk, dims);
+    if (carried) return carried;
+  }
   const attempts: MeshAttempt[] = refs.filter((r) => r.excluded).map((r) => ({ photo: r.asset.sourceUrl, strategy: "-", params: {}, shapeClass: "-", status: "needs_review" as MeshStatus, reasons: [r.excluded!], seconds: 0, photoRank: 0, why: "photo not used" }));
 
   type Best = { b: Built; v: Awaited<ReturnType<typeof validate>>; c: Candidate; cls: ShapeClass; ref: (typeof pool)[number]; why: string[] };
