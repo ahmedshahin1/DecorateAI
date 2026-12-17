@@ -321,6 +321,27 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     sin_e = min(0.6, b_top / max(1.0, r_rim)) if b_top else 0.0
     cos_e = math.sqrt(1 - sin_e**2)
     target = {k: (float(v) if v else None) for k, v in dims_cm.items()}
+    # Clearly elevated view of a piece with a catalog diameter AND height: the rim ellipse alone gives a noisy angle
+    # (rough rims, perspective), and a missed bottom ellipse makes the side look taller. With both sizes known the angle
+    # is solved from the whole outline (diameter → scale; outline height = H·cos e + (r_rim + r_base)·sin e) and kept
+    # only when it agrees with the rim ellipse within 6°. The silhouette check still validates the result.
+    if scale_by == "height" and sin_e > 0.1 and target.get("w") and target.get("h") and len(radius) > 8:
+        s_d = target["w"] / (2 * float(radius.max()))
+        r_base = float(np.median(radius[-max(3, len(radius) // 12):]))
+        occ = np.flatnonzero(a.any(axis=1))
+        h_out = float(occ[-1] - occ[0] + 1) * s_d
+        es = np.radians(np.linspace(0.0, 45.0, 451))
+        f = target["h"] * np.cos(es) + (r_rim + r_base) * s_d * np.sin(es)
+        k = int(np.argmin(np.abs(f - h_out)))
+        if abs(f[k] - h_out) < 0.02 * h_out and abs(math.degrees(es[k]) - math.degrees(math.asin(sin_e))) <= 6.0:
+            sin_e, cos_e = float(np.sin(es[k])), float(np.cos(es[k]))
+            b_top, b_bot = r_rim * sin_e, r_base * sin_e
+            top_px = float(occ[0])
+            y_top, y_bot = int(round(top_px + b_top)), int(round(top_px + h_out / s_d - 1 - b_bot))
+            rows = np.linspace(y_top, y_bot, min(max_rings, y_bot - y_top + 1))
+            radius = np.interp(rows, np.arange(H), r)
+            hpx = max(1.0, y_bot - y_top)
+            notes.append(f"camera angle {math.degrees(es[k]):.0f}° solved from the outline with the catalog diameter and height (rim ellipse agrees)")
     # Construction scale: height from the catalog; a catalog diameter is a check, not a stretch — unless the photo
     # hides one end, then the diameter is the scale and the hidden end continues the visible profile.
     extended_cm = 0.0
