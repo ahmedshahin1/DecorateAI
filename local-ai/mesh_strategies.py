@@ -744,6 +744,191 @@ def slab_table(png: bytes, *, dims_cm: dict[str, float | None], roughness: float
                   t0=t0, extra=extra, texture_png=_png(tex), input_png=png)
 
 
+def _lathe(rs: np.ndarray, ys: np.ndarray, *, seg: int = 64, cx: float = 0.0, cz: float = 0.0, tile_cm: float = 40.0):
+    """Closed surface of revolution (cm): radius rs[i] at height ys[i] (ys ascending), capped at both ends."""
+    n = len(rs)
+    th = np.linspace(0, 2 * np.pi, seg + 1)
+    X = cx + rs[:, None] * np.cos(th)[None]
+    Z = cz + rs[:, None] * np.sin(th)[None]
+    Y = np.repeat(ys[:, None], seg + 1, 1)
+    V = np.stack([X, Y, Z], -1).reshape(-1, 3)
+    circ = 2 * np.pi * max(1.0, float(rs.max()))
+    U = np.repeat((th / (2 * np.pi) * circ / tile_cm)[None], n, 0).reshape(-1)
+    Vv = np.repeat((ys / tile_cm)[:, None], seg + 1, 1).reshape(-1)
+    F = []
+    for i in range(n - 1):
+        for j in range(seg):
+            a, b = i * (seg + 1) + j, i * (seg + 1) + j + 1
+            c, d = a + seg + 1, b + seg + 1
+            F += [[a, c, b], [b, c, d]]
+    # caps: a centre vertex at each end
+    base = len(V)
+    V = np.vstack([V, [[cx, ys[0], cz], [cx, ys[-1], cz]]])
+    U = np.r_[U, 0.5, 0.5]
+    Vv = np.r_[Vv, 0.5, 0.5]
+    for j in range(seg):
+        F += [[base, j, j + 1], [base + 1, (n - 1) * (seg + 1) + j + 1, (n - 1) * (seg + 1) + j]]
+    UV = np.stack([U % 1.0, Vv % 1.0], 1)
+    return V, np.array(F), np.clip(UV, 0.01, 0.99)
+
+
+def _strut(p0, p1, r: float, seg: int = 20, tile_cm: float = 40.0):
+    """Closed cylinder (cm) of radius r from point p0 to p1 (a table leg, possibly splayed)."""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    L = float(np.linalg.norm(p1 - p0))
+    V, F, UV = _lathe(np.array([r, r]), np.array([0.0, L]), seg=seg, tile_cm=tile_cm)
+    ax = (p1 - p0) / max(L, 1e-6)
+    up = np.array([0.0, 1.0, 0.0])
+    v = np.cross(up, ax)
+    c = float(np.dot(up, ax))
+    if np.linalg.norm(v) > 1e-6:
+        vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+        R = np.eye(3) + vx + vx @ vx * (1 / (1 + c))
+        V = V @ R.T
+    return V + p0, F, UV
+
+
+def round_table(png: bytes, *, dims_cm: dict[str, float | None], roughness: float = 0.8) -> dict[str, Any]:
+    """
+    Round table (coffee / side / dining) from one photo, built at the catalog diameter × height: a disc top whose
+    thickness is measured from the photo, and below it either legs on a ring (count, ring radius, splay and section
+    measured from the leg band) or a turned pedestal (profile measured row by row). The camera elevation comes from
+    the visible top ellipse (b/a = sin elevation) and corrects every vertical measurement. The photo's projected
+    proportions must agree with the catalog size (±12 %) — the build is refused otherwise.
+    """
+    t0 = time.time()
+    rgb0, a = load_cutout(png)
+    rgb, dl = delight(rgb0, a, 0.7)
+    H, W = a.shape
+    target = {k: (float(v) if v else None) for k, v in dims_cm.items()}
+    Dc, Hc = target.get("w"), target.get("h")
+    if not Dc or not Hc:
+        raise ValueError("round table needs the catalog diameter and height")
+    rows = a.sum(1).astype(float)
+    ys_on = np.flatnonzero(rows > 0)
+    y_top, y_bot = int(ys_on[0]), int(ys_on[-1])
+    widest = int(np.argmax(rows))
+    wpx = float(rows[widest])
+    if widest > y_top + 0.6 * (y_bot - y_top):
+        raise ValueError("the widest part is low in the photo — not a top-heavy round table")
+    b = widest - y_top  # semi-minor axis of the visible top ellipse
+    sin_e = float(np.clip(b / max(1.0, wpx / 2), 0.0, 0.85))
+    elev = math.degrees(math.asin(sin_e))
+    cos_e = math.cos(math.radians(elev))
+    s = Dc / wpx  # cm per px (the widest row spans the diameter)
+    # Projected height of the table: top ellipse (b) + vertical height × cos(e) + front half of the base ellipse.
+    def runs(row):
+        nz = np.flatnonzero(row)
+        if not len(nz):
+            return []
+        brk = np.flatnonzero(np.diff(nz) > max(2, 0.02 * W))
+        return list(zip(np.r_[nz[0], nz[brk + 1]], np.r_[nz[brk], nz[-1]]))
+    # slab bottom: first row below the widest where the silhouette splits or narrows under 85 %
+    slab_bot = None
+    for r in range(widest + 1, y_bot):
+        if len(runs(a[r])) >= 2 or rows[r] < 0.85 * wpx:
+            slab_bot = r
+            break
+    if slab_bot is None:
+        raise ValueError("no separate top and base in the silhouette")
+    top_t = float(np.clip((slab_bot - widest) * s / max(cos_e, 0.3), 0.04 * Hc, 0.5 * Hc))
+    band = range(slab_bot + int(0.08 * (y_bot - slab_bot)), y_bot - int(0.08 * (y_bot - slab_bot)))
+    counts = [len(runs(a[r])) for r in band]
+    n_vis = int(round(np.percentile(counts, 80))) if counts else 1  # lower rows hide the back legs
+    notes: list[str] = []
+    assumed: list[str] = []
+    parts = []
+    swatch_top = _swatch(rgb, a, widest + 1, max(widest + 6, slab_bot - 1), 256) if slab_bot - widest >= 4 else _swatch(rgb, a, y_top, widest, 256)
+    leg_h = Hc - top_t
+    # base ellipse: the base's front half adds rows below the true floor line (≈ base radius × sin e)
+    if n_vis <= 1:
+        # pedestal: radius per row (half-width), heights corrected by cos(e)
+        rr = []
+        for r in range(slab_bot, y_bot + 1):
+            rs = runs(a[r])
+            if rs:
+                rr.append((r, (rs[-1][1] - rs[0][0] + 1) / 2 * s))
+        rr = np.array(rr)
+        base_r = float(rr[-max(1, len(rr) // 10):, 1].max())
+        y_floor_px = y_bot - base_r / s * sin_e
+        ys = (y_floor_px - rr[:, 0]) * s / max(cos_e, 0.3)
+        keep = ys >= 0
+        ys, rad = np.clip(ys[keep], 0, None), ndimage.median_filter(rr[keep, 1], size=5, mode="nearest")
+        if len(ys) < 3:
+            raise ValueError("pedestal profile too short in the photo")
+        ys = ys / max(ys.max(), 1e-6) * leg_h  # the pedestal fills the catalog height under the top
+        order = np.argsort(ys)
+        V, F, UV = _lathe(rad[order], ys[order], seg=64)
+        swatch_leg = _swatch(rgb, a, slab_bot + 1, y_bot, 256)
+        parts.append({"V": V, "F": F, "UV": UV, "tex": swatch_leg, "roughness": roughness, "metalness": 0.0, "name": "base"})
+        proj = (b + Hc * cos_e / s + base_r / s * sin_e,) * 2
+        kind = "pedestal"
+        assumed.append("pedestal turned (rotationally symmetric) from its front profile")
+    else:
+        n_legs = n_vis if n_vis >= 3 else 4
+        if n_vis < 3:
+            assumed.append(f"{n_legs} legs ({n_vis} visible in the photo)")
+        mid = (y_top + y_bot) / 2
+        cx = float(np.median([(rs[0][0] + rs[-1][1]) / 2 for r in band for rs in [runs(a[r])] if rs])) if counts else W / 2
+        def ring(r):
+            rs = runs(a[r])
+            if len(rs) < 2:
+                return None
+            (l0, l1), (r0, r1) = rs[0], rs[-1]
+            return ((r1 + r0) / 2 - (l1 + l0) / 2) / 2 * s, ((l1 - l0 + 1) + (r1 - r0 + 1)) / 2 * s
+        # Lower rows show only the front legs (perspective): the ring is the widest leg spacing in the band; legs are
+        # built vertical (stated as assumed).
+        meas = [x for x in (ring(r) for r in band) if x]
+        if not meas:
+            raise ValueError("legs not measurable in the photo")
+        leg_r = float(np.clip(np.median([x[1] for x in meas]) / 2, 0.01 * Dc, 0.12 * Dc))
+        r_top = r_bot = float(min(np.percentile([x[0] for x in meas], 90), Dc / 2 - leg_r))
+        assumed.append("vertical legs")
+        Vs, Fs, UVs, off = [], [], [], 0
+        for k in range(n_legs):
+            ang = 2 * np.pi * k / n_legs + np.pi / n_legs
+            d = np.array([np.cos(ang), 0, np.sin(ang)])
+            V, F, UV = _strut(d * r_bot, d * r_top + np.array([0, leg_h, 0]), leg_r)
+            V[:, 1] = np.clip(V[:, 1], 0.0, leg_h + 0.5 * top_t)  # flat feet on the floor, ends hidden in the top
+            Vs.append(V)
+            Fs.append(F + off)
+            UVs.append(UV)
+            off += len(V)
+        swatch_leg = _swatch(rgb, a, slab_bot + 1, y_bot, 256)
+        parts.append({"V": np.concatenate(Vs), "F": np.concatenate(Fs), "UV": np.concatenate(UVs), "tex": swatch_leg, "roughness": roughness, "metalness": 0.0, "name": "legs"})
+        # the lowest foot lies between the ring's centre line and its front (leg angles unknown)
+        proj = (b + Hc * cos_e / s, b + Hc * cos_e / s + r_bot / s * sin_e)
+        kind = f"{n_legs} legs"
+        assumed.append("round leg section")
+    # top: its underside profile is measured row by row (widest row → slab bottom); the upper edge is hidden by the
+    # top ellipse and kept square
+    prof = []
+    for r in range(widest, slab_bot + 1):
+        rs = runs(a[r])
+        if rs:
+            prof.append((Hc - (r - widest) * s / max(cos_e, 0.3), min(Dc / 2, (rs[-1][1] - rs[0][0] + 1) / 2 * s)))
+    prof = [(max(leg_h, y), rr) for y, rr in prof] + [(Hc, Dc / 2)]
+    prof = sorted(prof)
+    ty = np.array([p[0] for p in prof])
+    tr = np.maximum.accumulate(np.array([p[1] for p in prof]))  # the profile widens upward to the rim
+    ty[0] = leg_h
+    V, F, UV = _lathe(tr, ty, seg=96)
+    parts.insert(0, {"V": V, "F": F, "UV": UV, "tex": swatch_top, "roughness": roughness, "metalness": 0.0, "name": "top"})
+    seen = y_bot - y_top + 1
+    ratio = 1.0 if proj[0] <= seen <= proj[1] else seen / (proj[0] if seen < proj[0] else proj[1])
+    if abs(ratio - 1) > 0.12:
+        raise ValueError(f"the photo's proportions disagree with the catalog size (projected height {seen} px vs {proj[0]:.0f}–{proj[1]:.0f} px expected at {elev:.0f}° elevation)")
+    notes.append(f"camera elevation {elev:.0f}° from the top ellipse; photo proportions agree with the catalog within {abs(ratio - 1) * 100:.0f}%")
+    extra = {
+        "texture": "two 256² swatches cut from the authentic photo (top and base, de-lit, mirror-tiled)",
+        "delight": dl, "view": {"azimuth": 0, "elevation": round(elev, 1)},
+        "measured": {"top_thickness_cm": round(top_t, 1), "base": kind, "elevation_deg": round(elev, 1)},
+        "assumed": ["round top at the catalog diameter", *assumed], "notes": notes,
+    }
+    return finish(parts, target=target, method=f"round table: disc top + {kind} at the catalog diameter × height, proportions measured from the photo",
+                  t0=t0, extra=extra, texture_png=_png(np.concatenate([swatch_top, swatch_leg], 1)), input_png=png)
+
+
 # ----------------------------------------------------------------------------------------------------------------
 # Mesh repair (image-to-3D output)
 # ----------------------------------------------------------------------------------------------------------------

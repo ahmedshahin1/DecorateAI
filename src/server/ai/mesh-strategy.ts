@@ -18,7 +18,7 @@
 import type { Dims } from "@/server/catalog/product-dims";
 
 export type ShapeClass = "round" | "box" | "table_slab" | "wall_flat" | "wall_halfround" | "organic";
-export type Strategy = "revolve" | "hull" | "panel" | "slab_table" | "triposr";
+export type Strategy = "revolve" | "hull" | "panel" | "slab_table" | "round_table" | "triposr";
 export type Probe = {
   W: number; H: number; aspect: number; fill: number; gap: number; legs: number; split_row: number; widest_row: number;
   quad_fill: number; vertical_edges: number; top_ellipse_px: number; top_ellipse_ratio: number;
@@ -104,6 +104,10 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
       out.push({ strategy: "revolve", params: { hollow: container, scale_by: "diameter" }, approximate: true, why: "round; one end hidden in the photo → catalog diameter as scale, hidden end extended" });
     out.push({ strategy: "revolve", params: { hollow: container, scale_by: "height" }, approximate: false, why: "round: surface of revolution from the silhouette at the catalog height" });
     out.push(triposr);
+    // A round TABLE is a top on legs or a pedestal: a solid of revolution of its photo outline fills the space under
+    // the top, and a photo from above turns the top surface into "height". Built first, at the catalog D × H.
+    if (TABLES.has(ctx.role) && dims.widthCm && dims.heightCm && !dims.approximate)
+      out.unshift({ strategy: "round_table", params: {}, approximate: true, why: "round table: disc top + legs / pedestal at the catalog diameter × height, camera elevation from the top ellipse" });
   } else if (cls === "box") {
     const w = dims.widthCm ?? 0, d = dims.depthCm ?? null;
     const square = !!d && Math.abs(d - w) / Math.max(1, w) < 0.05;

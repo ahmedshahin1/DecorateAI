@@ -30,7 +30,7 @@ import { postJson } from "./local-engine";
 import { checkDims, planStrategies, shapeClass, TOLERANCE, type Candidate, type Probe, type ShapeClass } from "./mesh-strategy";
 import { getReconstructionRefs, type RefCandidate } from "./product-assets";
 
-export const MESH_PIPELINE_VERSION = 6;
+export const MESH_PIPELINE_VERSION = 7;
 
 /** Reconstruction states. Transient: pending → processing → reconstructing → repairing → validating. Final: ready
  *  (validated), approximate (validated, but part of the geometry is assumed — stated), needs_review (every bounded

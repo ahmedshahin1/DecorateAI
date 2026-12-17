@@ -197,7 +197,7 @@ class MeshProbeRequest(BaseModel):
 
 class MeshBuildRequest(BaseModel):
     image_b64: str = Field(max_length=MAX_B64)
-    strategy: str = Field(pattern="^(revolve|hull|panel|slab_table)$")
+    strategy: str = Field(pattern="^(revolve|hull|panel|slab_table|round_table)$")
     dims_cm: dict[str, float | None] = Field(default_factory=dict)
     params: dict[str, Any] = Field(default_factory=dict)
     roughness: float = Field(default=0.75, ge=0.0, le=1.0)
@@ -209,6 +209,7 @@ _BUILD_PARAMS = {
     "hull": {"depth_cm", "fourfold", "opening"},
     "panel": {"thickness_cm"},
     "slab_table": set(),
+    "round_table": set(),
 }
 
 

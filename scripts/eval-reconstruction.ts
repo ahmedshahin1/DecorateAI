@@ -74,9 +74,14 @@ export function causeOf(reason: string): string {
   return "other";
 }
 
-const out: (Item & { status: string; strategy: string | null; shapeClass: string | null; seconds: number; reference: string | null; reasons: string[]; causes: string[]; attempts: number; iou: number | null })[] = [];
+type Row = Item & { status: string; strategy: string | null; shapeClass: string | null; seconds: number; reference: string | null; reasons: string[]; causes: string[]; attempts: number; iou: number | null; rssMb?: number };
+const file = resolve(env().STORAGE_DIR, "eval", `${label}.json`);
+// --resume: keep the rows already measured in this label's file and run only the rest (a long run can be restarted).
+const prior: Row[] = process.argv.includes("--resume") && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { results: Row[] }).results : [];
+const out: Row[] = [...prior];
 const t0 = Date.now();
 for (const [i, it] of set.entries()) {
+  if (prior.some((p) => p.id === it.id)) continue;
   let r: PrepResult;
   try {
     r = await prepareProductMesh({ productId: it.id, force: true, log: () => {} });
@@ -88,12 +93,12 @@ for (const [i, it] of set.entries()) {
   const row = {
     ...it, status: r.status, strategy: r.mesh?.strategy ?? null, shapeClass: r.mesh?.shapeClass ?? null, seconds: Number(r.seconds.toFixed(1)),
     reference: r.reference ? `${r.reference.classification}/${r.reference.quality ?? "-"}` : null, reasons, causes: [...new Set(reasons.map(causeOf))],
-    attempts: attempts.length, iou: r.mesh?.quality?.silhouetteIoU ?? null,
+    attempts: attempts.length, iou: r.mesh?.quality?.silhouetteIoU ?? null, rssMb: Math.round(process.memoryUsage().rss / 1048576),
   };
   out.push(row);
   console.log(`[${i + 1}/${set.length}] ${it.role.padEnd(13)} ${it.name.padEnd(34)} ${row.status.padEnd(12)} ${row.strategy ?? "-"} ${row.seconds}s ${row.causes.join(" | ")}`);
   mkdirSync(resolve(env().STORAGE_DIR, "eval"), { recursive: true });
-  writeFileSync(resolve(env().STORAGE_DIR, "eval", `${label}.json`), JSON.stringify({ label, at: new Date().toISOString(), seconds: (Date.now() - t0) / 1000, results: out }, null, 2));
+  writeFileSync(file, JSON.stringify({ label, at: new Date().toISOString(), seconds: (Date.now() - t0) / 1000, results: out }, null, 2));
 }
 await closeRenderer();
 

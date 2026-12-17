@@ -43,9 +43,16 @@ describe("shapeClass", () => {
 
 describe("planStrategies", () => {
   it("round: revolution first, TripoSR as bounded fallback", () => {
-    const c = planStrategies("round", { role: "side_table", name: "Nero Side Table", dims: dims(38, 40, 38), probe: probe({ W: 200, H: 210 }) });
+    const c = planStrategies("round", { role: "planter", name: "Capri Botanical Pot", dims: dims(38, 40, 38), probe: probe({ W: 200, H: 210 }) });
     expect(c.map((x) => x.strategy)).toEqual(["revolve", "triposr"]);
     expect(c[0]!.params.scale_by).toBe("height");
+  });
+  it("round tables: top + legs / pedestal first (approximate), then revolution and TripoSR", () => {
+    const c = planStrategies("round", { role: "coffee_table", name: "Octopia Table", dims: dims(110, 45, 110), probe: probe({ W: 300, H: 180 }) });
+    expect(c.map((x) => x.strategy)).toEqual(["round_table", "revolve", "triposr"]);
+    expect(c[0]!.approximate).toBe(true);
+    // never from a typical (guessed) size
+    expect(planStrategies("round", { role: "coffee_table", name: "X", dims: dims(110, 45, 110, true) }).map((x) => x.strategy)).not.toContain("round_table");
   });
   it("round with a hidden end scales by the catalog diameter and is approximate", () => {
     // catalog H/W = 80/60 = 1.33, photo shows only 0.9 → the bottom is hidden
