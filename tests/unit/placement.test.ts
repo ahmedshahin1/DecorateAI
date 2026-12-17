@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { normalizeDims, parseSize, piecesPerUnit } from "@/server/catalog/product-dims";
 import { aspectDeviation, aspectRange, assetConfidence, classifyPhoto, nms, pickBest, type ProductAsset } from "@/server/ai/product-assets";
 import { backWallWidth, floorToImage, geometryFromLines, imageToFloor, pickDoor, pointAt } from "@/server/ai/room-geometry";
-import { planPlacement, sizeInstance, validatePlan, type PlanInput } from "@/server/ai/placement";
+import { planPlacement, sizeInstance, validatePlan, wallBusyShare, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
 import { reapplyProducts } from "@/server/ai/compose";
 
@@ -195,6 +195,15 @@ describe("placement planner", () => {
       const oy = Math.max(0, Math.min(x.rect.y + x.rect.h, toilet.y + toilet.h) - Math.max(x.rect.y, toilet.y));
       expect(ox * oy).toBeLessThanOrEqual(0.1 * x.rect.w * x.rect.h);
     }
+  });
+  it("keeps wall pieces off wall cells the depth map shows as taken (no detector box needed)", () => {
+    const gb = geometryFromLines({ W: 1024, H: 768, floorY: 470, horizonY: 300, cameraHeightCm: 140 });
+    const G = 32, cols = 1024 / G, rows = Math.ceil(470 / G);
+    const busy = new Uint8Array(cols * rows);
+    for (let gy = 0; gy < rows; gy++) for (let gx = 12; gx < 20; gx++) busy[gy * cols + gx] = 1; // x 384–640 taken (a cistern)
+    const g2 = { ...gb, wallBusy: busy, wallGrid: G };
+    const p = planPlacement(g2, [input("lights", "wall_light", 2, "W 20cm H 35cm", 1.75), input("mirror", "mirror", 1, "W 40cm H 60cm", 1.5)]);
+    for (const it of p.items) for (const x of it.instances) expect(wallBusyShare(g2, x.rect)).toBeLessThanOrEqual(0.25);
   });
   it("reports when the room cannot hold the requested quantity", () => {
     // Only ~1 m of floor depth is visible: eight 1 m planters cannot all stand on it without overlapping.

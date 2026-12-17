@@ -137,6 +137,22 @@ export type Footprint = { x0: number; x1: number; z0: number; z1: number };
  * @param opts.reserved floor footprints (cm) already taken by something that is not a catalog product (e.g. an
  *   illustrative sofa in "complete interior" mode); catalog pieces avoid them like placed furniture.
  */
+/** Share of a wall rectangle covered by wall cells the depth map shows as taken (0 without a depth map). */
+export function wallBusyShare(g: RoomGeometry, r: { x: number; y: number; w: number; h: number }): number {
+  const G = g.wallGrid, busy = g.wallBusy;
+  if (!G || !busy || r.w <= 0 || r.h <= 0) return 0;
+  const cols = Math.ceil(g.W / G), rows = Math.floor(busy.length / cols);
+  let hit = 0;
+  for (let gy = Math.max(0, Math.floor(r.y / G)); gy <= Math.min(rows - 1, Math.floor((r.y + r.h - 1) / G)); gy++) {
+    for (let gx = Math.max(0, Math.floor(r.x / G)); gx <= Math.min(cols - 1, Math.floor((r.x + r.w - 1) / G)); gx++) {
+      if (!busy[gy * cols + gx]) continue;
+      const ox = Math.min(r.x + r.w, gx * G + G) - Math.max(r.x, gx * G), oy = Math.min(r.y + r.h, gy * G + G) - Math.max(r.y, gy * G);
+      if (ox > 0 && oy > 0) hit += ox * oy;
+    }
+  }
+  return hit / (r.w * r.h);
+}
+
 export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[] } = {}): PlacementPlan {
   const warnings: string[] = [];
   const placed: Placed[] = [];
@@ -255,6 +271,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
         if (inst.mount === "wall") {
           if ([...windows, ...doors].some((o) => rectOverlap(inst.rect, o) > 0.15 * inst.rect.w * inst.rect.h)) pen += 30;
           if (wallBlockers.some((o) => rectOverlap(inst.rect, o) > 0.1 * inst.rect.w * inst.rect.h)) pen += 50;
+          if (wallBusyShare(g, inst.rect) > 0.25) pen += 50;
           if (placed.some((p) => p.inst.mount === "wall" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 60;
         }
         if (inst.mount === "ceiling" && placed.some((p) => p.inst.mount === "ceiling" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 40;
@@ -379,7 +396,7 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
       // Wall lights flank the group; art / mirrors hang as a row centred over it.
       const nOnWall = Math.min(c.input.quantity, MAX_INSTANCES_RENDERED);
       const k = role === "wall_light" ? (i % 2 ? 1 : -1) * (gap + Math.floor(i / 2) * 60) : (i - (nOnWall - 1) / 2) * (w + gap);
-      for (const shift of [0, 60, -60, 120, -120, 180, -180]) out.push({ mount: "wall", X: anchor.X + k + shift, Z: g.wallZ - 1, elev, zone: "back wall", pref: Math.abs(shift) / 30, orient: "front" });
+      for (const shift of [0, 60, -60, 120, -120, 180, -180, 240, -240, 300, -300]) out.push({ mount: "wall", X: anchor.X + k + shift, Z: g.wallZ - 1, elev, zone: "back wall", pref: Math.abs(shift) / 30, orient: "front" });
       break;
     }
     case "pendant_light":

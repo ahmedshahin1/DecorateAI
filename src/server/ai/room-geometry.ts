@@ -45,6 +45,9 @@ export type RoomGeometry = {
   floorMask: Uint8Array; // 1 = visible, unoccupied floor
   floorRows: { y: number; xl: number; xr: number }[]; // free-floor extent per row (floorY..H-1)
   obstacles: RoomObstacle[];
+  /** Wall cells (`wallGrid` px, rows 0..floorY) whose depth is clearly nearer than the wall: something stands there. */
+  wallBusy?: Uint8Array;
+  wallGrid?: number;
   backWallWidthCm: number;
   nearZ: number; // floor distance at the bottom edge (cm)
   wallZ: number; // distance of the back wall (cm)
@@ -192,7 +195,7 @@ export async function depthMap(room: Buffer, W: number, H: number): Promise<Floa
 }
 
 /** Bump when the analysis changes: cached results from an older analysis are then recomputed. */
-const GEOMETRY_VERSION = 2;
+const GEOMETRY_VERSION = 3;
 
 /**
  * Room analysis, cached per room photo + render size (storage/room-analysis). The same photo always gives the same
@@ -204,8 +207,8 @@ export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; heigh
   const file = join(dir, `${key}.json`);
   if (existsSync(file)) {
     try {
-      const j = JSON.parse(await readFile(file, "utf8")) as RoomGeometry & { floorMask: string };
-      return { ...j, floorMask: new Uint8Array(Buffer.from(j.floorMask, "base64")) };
+      const j = JSON.parse(await readFile(file, "utf8")) as RoomGeometry & { floorMask: string; wallBusy?: string };
+      return { ...j, floorMask: new Uint8Array(Buffer.from(j.floorMask, "base64")), wallBusy: j.wallBusy ? new Uint8Array(Buffer.from(j.wallBusy, "base64")) : undefined };
     } catch {
       /* unreadable cache entry: recompute */
     }
@@ -214,7 +217,7 @@ export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; heigh
   // Results that relied on a missing model are not cached, so they are recomputed once the model is available.
   if (!g.warnings.some((w) => /unavailable/.test(w))) {
     mkdirSync(dir, { recursive: true });
-    await writeFile(file, JSON.stringify({ ...g, floorMask: Buffer.from(g.floorMask).toString("base64") }));
+    await writeFile(file, JSON.stringify({ ...g, floorMask: Buffer.from(g.floorMask).toString("base64"), wallBusy: g.wallBusy ? Buffer.from(g.wallBusy).toString("base64") : undefined }));
   }
   return g;
 }
@@ -440,10 +443,32 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
     floorRows.push({ y, xl: Math.max(0, xl), xr: Math.max(0, xr) });
   }
 
+  // Wall occupancy: a toilet cistern, shelves or a monitor in front of the wall are nearer than the wall plane. Per
+  // 32-px cell the median depth is compared with the row's median over the central 80 % (the wall itself, which
+  // also absorbs the model's vertical gradient); cells clearly nearer are taken.
+  let wallBusy: Uint8Array | undefined;
+  const WG = 32;
+  if (depth && fy > WG) {
+    const wcols = Math.ceil(W / WG), wrows = Math.ceil(fy / WG);
+    wallBusy = new Uint8Array(wcols * wrows);
+    for (let gy = 0; gy < wrows; gy++) {
+      const row: number[] = [];
+      for (let gx = 0; gx < wcols; gx++) {
+        const v: number[] = [];
+        for (let y = gy * WG; y < Math.min(fy, gy * WG + WG); y += 2) for (let x = gx * WG; x < Math.min(W, gx * WG + WG); x += 2) v.push(depth[y * W + x]!);
+        v.sort((a, b) => a - b);
+        row.push(v[v.length >> 1]!);
+      }
+      const mid = row.slice(Math.round(wcols * 0.1), Math.round(wcols * 0.9)).sort((a, b) => a - b);
+      const ref = mid[mid.length >> 1]!;
+      row.forEach((v, gx) => { if (v - ref > 0.06) wallBusy![gy * wcols + gx] = 1; });
+    }
+  }
+
   // --- 4. Sanity: back-wall width must be a plausible room width ---
   const geom: RoomGeometry = {
     W, H, floorY: fy, ceilingY: cy, horizonY: yh, cameraHeightCm: cameraH, ceilingHeightCm: CEILING_CM, focalPx, cameraSource,
-    floorMask, floorRows, obstacles, backWallWidthCm: 0, nearZ: 0, wallZ: 0, confidence: 0, method: methods.join("; "), warnings,
+    floorMask, floorRows, obstacles, wallBusy, wallGrid: wallBusy ? WG : undefined, backWallWidthCm: 0, nearZ: 0, wallZ: 0, confidence: 0, method: methods.join("; "), warnings,
   };
   const wallRow = floorRows.find((r) => r.y >= fy + 2 && r.xr > r.xl) ?? { xl: 0, xr: W - 1, y: fy };
   const sane = backWallWidth({ rowPx: wallRow.xr - wallRow.xl, W, cameraHeightCm: geom.cameraHeightCm, floorY: fy, horizonY: yh });
