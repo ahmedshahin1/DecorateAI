@@ -18,6 +18,8 @@ export type PrepResult = {
   status: ProductMesh["status"] | "skipped" | "no_reference" | "failed"; reason?: string; mesh?: ProductMesh | null;
   reference?: { url: string; classification: string; quality: string | null; cutoutPath: string | null; completedPath: string | null; maskPath?: string | null } | null;
   seconds: number; cached: boolean;
+  /** Where the time went (s): validated 2-D reference, photo ranking for 3-D, builds + validation. */
+  timings?: { reference: number; refs?: number; builds?: number };
 };
 
 type P = { id: string; name_en: string; sku: string | null; design_role: string | null; materials: string[]; width_cm: number | null; height_cm: number | null; depth_cm: number | null };
@@ -40,6 +42,7 @@ export async function prepareProductMesh(opts: { productId: string; variantId?: 
   // The photo models are not needed while the engine builds the mesh: give their memory back first.
   await releaseModel("sam");
   await releaseModel("detector");
+  const tRef = (Date.now() - t) / 1000;
   if (!ref.best || !ref.png) {
     return { ...base, role: sem.role, status: "no_reference", reason: `no validated product photo (${ref.all.map((a) => a.qualityStatus ?? a.status).join(", ") || "no photos"})`, seconds: (Date.now() - t) / 1000, cached: false };
   }
@@ -57,5 +60,6 @@ export async function prepareProductMesh(opts: { productId: string; variantId?: 
     ...base, role: sem.role, status: mesh?.status ?? "failed", reason: mesh?.quality?.reasons?.join("; "), mesh,
     reference: { url: ref.best.sourceUrl, classification: ref.best.classification, quality: ref.best.qualityStatus ?? null, cutoutPath: ref.best.cutoutPath ?? null, completedPath: ref.best.completedPath ?? null },
     seconds, cached: !opts.force && (after?.n ?? 0) === (before?.n ?? 0) && seconds < 30,
+    timings: { reference: Number(tRef.toFixed(1)), refs: mesh?.stats?.timings_s?.refs, builds: mesh?.stats?.timings_s?.builds },
   };
 }

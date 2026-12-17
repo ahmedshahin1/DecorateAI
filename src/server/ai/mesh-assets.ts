@@ -322,6 +322,7 @@ export async function getProductMesh(input: {
       input.log?.(`${input.name}: photo ranking failed (${(e as Error).message.slice(0, 100)}) — using the validated cut-out`);
     }
   }
+  const tRefs = (Date.now() - t0) / 1000;
   // The photo models are done: their memory (several GB with the edge model) is returned before the engine builds.
   await Promise.all([releaseModel("sam"), releaseModel("detector"), releaseEdgeModel()]);
   const usable = refs.filter((r) => !r.excluded);
@@ -399,7 +400,8 @@ export async function getProductMesh(input: {
   await writeFile(resolve(env().STORAGE_DIR, `${base}-input.png`), b.input);
   await writeFile(resolve(env().STORAGE_DIR, `${base}-views.jpg`), sheet);
   await writeFile(resolve(env().STORAGE_DIR, `${base}-front.png`), v.sil.front);
-  const stats: MeshStats = { ...b.stats, timings_s: { ...(b.stats.timings_s ?? {}), asset_total: Number(((Date.now() - t0) / 1000).toFixed(1)) } };
+  const total = (Date.now() - t0) / 1000;
+  const stats: MeshStats = { ...b.stats, timings_s: { ...(b.stats.timings_s ?? {}), asset_total: Number(total.toFixed(1)), refs: Number(tRefs.toFixed(1)), builds: Number((total - tRefs).toFixed(1)) } };
   const quality: MeshQuality = {
     silhouetteIoU: Number(v.sil.iou.toFixed(3)),
     colourDelta: Number(v.sil.colourDelta.toFixed(1)),
