@@ -51,7 +51,11 @@ const only = arg("only")?.split(",");
 async function itemFor([name, frag, qty]: Line): Promise<ItemRow> {
   const p = await q1<{ id: string; name_en: string; design_role: string; image_url: string | null; official_url: string | null }>(
     `select p.id, p.name_en, p.design_role, (select url from product_images i where i.product_id=p.id order by position limit 1) as image_url, p.official_url from products p
-      where p.name_en=$1 and exists (select 1 from csv_price_ranges c where c.product_id=p.id) order by p.created_at limit 1`, [name]);
+      where p.name_en=$1 and exists (select 1 from csv_price_ranges c where c.product_id=p.id)
+        -- two catalog rows can share a name (Sorna Pendant: D sizes / H sizes): the one with the requested size
+        and exists (select 1 from product_variants v join product_prices pp on pp.variant_id=v.id and pp.source='merchant_price_list_csv'
+                     where v.product_id=p.id and v.label ilike $2)
+      order by p.created_at limit 1`, [name, `%${frag}%`]);
   if (!p) throw new Error(`not in the CSV catalog: ${name}`);
   const v = await q1<{ id: string; label: string; price_minor: number; currency: string; image_url: string | null; purchase_url: string | null }>(
     `select v.id, v.label, pp.price_minor::int, pp.currency, v.image_url, v.purchase_url from product_variants v
