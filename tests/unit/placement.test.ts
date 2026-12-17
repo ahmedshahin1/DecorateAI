@@ -184,6 +184,18 @@ describe("placement planner", () => {
       expect(inDoorway).toBe(false);
     }
   });
+  it("does not hang wall pieces across fixtures already in the photo", () => {
+    // A toilet in the middle of the back wall: the wall lights and the mirror go beside it, not on it.
+    const toilet = { label: "toilet", x: 400, y: 200, w: 220, h: 280, source: "detector" as const };
+    const gb = geometryFromLines({ W: 1024, H: 768, floorY: 470, horizonY: 300, cameraHeightCm: 140, obstacles: [toilet] });
+    const ins = [input("lights", "wall_light", 2, "W 20cm H 35cm", 1.75), input("mirror", "mirror", 1, "W 40cm H 60cm", 1.5)];
+    const p = planPlacement(gb, ins);
+    for (const it of p.items) for (const x of it.instances) {
+      const ox = Math.max(0, Math.min(x.rect.x + x.rect.w, toilet.x + toilet.w) - Math.max(x.rect.x, toilet.x));
+      const oy = Math.max(0, Math.min(x.rect.y + x.rect.h, toilet.y + toilet.h) - Math.max(x.rect.y, toilet.y));
+      expect(ox * oy).toBeLessThanOrEqual(0.1 * x.rect.w * x.rect.h);
+    }
+  });
   it("reports when the room cannot hold the requested quantity", () => {
     // Only ~1 m of floor depth is visible: eight 1 m planters cannot all stand on it without overlapping.
     const tiny = geometryFromLines({ W: 640, H: 480, floorY: 440, horizonY: 300, cameraHeightCm: 140 });

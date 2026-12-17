@@ -192,7 +192,7 @@ export async function depthMap(room: Buffer, W: number, H: number): Promise<Floa
 }
 
 /** Bump when the analysis changes: cached results from an older analysis are then recomputed. */
-const GEOMETRY_VERSION = 1;
+const GEOMETRY_VERSION = 2;
 
 /**
  * Room analysis, cached per room photo + render size (storage/room-analysis). The same photo always gives the same
@@ -231,7 +231,7 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
   let named: RoomObstacle[] = [];
   if (opts.detectObjects !== false) {
     try {
-      const dets = await detect(room, ["door", "window", "sofa", "armchair", "table", "cabinet", "bed", "television", "rug"], 0.3);
+      const dets = await detect(room, ["door", "window", "sofa", "armchair", "table", "cabinet", "bed", "television", "rug", "toilet", "sink", "bathtub", "desk", "chair", "shelf"], 0.3);
       named = dets.filter((d) => !/rug/.test(d.label)).map((d) => ({ label: d.label, x: d.box.xmin, y: d.box.ymin, w: d.box.xmax - d.box.xmin, h: d.box.ymax - d.box.ymin, source: "detector" as const }));
     } catch {
       warnings.push("object detector unavailable — doors/windows not detected");

@@ -144,6 +144,8 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
   const doors = g.obstacles.filter((o) => /door/.test(o.label));
   const furniture = g.obstacles.filter((o) => !/door|window/.test(o.label) && o.y + o.h > g.floorY);
   const windows = g.obstacles.filter((o) => /window/.test(o.label));
+  // Fixtures and furniture already in the photo (toilet, sink, desk, shelf …): wall pieces are not hung across them.
+  const wallBlockers = g.obstacles.filter((o) => !/door|window/.test(o.label));
   // Existing furniture → floor footprints (cm) from the bottom edge of their image box.
   const furnitureFootprints = furniture.map((o) => {
     const bottom = Math.min(g.H - 1, o.y + o.h);
@@ -252,6 +254,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
         }
         if (inst.mount === "wall") {
           if ([...windows, ...doors].some((o) => rectOverlap(inst.rect, o) > 0.15 * inst.rect.w * inst.rect.h)) pen += 30;
+          if (wallBlockers.some((o) => rectOverlap(inst.rect, o) > 0.1 * inst.rect.w * inst.rect.h)) pen += 50;
           if (placed.some((p) => p.inst.mount === "wall" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 60;
         }
         if (inst.mount === "ceiling" && placed.some((p) => p.inst.mount === "ceiling" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 40;
