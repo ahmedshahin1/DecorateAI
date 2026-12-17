@@ -99,6 +99,10 @@ export type MeshQuality = { silhouetteIoU: number; colourDelta: number; reasons:
 
 /** Pieces whose catalog width is their main size (wide, low); the rest are fitted by height. */
 const FIT_WIDTH = new Set(["coffee_table", "dining_table", "console", "counter", "bench", "rug"]);
+/** Scale reference for image-to-3D. Wide, low pieces (W ≥ 1.5 H: basins, vessel sinks) are photographed from
+ *  above, which shortens their apparent height but never their width — the width is the reliable measure. */
+export const fitBy = (role: string, dims: { w: number | null; h: number | null }): "width" | "height" =>
+  FIT_WIDTH.has(role) || (!!dims.w && !!dims.h && dims.w >= 1.5 * dims.h) ? "width" : "height";
 /** Usually round in plan: an unknown depth equals the width (diameter). */
 const ROUND = new Set(["side_table", "planter", "floor_lamp", "table_lamp", "pendant_light", "lighting", "decor", "fountain"]);
 const MATERIAL: Record<string, { roughness: number; metalness: number }> = {
@@ -223,7 +227,7 @@ async function engineCall(path: string, body: unknown): Promise<unknown> {
 
 async function build(c: Candidate, png: Buffer, dims: ProductMesh["dimsCm"], mat: { roughness: number; metalness: number }, role: string): Promise<Built> {
   const j = (c.strategy === "triposr"
-    ? await engineCall("/reconstruct3d", { image_b64: png.toString("base64"), dims_cm: { w: dims.w, h: dims.h, d: dims.d }, fit: FIT_WIDTH.has(role) ? "width" : "height", method: "triposr", mc_resolution: 192, texture_size: 1024, ...mat })
+    ? await engineCall("/reconstruct3d", { image_b64: png.toString("base64"), dims_cm: { w: dims.w, h: dims.h, d: dims.d }, fit: fitBy(role, dims), method: "triposr", mc_resolution: 192, texture_size: 1024, ...mat })
     : await engineCall("/mesh3d/build", { image_b64: png.toString("base64"), strategy: c.strategy, dims_cm: { w: dims.w, h: dims.h, d: dims.d }, params: c.params, ...mat })) as { glb_b64: string; input_b64: string; texture_b64: string; stats: MeshStats };
   return { glb: Buffer.from(j.glb_b64, "base64"), stats: j.stats, texture: Buffer.from(j.texture_b64, "base64"), input: Buffer.from(j.input_b64, "base64") };
 }
