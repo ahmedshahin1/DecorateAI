@@ -184,6 +184,59 @@ async function carryOver(input: { productId: string; urls?: string[]; sourceUrl:
   return { mesh: fromRow(row), glb };
 }
 
+/**
+ * Removes detached specks from a cut-out (pieces under 1 % of the mask, e.g. what is left of a faucet or a stem next
+ * to the product) and trims it to what remains. Larger separate parts are kept — they may belong to the product.
+ */
+export async function dropSpecks(png: Buffer): Promise<{ png: Buffer; removed: number }> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height, n = W * H;
+  const lab = new Int32Array(n).fill(-1);
+  const sizes: number[] = [];
+  const stack: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (lab[i] !== -1 || data[i * 4 + 3]! <= 127) continue;
+    const id = sizes.length;
+    let sz = 0;
+    lab[i] = id;
+    stack.push(i);
+    while (stack.length) {
+      const p = stack.pop()!;
+      sz++;
+      const x = p % W, y = (p - x) / W;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if ((dx || dy) && xx >= 0 && yy >= 0 && xx < W && yy < H) {
+            const q = yy * W + xx;
+            if (lab[q] === -1 && data[q * 4 + 3]! > 127) {
+              lab[q] = id;
+              stack.push(q);
+            }
+          }
+        }
+    }
+    sizes.push(sz);
+  }
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const drop = new Set(sizes.flatMap((sz, id) => (sz < 0.01 * total ? [id] : [])));
+  if (!drop.size || drop.size === sizes.length) return { png, removed: 0 };
+  const out = Buffer.from(data);
+  for (let i = 0; i < n; i++) if (lab[i]! >= 0 && drop.has(lab[i]!)) out[i * 4 + 3] = 0;
+  // faint pixels (alpha ≤ 127) next to removed specks would survive the trim: clear every pixel outside kept parts' box
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let i = 0; i < n; i++)
+    if (lab[i]! >= 0 && !drop.has(lab[i]!)) {
+      const x = i % W, y = (i - x) / W;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  const cropped = await sharp(out, { raw: { width: W, height: H, channels: 4 } }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }).png().toBuffer();
+  return { png: cropped, removed: drop.size };
+}
+
 /** Catalog size used to normalise the mesh (cm). Unknown depth of a round piece = its width (diameter). */
 export function meshDims(role: string, dims: Dims): ProductMesh["dimsCm"] {
   const w = dims.widthCm ?? null, h = dims.heightCm ?? null;
@@ -366,10 +419,15 @@ export async function getProductMesh(input: {
   // The photo models are done: their memory (several GB with the edge model) is returned before the engine builds.
   await Promise.all([releaseModel("sam"), releaseModel("detector"), releaseEdgeModel()]);
   const usable = refs.filter((r) => !r.excluded);
-  const pool: { png: Buffer; url: string; rank: number; why: string[]; hiddenBottom: boolean }[] = usable.slice(0, 3).map((r, i) => ({
-    png: r.png, url: r.asset.sourceUrl, rank: i + 1, why: r.why,
-    hiddenBottom: (r.asset.hidden?.occluders ?? []).some((o) => o.y + o.h >= r.asset.heightPx * 0.9) || (r.asset.hidden?.cutSides ?? []).includes("bottom"),
-  }));
+  const pool: { png: Buffer; url: string; rank: number; why: string[]; hiddenBottom: boolean }[] = [];
+  for (const [i, r] of usable.slice(0, 3).entries()) {
+    // Leftover specks of a neighbour (a faucet, a stem) widen the outline's box and spoil the size and silhouette.
+    const clean = await dropSpecks(r.png);
+    pool.push({
+      png: clean.png, url: r.asset.sourceUrl, rank: i + 1, why: clean.removed ? [...r.why, `${clean.removed} detached speck(s) removed from the cut-out`] : r.why,
+      hiddenBottom: (r.asset.hidden?.occluders ?? []).some((o) => o.y + o.h >= r.asset.heightPx * 0.9) || (r.asset.hidden?.cutSides ?? []).includes("bottom"),
+    });
+  }
   if (!pool.length) pool.push({ png: input.isolatedPng ?? input.refPng, url: input.sourceUrl, rank: 1, why: ["validated cut-out from the asset library"], hiddenBottom: false });
   const attempts: MeshAttempt[] = refs.filter((r) => r.excluded).map((r) => ({ photo: r.asset.sourceUrl, strategy: "-", params: {}, shapeClass: "-", status: "needs_review" as MeshStatus, reasons: [r.excluded!], seconds: 0, photoRank: 0, why: "photo not used" }));
 
