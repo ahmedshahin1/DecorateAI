@@ -233,7 +233,8 @@ def probe(png: bytes) -> dict[str, Any]:
     quad = np.array([[xs[np.argmin(s)], ys[np.argmin(s)]], [xs[np.argmax(d)], ys[np.argmax(d)]], [xs[np.argmax(s)], ys[np.argmax(s)]], [xs[np.argmin(d)], ys[np.argmin(d)]]], float)
     qx, qy = quad[:, 0], quad[:, 1]
     quad_area = 0.5 * abs(np.dot(qx, np.roll(qy, 1)) - np.dot(qy, np.roll(qx, 1)))
-    quad_fill = float(a.sum() / max(1.0, quad_area))
+    # interior holes (white motifs of an artwork lost to the cut-out) do not make a rectangle less rectangular
+    quad_fill = float(ndimage.binary_fill_holes(a).sum() / max(1.0, quad_area))
     # verticality of the outer edges (frontal box): share of rows whose edges stay within 3 % of the median edges
     vert = float(np.mean((np.abs(left[ok] - np.nanmedian(left)) < 0.03 * W) & (np.abs(right[ok] - np.nanmedian(right)) < 0.03 * W)))
     b_top = top_ellipse(a)
@@ -566,7 +567,7 @@ def _triplanar_uv(V: np.ndarray, F: np.ndarray, size: tuple[float, float, float]
     return Vu[first], inv.reshape(-1)[Fu], UV[first]
 
 
-def hull(png: bytes, *, dims_cm: dict[str, float | None], depth_cm: float, fourfold: bool, opening: bool = False, res: int = 120,
+def hull(png: bytes, *, dims_cm: dict[str, float | None], depth_cm: float, fourfold: bool, opening: bool = False, fill_holes: bool = False, res: int = 120,
          roughness: float = 0.8, metalness: float = 0.0) -> dict[str, Any]:
     from skimage import measure
     from skimage.transform import resize
@@ -583,6 +584,9 @@ def hull(png: bytes, *, dims_cm: dict[str, float | None], depth_cm: float, fourf
     nx = max(8, int(round(res * Wc / Hc)))
     nz = max(4, int(round(res * Dc / Hc)))
     front = resize(a.astype(float), (ny, nx), order=1, anti_aliasing=True) > 0.5
+    if fill_holes:
+        # a wall piece is one solid plate: light motifs or a bright mirror glass dropped by the cut-out are not holes
+        front = ndimage.binary_fill_holes(front)
     # Side silhouette: unknown from a front photo — a straight prism (each row as deep as the catalog depth). A
     # square-plan piece (fourfold) reuses the front view as the side texture only; its outline is not copied, so a
     # one-sided step in the front never turns into an overhang on every side.

@@ -206,7 +206,7 @@ class MeshBuildRequest(BaseModel):
 
 _BUILD_PARAMS = {
     "revolve": {"side", "sweep", "hollow", "scale_by", "delight_strength"},
-    "hull": {"depth_cm", "fourfold", "opening"},
+    "hull": {"depth_cm", "fourfold", "opening", "fill_holes"},
     "panel": {"thickness_cm"},
     "slab_table": set(),
     "round_table": {"legs"},
