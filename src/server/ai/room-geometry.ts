@@ -22,6 +22,11 @@
  *   5. Sanity checks (back-wall width 1.8–11 m) adjust implausible scales and lower confidence.
  */
 import sharp from "sharp";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { env as appEnv } from "@/config/env";
 import { detect } from "./detect";
 import { depthModel, tf } from "./vision-models";
 
@@ -186,7 +191,35 @@ export async function depthMap(room: Buffer, W: number, H: number): Promise<Floa
   }
 }
 
+/** Bump when the analysis changes: cached results from an older analysis are then recomputed. */
+const GEOMETRY_VERSION = 1;
+
+/**
+ * Room analysis, cached per room photo + render size (storage/room-analysis). The same photo always gives the same
+ * result, so a re-render or a second design for the same room skips the depth model and the detector.
+ */
 export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; height: number }, opts: { detectObjects?: boolean } = {}): Promise<RoomGeometry> {
+  const dir = resolve(appEnv().STORAGE_DIR, "room-analysis");
+  const key = createHash("sha1").update(roomJpeg).update(`${size.width}x${size.height}|${opts.detectObjects !== false}|v${GEOMETRY_VERSION}`).digest("hex");
+  const file = join(dir, `${key}.json`);
+  if (existsSync(file)) {
+    try {
+      const j = JSON.parse(await readFile(file, "utf8")) as RoomGeometry & { floorMask: string };
+      return { ...j, floorMask: new Uint8Array(Buffer.from(j.floorMask, "base64")) };
+    } catch {
+      /* unreadable cache entry: recompute */
+    }
+  }
+  const g = await analyzeRoomUncached(roomJpeg, size, opts);
+  // Results that relied on a missing model are not cached, so they are recomputed once the model is available.
+  if (!g.warnings.some((w) => /unavailable/.test(w))) {
+    mkdirSync(dir, { recursive: true });
+    await writeFile(file, JSON.stringify({ ...g, floorMask: Buffer.from(g.floorMask).toString("base64") }));
+  }
+  return g;
+}
+
+async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; height: number }, opts: { detectObjects?: boolean } = {}): Promise<RoomGeometry> {
   const W = size.width, H = size.height;
   const room = await sharp(roomJpeg).rotate().resize(W, H, { fit: "cover" }).jpeg({ quality: 92 }).toBuffer();
   const warnings: string[] = [];
