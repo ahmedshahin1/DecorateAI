@@ -2,6 +2,14 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 12 (2026-12-17): core quality sprint.** Regression set 36 products: 16 → 20 validator passes (14 → 18
+after visual inspection). Rooms: cached/prepared re-render 2–5 s; cold time is mesh building. Details, tables and known
+false passes: `docs/STATUS.md` (update 12). Tools: `scripts/eval-reconstruction.ts`, `eval-compare.ts`, `eval-rooms.ts`,
+`eval-rooms-compare.ts` (room photos in `storage/eval/rooms`, not in git).
+**Next:** reconstruction cut-outs are the main failure source (part of the product lost, neighbours or wall included):
+detect background inside the mask (Vogue, Tuscan Console, Lithos reflections); room scale without a door or ceiling
+(bathroom); window detection for wall pieces; test on a GPU PC.
+
 **Done in update 11 (2026-12-14): packaged-app testing + fixes.** The packaged app is tested with
 `scripts/desktop-e2e.mjs` (Linux package under Xvfb here; the real Windows installer in CI job `e2e-windows`). Desktop
 process layout now: Electron main (window, IPC, PGlite, offscreen 3-D renderer) + children web server

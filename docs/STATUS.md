@@ -1,4 +1,42 @@
-# Status — 2026-12-14 (update 11, version 0.3.0)
+# Status — 2026-12-17 (update 12, version 0.3.0)
+
+## Update 12 — core quality and performance sprint (measured against Build 49)
+**Product reconstruction, 36-product regression set** (`scripts/eval-reconstruction.ts`, causes `scripts/eval-causes.ts`,
+compare `scripts/eval-compare.ts baseline final`; CPU, same machine, validation thresholds unchanged):
+
+| | validator pass | ready | approximate | needs review | no photo | pass after visual inspection |
+|---|---|---|---|---|---|---|
+| Build 49 | 16/36 (44 %) | 12 | 4 | 17 | 3 | 14 (Stoneza: cylinder from a backdrop cut-out; Peblora: broken ring) |
+| now | 20/36 (56 %) | 17 | 3 | 15 | 1 | 18 (Vogue: wall patches in the cut-out; Peblora unchanged) |
+
+Repaired: Bolder, Ravora (camera angle solved from the outline), Tuscan Wall Mirror + Tuscan Console mirror (shaped wall
+panel instead of a cropped rectangle), Vogue (flawed, see above). Stoneza now fails honestly. Still failing (16): size off
+the catalog / photo disagrees (Pompei, Strata Planter, Octopia, Pearla, Cava, Petra, Botanical Sink, Cascaro, Ashtray),
+part hidden or lost in the cut-out (Serapeum, Seashell, Anthill, Stoneza, Lyra, Suma), no validated photo (Bultaa).
+The 90 % target is **not** reached.
+
+Changes: detached-speck removal on reconstruction cut-outs; revolve solves the camera angle from the outline when the
+rim ellipse agrees; wall pieces that are not rectangles get their own outline as a solid plate; consoles/counters are
+never revolved; validated meshes are carried over across pipeline updates only when the old mesh's cut-out matches
+today's cut-out of the same photo (mask IoU ≥ 0.9) and the catalog size is unchanged; room analysis cached per photo.
+
+**Rooms** (`scripts/eval-rooms.ts`, `scripts/eval-rooms-compare.ts`; living room, bathroom, office; real SFD products,
+CSV prices; unauthorized products 0 in every run):
+
+| room | Build 49 lines / units | now lines / units | run 1 → run 2 (s), Build 49 | now, assets prepared |
+|---|---|---|---|---|
+| living (7 lines, 9 units, EGP 95,886) | 5/7, 7/9 | 4/7, 6/9 | 304 → 3.7 | 4.3 → 2.0 |
+| bathroom (5 lines, 6 units, EGP 32,341) | 2/5, 3/6 | 3/5, 4/6 | 4.1 → 3.0 | 3.3 → 2.4 |
+| office (6 lines, 7 units, EGP 84,536) | 5/6, 6/7 | 6/6, 7/7 | 379 → 3.7 | 4.2 → 2.7 |
+
+Living lost the Stoneza false pass; bathroom gained the mirror and the wall light is no longer hung on the cistern (wall
+cells nearer than the wall in the depth map are avoided); the office console renders as an approximate box built from a
+wrong cut-out (legs and wall, top missing) — visually wrong, should be reviewed in 3-D Assets. A cold room is dominated
+by building the products' meshes (≈10–100 s each on CPU once the cut-outs exist; 2–8 min per room); a re-render or a
+new design with prepared products takes 2–5 s. Bathroom scale is off (no ceiling or door visible: the back wall is put at
+~4.7 m), so pieces render too small there; wall pieces can still land on a window the detector misses (office).
+GPU not measured (no GPU here); the engine uses CUDA automatically when the cu124 runtime is installed. The 5.7 GB
+refinement pack is used only by the explicit 2D Preview mode, not by 3-D renders; not evaluated here.
 
 ## Update 11 — packaged-app testing and the fixes it found
 Tested the **installed/packaged app** itself with `scripts/desktop-e2e.mjs` (Playwright driving the real Electron
