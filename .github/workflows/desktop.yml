@@ -2,6 +2,11 @@ name: Desktop apps
 # Builds the desktop installers on GitHub's free runners and publishes them as a GitHub Release.
 on:
   workflow_dispatch:
+    inputs:
+      make_latest:
+        description: "Publish as the latest release (only if the packaged Windows test passes). Use only for a build that is demonstrably better than the current latest."
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
     branches: ["claude/**", "main"]
@@ -136,9 +141,10 @@ jobs:
           # Every build gets its own tag (v<version>-build.<run>), so earlier releases stay downloadable (rollback).
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}-build.{1}', steps.ver.outputs.version, github.run_number) }}
           name: Decorate AI desktop ${{ github.ref_type == 'tag' && github.ref_name || format('{0} (build {1})', steps.ver.outputs.version, github.run_number) }}
-          # Only a build whose packaged Windows test passed becomes "latest"; anything else is a pre-release.
-          make_latest: ${{ needs.e2e-windows.result == 'success' }}
-          prerelease: ${{ needs.e2e-windows.result != 'success' }}
+          # Every automatic build is a pre-release. "Latest" is a decision: a manual run with make_latest, and only when the
+          # packaged Windows test passed — so work in progress never replaces the verified release.
+          make_latest: ${{ needs.e2e-windows.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.make_latest == true }}
+          prerelease: ${{ !(needs.e2e-windows.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.make_latest == true) }}
           body: |
             Decorate AI ${{ steps.ver.outputs.version }} — standalone desktop prototype. Everything runs on your computer: no API keys, no paid services, room photos stay on this PC.
 
