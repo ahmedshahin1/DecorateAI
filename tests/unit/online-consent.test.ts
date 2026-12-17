@@ -5,13 +5,22 @@ const setting = { value: {} as { allowed?: boolean } };
 vi.mock("@/server/services/app-settings", () => ({ getSetting: async () => setting.value }));
 
 describe("online AI consent (desktop)", () => {
+  // These tests are about the live provider choice: pin it, whatever the runner sets (CI runs with AI_MODE=mock).
+  const saved = { AI_MODE: process.env.AI_MODE, IMAGE_PROVIDER: process.env.IMAGE_PROVIDER, LLM_MODE: process.env.LLM_MODE };
   beforeEach(() => {
     vi.resetModules();
     process.env.DECORATE_DESKTOP = "1";
+    process.env.AI_MODE = "auto";
+    process.env.IMAGE_PROVIDER = "auto";
+    process.env.LLM_MODE = "auto";
     setting.value = {};
   });
   afterEach(() => {
     delete process.env.DECORATE_DESKTOP;
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   });
 
   it("is off by default: rules planner and the local engine only", async () => {
