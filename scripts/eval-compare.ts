@@ -6,11 +6,14 @@ import "@/config/load-env";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { env } from "@/config/env";
+import { causeOf } from "./eval-causes";
 
 type Row = { id: string; name: string; role: string; status: string; strategy: string | null; seconds: number; reference: string | null; causes: string[]; reasons: string[]; attempts: number; timings?: Record<string, number> };
 const [a, b] = process.argv.slice(2);
 const load = (l: string) => (JSON.parse(readFileSync(resolve(env().STORAGE_DIR, "eval", `${l}.json`), "utf8")) as { results: Row[] }).results;
-const A = load(a!), B = load(b!);
+// causes are re-derived from the stored reasons, so both runs use the same (current) grouping
+const regroup = (rs: Row[]) => rs.map((r) => ({ ...r, causes: [...new Set(r.reasons.map(causeOf))] }));
+const A = regroup(load(a!)), B = regroup(load(b!));
 const ok = (r?: Row) => !!r && (r.status === "ready" || r.status === "approximate");
 const stages = (rs: Row[]) => ({
   products: rs.length,
