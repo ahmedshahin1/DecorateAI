@@ -148,6 +148,42 @@ export function roundHint(role: string, name: string): boolean {
   return ["floor_lamp", "table_lamp", "pendant_light"].includes(role);
 }
 
+/**
+ * After a pipeline update, a mesh that passed validation in an earlier version (ready / approximate, not rejected by
+ * the user) is reused instead of rebuilt — if it was built from a photo the product still has and for the same
+ * catalog size. It is copied into the current version (same files) with a note; needs_review / failed rows are not
+ * carried over, so those products are reconstructed with the new pipeline.
+ */
+async function carryOver(input: { productId: string; urls?: string[]; sourceUrl: string; log?: (m: string) => void; name: string }, vk: string, dims: ProductMesh["dimsCm"]) {
+  const old = await q1<Row & { id: string; pipeline_version: number; dims_cm: { w: number | null; h: number | null; d: number | null } | null }>(
+    `select * from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version < $3 and status in ('ready','approximate')
+        and mesh_path is not null and (review_decision is null or review_decision <> 'rejected')
+      order by pipeline_version desc limit 1`,
+    [input.productId, vk, MESH_PIPELINE_VERSION],
+  );
+  if (!old?.mesh_path) return null;
+  const photos = new Set([input.sourceUrl, ...(input.urls ?? [])]);
+  if (!photos.has(old.source_url)) return null;
+  const same = (a: number | null | undefined, b: number | null | undefined) => (a == null && b == null) || (a != null && b != null && Math.abs(a - b) <= 0.5);
+  if (!old.dims_cm || !same(old.dims_cm.w, dims.w) || !same(old.dims_cm.h, dims.h) || !same(old.dims_cm.d, dims.d)) return null;
+  const glb = await getFile(old.mesh_path).catch(() => null);
+  if (!glb) return null;
+  const note = `${old.status} — validated with pipeline v${old.pipeline_version}, reused (same photo, same catalog size)`;
+  await q(
+    `insert into product_meshes(product_id, variant_key, pipeline_version, source_url, source_hash, status, mesh_path, texture_path, input_path, views_path, dims_cm, stats, quality,
+        method, confidence, variant_label, shape_class, strategy, attempts, stage_message, review_decision, review_note, reviewed_at, build_seconds)
+     select product_id, variant_key, $2, source_url, source_hash, status, mesh_path, texture_path, input_path, views_path, dims_cm, stats, quality,
+        method, confidence, variant_label, shape_class, strategy, attempts, $3, review_decision, review_note, reviewed_at, build_seconds
+       from product_meshes where id=$1
+     on conflict (product_id, variant_key, pipeline_version) do nothing`,
+    [old.id, MESH_PIPELINE_VERSION, note],
+  );
+  const row = await q1<Row>("select * from product_meshes where product_id=$1 and variant_key=$2 and pipeline_version=$3", [input.productId, vk, MESH_PIPELINE_VERSION]);
+  if (!row) return null;
+  input.log?.(`${input.name}: ${note}`);
+  return { mesh: fromRow(row), glb };
+}
+
 /** Catalog size used to normalise the mesh (cm). Unknown depth of a round piece = its width (diameter). */
 export function meshDims(role: string, dims: Dims): ProductMesh["dimsCm"] {
   const w = dims.widthCm ?? null, h = dims.heightCm ?? null;
@@ -296,8 +332,12 @@ export async function getProductMesh(input: {
     const m = fromRow(existing);
     return { mesh: m, glb: isRenderable(m) && m.meshPath ? await getFile(m.meshPath) : null };
   }
-  const t0 = Date.now();
   const dims = meshDims(input.role, input.dims);
+  if (!existing && !input.force && !input.retry) {
+    const carried = await carryOver(input, vk, dims);
+    if (carried) return carried;
+  }
+  const t0 = Date.now();
   const stage = async (status: MeshStatus, msg: string) => {
     input.log?.(`${input.name}: ${msg}`);
     await q(
