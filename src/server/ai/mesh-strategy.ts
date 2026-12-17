@@ -29,6 +29,7 @@ export type Tolerance = { w: number; h: number; d: number; iou: number };
 
 const TABLES = new Set(["coffee_table", "side_table", "dining_table", "console", "counter", "bench"]);
 const LAMPS = new Set(["floor_lamp", "table_lamp", "pendant_light"]);
+const LONG_PLAN = new Set(["console", "counter"]);
 const CONTAINERS = /planter|pot\b|pots\b|vase|bowl|urn|basin|jar/i;
 const ROUND_NAME = /round|globe|sphere|cone|conic|column|cylind|drum|dome|ball|torch|vase|circular|barrel|disc|disk|orb|pillar/i;
 const BOX_NAME = /square|rect|cube|box|geometr|block|slab|panel|frame|shelf|cabinet|trough/i;
@@ -55,6 +56,12 @@ export function shapeClass(input: { role: string; name: string; variantLabel?: s
   const boxEvidence: string[] = [];
   if (boxName) boxEvidence.push("name describes a rectangular form");
   if (labels.some(planLabel)) boxEvidence.push("catalog size given as W × L (rectangular plan)");
+  // A console or counter stands against a wall with a long, shallow plan: it is never a body of revolution, however
+  // symmetric its front looks (two pillar legs read as one drum).
+  if (LONG_PLAN.has(input.role)) {
+    boxEvidence.push(`${input.role}: a long, shallow plan against the wall`);
+    roundEvidence.length = 0;
+  }
   if (roundEvidence.length && !boxEvidence.length) {
     // A round claim needs a photo that does not contradict it: strongly asymmetric silhouettes go to image-to-3D
     // unless the asymmetry is one-sided (occlusion), which revolution handles from the clean half.

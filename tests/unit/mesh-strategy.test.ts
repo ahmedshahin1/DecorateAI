@@ -36,6 +36,11 @@ describe("shapeClass", () => {
     expect(shapeClass({ role: "planter", name: "Geometra Planter Pots", variantLabel: "W 50cm L 50cm H 75cm", probe: probe() }).cls).toBe("box");
     expect(shapeClass({ role: "coffee_table", name: "Atlas Table", variantLabel: "W 100cm L 100cm H 50cm", probe: probe({ legs: 0.6 }) }).cls).toBe("table_slab");
   });
+  it("never revolves a console or counter, however symmetric its front (two pillar legs are not a drum)", () => {
+    const pillars = probe({ top_ellipse_ratio: 0.1, legs: 0.5 });
+    expect(shapeClass({ role: "console", name: "Tuscan Console", variantLabel: "Console: W 120cm H 90cm", probe: pillars }).cls).toBe("table_slab");
+    expect(shapeClass({ role: "console", name: "Pillar Console", variantLabel: "W 120cm H 90cm", probe: probe({ top_ellipse_ratio: 0.1 }) }).cls).toBe("box");
+  });
   it("falls back to learned image-to-3D without a shape prior", () => {
     expect(shapeClass({ role: "decor", name: "Ripple Sculpture", probe: probe({ mirror: 0.7, agree: 0.5 }) }).cls).toBe("organic");
   });
