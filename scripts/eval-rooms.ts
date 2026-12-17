@@ -13,7 +13,7 @@ import "@/config/load-env";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { q, q1 } from "@/server/db";
+import { q1 } from "@/server/db";
 import { getFile } from "@/lib/storage";
 import { processRoomUpload } from "@/server/services/uploads";
 import { createVersion, type ItemRow } from "@/server/services/designs";
