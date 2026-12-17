@@ -29,6 +29,8 @@ import { render3d, renderProductViews } from "@/server/render3d/engine";
 import { postJson } from "./local-engine";
 import { checkDims, planStrategies, shapeClass, TOLERANCE, type Candidate, type Probe, type ShapeClass } from "./mesh-strategy";
 import { getReconstructionRefs, type RefCandidate } from "./product-assets";
+import { releaseEdgeModel } from "./cutout";
+import { releaseModel } from "./vision-models";
 
 export const MESH_PIPELINE_VERSION = 7;
 
@@ -316,6 +318,8 @@ export async function getProductMesh(input: {
       input.log?.(`${input.name}: photo ranking failed (${(e as Error).message.slice(0, 100)}) — using the validated cut-out`);
     }
   }
+  // The photo models are done: their memory (several GB with the edge model) is returned before the engine builds.
+  await Promise.all([releaseModel("sam"), releaseModel("detector"), releaseEdgeModel()]);
   const usable = refs.filter((r) => !r.excluded);
   const pool: { png: Buffer; url: string; rank: number; why: string[]; hiddenBottom: boolean }[] = usable.slice(0, 3).map((r, i) => ({
     png: r.png, url: r.asset.sourceUrl, rank: i + 1, why: r.why,

@@ -126,6 +126,17 @@ export function keepMainObject(mask: Buffer, size: number) {
   }
 }
 
+/** Frees the edge model now (it is otherwise kept until a minute idle): called before the 3-D builds. */
+export async function releaseEdgeModel() {
+  const p = sessionPromise;
+  sessionPromise = null;
+  try {
+    await (await p)?.release?.();
+  } catch {
+    /* already released */
+  }
+}
+
 let idleTimer: NodeJS.Timeout | null = null;
 /** Frees the model (~1–2 GB) after a minute without work, so the PC stays responsive. */
 function scheduleRelease() {
