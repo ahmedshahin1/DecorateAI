@@ -173,26 +173,28 @@ def top_ellipse(a: np.ndarray, from_bottom: bool = False) -> float:
     return float(k)
 
 
-def ellipse_fit(a: np.ndarray, b: float, from_bottom: bool = False, tol: float = 0.03) -> bool:
-    """Does the outline's end follow a half-ellipse of semi-minor axis b? Row half-widths vs a·sqrt(1 - (1 - t/b)²),
-    RMS residual relative to the semi-major axis a ≤ tol."""
+def fit_ellipse_b(a: np.ndarray, k: float, from_bottom: bool = False, tol: float = 0.03) -> float:
+    """Semi-minor axis of the half-ellipse that best follows the outline's end, or 0 when none fits within tol.
+    top_ellipse() stops where the width reaches 98.5 % of full, which an exact ellipse does at 0.83·b — so the true b
+    lies between k and ~1.3·k. The rows 1..k are fitted against each candidate b (RMS of the row half-widths vs the ellipse, relative to its semi-major axis)."""
     m = a[::-1] if from_bottom else a
     rows = np.flatnonzero(m.any(1))
-    if not len(rows) or b < 3:
-        return False
+    n = int(round(k))
+    if not len(rows) or n < 3 or rows[0] + n >= m.shape[0]:
+        return 0.0
     y0 = rows[0]
-    k = int(round(b))
-    hw = []
-    for t in range(1, k + 1):
-        nz = np.flatnonzero(m[y0 + t])
-        hw.append((nz[-1] - nz[0] + 1) / 2 if len(nz) else 0.0)
-    hw = np.array(hw)
+    hw = np.array([(nz[-1] - nz[0] + 1) / 2 if len(nz) else 0.0 for nz in (np.flatnonzero(m[y0 + t]) for t in range(1, n + 1))])
     ax = float(hw.max())
     if ax <= 0:
-        return False
-    t = np.arange(1, k + 1, dtype=float)
-    model = ax * np.sqrt(np.clip(1 - (1 - t / b) ** 2, 0, 1))
-    return float(np.sqrt(np.mean((hw - model) ** 2))) / ax <= tol
+        return 0.0
+    t = np.arange(1, n + 1, dtype=float)
+    best_b, best = 0.0, float("inf")
+    for b in np.linspace(k, 1.35 * k, 36):
+        model = ax * np.sqrt(np.clip(1 - (1 - t / b) ** 2, 0, 1))
+        e = float(np.sqrt(np.mean((hw - model) ** 2))) / ax
+        if e < best:
+            best_b, best = float(b), e
+    return best_b if best <= tol else 0.0
 
 
 def probe(png: bytes) -> dict[str, Any]:
@@ -251,10 +253,12 @@ def probe(png: bytes) -> dict[str, Any]:
 # ----------------------------------------------------------------------------------------------------------------
 # Surface of revolution
 # ----------------------------------------------------------------------------------------------------------------
-def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto", sweep: int = 360, hollow: bool = False, scale_by: str = "height",
+def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto", sweep: int = 360, hollow: bool = False, scale_by: str = "height", bottom_hidden: bool = False, inner_depth_cm: float | None = None,
             segments: int = 96, max_rings: int = 200, roughness: float = 0.75, metalness: float = 0.0, delight_strength: float = 0.8) -> dict[str, Any]:
     """scale_by: "height" (the silhouette spans the catalog height) or "diameter" (the photo hides the bottom or top:
-    the catalog diameter sets the scale and the hidden end is extended to the catalog height, reported as assumed)."""
+    the catalog diameter sets the scale and the hidden end is extended to the catalog height, reported as assumed).
+    bottom_hidden: the reference analysis found the bottom occluded or cut (then even a curved lower edge — soil, a
+    neighbour's outline — may be extended); otherwise only a straight cut-off bottom is."""
     t0 = time.time()
     rgb0, a = load_cutout(png)
     rgb, dl = delight(rgb0, a, delight_strength)
@@ -268,10 +272,26 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     # A deep "ellipse" (> 12 % of the height) is trusted only when the outline really follows an ellipse: a ragged rim
     # (rough stone) also reads as one, and removing it would make the profile look truncated (then a non-existent
     # hidden bottom would be extended).
-    if b_top > 0.12 * H and not (b_top <= 0.4 * H and ellipse_fit(a, b_top)):
-        b_top = 0.0
-    if b_bot > 0.12 * H and not (b_bot <= 0.4 * H and ellipse_fit(a, b_bot, from_bottom=True)):
-        b_bot = 0.0
+    # The fit also refines b (the 98.5 %-width row sits at 0.83·b of an exact ellipse).
+    rough_rim = False
+    if b_top > 0.12 * H:
+        fitted = fit_ellipse_b(a, b_top)
+        rough_rim = not fitted
+        b_top = fitted if fitted <= 0.4 * H else 0.0
+    if b_bot > 0.12 * H:
+        b_bot = fit_ellipse_b(a, b_bot, from_bottom=True)
+        b_bot = b_bot if b_bot <= 0.4 * H else 0.0
+    if rough_rim and b_bot:
+        # A rim too ragged to fit, but a clean base curve: the base gives the camera angle (b/a = sin e) and the rim's
+        # depth follows from it — trimming only the base would leave the profile too short (a hidden bottom invented).
+        hw = np.nan_to_num((right - left) / 2)
+        r_base_px = float(hw[max(0, H - 1 - int(round(b_bot)))])
+        sin_b = b_bot / max(1.0, r_base_px)
+        if 0.1 < sin_b <= 0.6:
+            b_top = float(hw[: max(2, H // 3)].max()) * sin_b
+            notes.append(f"rim too ragged to fit — camera angle {math.degrees(math.asin(sin_b)):.0f}° from the base curve")
+        else:
+            b_bot = 0.0
     y_top, y_bot = int(round(b_top)), H - 1 - int(round(b_bot))
     # Axis from the upper rows (rims are rarely occluded); per-row radius from the cleaner side.
     centres = (left + right) / 2
@@ -351,6 +371,10 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
         vis = hpx * s / cos_e
         if vis > target["h"] * 1.08:
             raise ValueError(f"visible part ({vis:.0f} cm) is taller than the catalog height ({target['h']:.0f} cm) at the catalog diameter")
+        if vis < target["h"] * 0.98 and b_bot and not bottom_hidden:
+            # A curved bottom edge is the base itself, seen from above: nothing is hidden, the photo simply disagrees
+            # with the catalog proportions (extending it would invent a part of the product).
+            raise ValueError(f"the base is visible in the photo (curved bottom edge) — visible height {vis:.0f} cm vs catalog {target['h']:.0f} cm: the photo's proportions disagree with the catalog size")
         if vis < target["h"] * 0.98:
             # extend the bottom with the trend of the lowest 12 % of the visible profile (clamped), texture = last row
             extra_px = (target["h"] - vis) / s * cos_e
@@ -423,6 +447,7 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     else:  # half-round wall piece: front half only, flat back on z = 0
         th = np.linspace(-math.pi / 2, math.pi / 2, segments // 2 + 1)
     n, S = len(rows), len(th)
+    col_low = np.where(a.any(0), H - 1 - np.argmax(a[::-1], 0), 0).astype(float)  # lowest outline row per column
     V = np.zeros((n * S, 3))
     UV = np.zeros((n * S, 2))
     for k in range(n):
@@ -448,7 +473,15 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
             x_nat = np.where(hidden, 2 * c_row - x_nat, x_nat)
         u = x_nat / (W - 1)
         UV[k * S : (k + 1) * S, 0] = np.clip(u, 0, 1)
-        UV[k * S : (k + 1) * S, 1] = 1 - rk / (H - 1)
+        # seen from above, a ring's front lies below its centre line by r·sin e·cos θ: sample it there, or the wall
+        # takes the colours of the inside seen through the opening (the back mirrors the front)
+        # (never past the outline's lowest pixel in that column: a missed base ellipse already puts those rows low)
+        if sin_e > 0.05 and rows[k] <= H - 1:
+            xc = np.clip(np.round(x_nat).astype(int), 0, W - 1)
+            rv = np.clip(np.minimum(rk + radius[k] * sin_e * np.abs(np.cos(th)), col_low[xc]), rk, H - 1)
+        else:
+            rv = rk
+        UV[k * S : (k + 1) * S, 1] = 1 - rv / (H - 1)
     F = []
     for k in range(n - 1):
         for j in range(S - 1):
@@ -476,7 +509,7 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
     if hollow and sweep == 360 and radius[0] > 2:
         # Container: keep the opening. Wall thickness ~6 % of the rim radius (≥ 1.2 cm); inner wall to 80 % depth.
         wall = max(1.2, 0.06 * rc[0])
-        depth = 0.8 * ys[0]
+        depth = 0.8 * ys[0] if not inner_depth_cm else min(0.8 * ys[0], float(inner_depth_cm))
         inner_n = 24
         iy = np.linspace(ys[0], ys[0] - depth, inner_n)
         ir = np.clip(np.interp(iy, ys[::-1], rc[::-1]) - wall, 0.5, None)
@@ -498,10 +531,20 @@ def revolve(png: bytes, *, dims_cm: dict[str, float | None], side: str = "auto",
         UVl.append((0.999, 0.999))
         last = base + (inner_n - 1) * S
         for j in range(S - 1):
-            F.append((c, last + j + 1, last + j))
-        rim = rgb[max(0, y_top) : y_top + 3, int(cx)].mean(0) if y_top + 3 < H else rgb[0, int(cx)]
+            F.append((c, last + j, last + j + 1))  # inner floor faces up (into the opening)
+        # Inside colour: what the photo shows through the opening (inside the rim ellipse), else a darkened rim.
+        # (trimesh UVs have v = 0 at the image bottom, so (0.999, 0.999) is the image's top-right corner.)
+        inside = np.zeros_like(a)
+        if b_top >= 3:
+            yy, xx = np.mgrid[0:H, 0:W]
+            inside = (((xx - cx) / max(1.0, 0.85 * r_rim)) ** 2 + ((yy - y_top) / (0.85 * b_top)) ** 2 <= 1) & a
+        if inside.sum() >= 50:
+            inner_rgb = np.median(rgb[inside], 0)
+            notes.append("inside colour taken from the opening visible in the photo")
+        else:
+            inner_rgb = (rgb[max(0, y_top) : y_top + 3, int(cx)].mean(0) if y_top + 3 < H else rgb[0, int(cx)]) * 0.35
         rgb = rgb.copy()
-        rgb[-3:, -3:] = rim * 0.35
+        rgb[:3, -3:] = inner_rgb
         notes.append(f"hollow container: opening kept (wall {wall:.1f} cm, inner depth {depth:.0f} cm — assumed)")
     else:
         if radius[0] > 0.5:

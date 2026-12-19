@@ -30,7 +30,7 @@ export type Tolerance = { w: number; h: number; d: number; iou: number };
 const TABLES = new Set(["coffee_table", "side_table", "dining_table", "console", "counter", "bench"]);
 const LAMPS = new Set(["floor_lamp", "table_lamp", "pendant_light"]);
 const LONG_PLAN = new Set(["console", "counter"]);
-const CONTAINERS = /planter|pot\b|pots\b|vase|bowl|urn|basin|jar/i;
+const CONTAINERS = /planter|pot\b|pots\b|vase|bowl|urn|basin|jar|sink/i;
 const ROUND_NAME = /round|globe|sphere|cone|conic|column|cylind|drum|dome|ball|torch|vase|circular|barrel|disc|disk|orb|pillar/i;
 const BOX_NAME = /square|rect|cube|box|geometr|block|slab|panel|frame|shelf|cabinet|trough/i;
 
@@ -97,6 +97,8 @@ export const TOLERANCE: Record<ShapeClass, Tolerance> = {
 export function planStrategies(cls: ShapeClass, ctx: { role: string; name: string; dims: Dims; probe?: Probe | null; hiddenBottom?: boolean }): Candidate[] {
   const { dims, probe } = ctx;
   const container = ctx.role === "planter" || CONTAINERS.test(ctx.name);
+  // a wash basin's bowl is shallow even on a tall pedestal: inner depth capped at 15 cm (assumed, reported)
+  const vessel = { hollow: container, ...(container && (ctx.role === "sink" || /\bsink\b/i.test(ctx.name)) ? { inner_depth_cm: 15 } : {}) };
   const out: Candidate[] = [];
   const triposr: Candidate = { strategy: "triposr", params: {}, approximate: false, why: "learned image-to-3D (unseen sides inferred), repaired and validated" };
   if (cls === "round") {
@@ -108,8 +110,8 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
       if (seen < expected * 0.9) truncated = true;
     }
     if (truncated && dims.widthCm && dims.heightCm)
-      out.push({ strategy: "revolve", params: { hollow: container, scale_by: "diameter" }, approximate: true, why: "round; one end hidden in the photo → catalog diameter as scale, hidden end extended" });
-    out.push({ strategy: "revolve", params: { hollow: container, scale_by: "height" }, approximate: false, why: "round: surface of revolution from the silhouette at the catalog height" });
+      out.push({ strategy: "revolve", params: { ...vessel, scale_by: "diameter", bottom_hidden: !!ctx.hiddenBottom }, approximate: true, why: "round; one end hidden in the photo → catalog diameter as scale, hidden end extended" });
+    out.push({ strategy: "revolve", params: { ...vessel, scale_by: "height" }, approximate: false, why: "round: surface of revolution from the silhouette at the catalog height" });
     out.push(triposr);
     // A round TABLE is a top on legs or a pedestal: a solid of revolution of its photo outline fills the space under
     // the top, and a photo from above turns the top surface into "height". Built first, at the catalog D × H.
@@ -140,9 +142,9 @@ export function planStrategies(cls: ShapeClass, ctx: { role: string; name: strin
   } else {
     // A visible rim ellipse means a round plan even when a neighbour in front breaks the mirror symmetry (revolution
     // rebuilds from the unoccluded half): tried first. A symmetric outline alone: revolution after image-to-3D.
-    if (probe && probe.top_ellipse_ratio > 0.05) out.push({ strategy: "revolve", params: { hollow: container }, approximate: false, why: "round rim visible in the photo: revolution from the unoccluded half" });
+    if (probe && probe.top_ellipse_ratio > 0.05) out.push({ strategy: "revolve", params: { ...vessel }, approximate: false, why: "round rim visible in the photo: revolution from the unoccluded half" });
     out.push(triposr);
-    if (probe && probe.top_ellipse_ratio <= 0.05 && probe.symmetry.half_profiles_agree >= 0.85) out.push({ strategy: "revolve", params: { hollow: container }, approximate: false, why: "symmetric silhouette: revolution as alternative" });
+    if (probe && probe.top_ellipse_ratio <= 0.05 && probe.symmetry.half_profiles_agree >= 0.85) out.push({ strategy: "revolve", params: { ...vessel }, approximate: false, why: "symmetric silhouette: revolution as alternative" });
   }
   return out;
 }

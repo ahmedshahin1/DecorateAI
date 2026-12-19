@@ -63,7 +63,17 @@ describe("planStrategies", () => {
   it("round with a hidden end scales by the catalog diameter and is approximate", () => {
     // catalog H/W = 80/60 = 1.33, photo shows only 0.9 → the bottom is hidden
     const c = planStrategies("round", { role: "planter", name: "Alabaster Planter Pots", dims: dims(60, 80, 60), probe: probe({ W: 300, H: 270 }) });
-    expect(c[0]).toMatchObject({ strategy: "revolve", approximate: true, params: { scale_by: "diameter", hollow: true } });
+    expect(c[0]).toMatchObject({ strategy: "revolve", approximate: true, params: { scale_by: "diameter", hollow: true, bottom_hidden: false } });
+    // the engine may extend a curved (visible) base only when the reference analysis found the bottom occluded
+    const hid = planStrategies("round", { role: "planter", name: "Alabaster Planter Pots", dims: dims(60, 80, 60), probe: probe({ W: 300, H: 270 }), hiddenBottom: true });
+    expect(hid[0]!.params.bottom_hidden).toBe(true);
+  });
+  it("sinks are open vessels with a shallow basin, even on a tall pedestal", () => {
+    const c = planStrategies("round", { role: "sink", name: "Ravora Stone Sink", dims: dims(40, 90, 40), probe: probe({ W: 200, H: 450 }) });
+    const rev = c.filter((x) => x.strategy === "revolve");
+    expect(rev.length).toBeGreaterThan(0);
+    for (const x of rev) expect(x.params).toMatchObject({ hollow: true, inner_depth_cm: 15 });
+    expect(planStrategies("round", { role: "planter", name: "Capri Botanical Pot", dims: dims(40, 60, 40) })[0]!.params.inner_depth_cm).toBeUndefined();
   });
   it("box: prism at the catalog size, square plans fourfold, containers open", () => {
     const c = planStrategies("box", { role: "planter", name: "Geometra Planter Pots", dims: dims(50, 75, 50) });

@@ -2,6 +2,10 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 13 (2026-12-19): round vessels.** 21/36 validator passes (20 after visual inspection); see STATUS
+update 13. Next: Octopia (cut-out notch in the top), Pompei/Pearla (TripoSR size), the cut-out gaps (Seashell, Anthill,
+Stoneza, Lyra), and catalog-vs-photo disagreements to report to the merchant (Cava, Strata Side Table, Petra).
+
 **Done in update 12 (2026-12-17): core quality sprint.** Regression set 36 products: 16 → 20 validator passes (14 → 18
 after visual inspection). Rooms: cached/prepared re-render 2–5 s; cold time is mesh building. Details, tables and known
 false passes: `docs/STATUS.md` (update 12). Tools: `scripts/eval-reconstruction.ts`, `eval-compare.ts`, `eval-rooms.ts`,

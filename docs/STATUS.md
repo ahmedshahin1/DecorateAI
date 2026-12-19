@@ -1,4 +1,18 @@
-# Status — 2026-12-17 (update 12, version 0.3.0)
+# Status — 2026-12-19 (update 13, version 0.3.0)
+
+## Update 13 — round vessels (same 36-product set, thresholds unchanged)
+`scripts/eval-compare.ts final u13`: **21/36 validator passes** (18 ready, 3 approximate; was 20/36). Repaired: Cascaro
+Sink, Botanical Sink (the rim ellipse of a photo taken from above is now fitted instead of read at the 98.5 %-width row,
+which sits at 0.83·b — clean rims were rejected and the camera angle never solved). Removed a false pass: Strata Side
+Table was "approximate" by inventing a 14 cm "hidden" bottom although the photo shows the whole piece (catalog D 30 ×
+H 50 does not match the photo); the hidden-end extension now needs a straight cut-off bottom or the reference analysis'
+occlusion evidence — a curved visible base is refused ("photo's proportions disagree with the catalog size"). Petra
+fails for the same reason. Also fixed in every hollow piece: the inner floor faced down (a hole seen from above), the
+inside colour sampled the photo's corner instead of the opening; elevated photos texture each ring from where its front
+really is (the outer wall no longer shows the inside seen through the opening); sinks are open vessels with a 15 cm basin
+(assumed, reported). Visually checked: all revolve passes. Pass after inspection: 20 (Peblora, Vogue as before).
+Still failing (15): Pompei, Strata Planter, Octopia, Pearla, Cava, Petra, Strata Side Table, Ashtray (size/proportions);
+Serapeum, Seashell, Anthill, Stoneza, Lyra, Suma (hidden part / cut-out gap); Bultaa (no photo). 90 % not reached.
 
 ## Update 12 — core quality and performance sprint (measured against Build 49)
 **Product reconstruction, 36-product regression set** (`scripts/eval-reconstruction.ts`, causes `scripts/eval-causes.ts`,
