@@ -5,7 +5,8 @@
  * desktop bridge (validated IPC); nothing here runs shell commands.
  */
 import { useCallback, useEffect, useState } from "react";
-import { desktop, mb, type AiStatus } from "@/lib/desktop";
+import { mb, type AiStatus } from "@/lib/desktop";
+import { useEngineApi, type EngineApi } from "@/lib/engine-api";
 
 const T = {
   en: {
@@ -30,8 +31,8 @@ const T = {
   },
 };
 type Srv = { onlineAI?: boolean; quality: string; catalog: string; storage: { root: string; folders: { name: string; bytes: number }[] }; outdatedBuilds: number; version: string | null };
-type Metrics = Awaited<ReturnType<NonNullable<ReturnType<typeof desktop>>["metrics"]>>;
-type Info = Awaited<ReturnType<NonNullable<ReturnType<typeof desktop>>["info"]>>;
+type Metrics = Awaited<ReturnType<EngineApi["metrics"]>>;
+type Info = Awaited<ReturnType<EngineApi["info"]>>;
 
 export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar"; theme: string; isOwner: boolean }) {
   const t = T[locale];
@@ -41,7 +42,7 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
   const [info, setInfo] = useState<Info | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const d = typeof window !== "undefined" ? desktop() : null;
+  const d = useEngineApi();
   const loadSrv = useCallback(
     () =>
       fetch("/api/settings")
@@ -55,7 +56,7 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
   );
   useEffect(() => void loadSrv(), [loadSrv]);
   useEffect(() => {
-    const dd = desktop();
+    const dd = d;
     if (!dd) return;
     void dd.info().then(setInfo).catch(() => {});
     const tick = () => {
@@ -65,7 +66,7 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
     tick();
     const i = setInterval(tick, 2000);
     return () => clearInterval(i);
-  }, []);
+  }, [d]);
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
     setMsg(null);
@@ -176,8 +177,8 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
         </div>
         {d && (
           <div className="mt-3 flex gap-2">
-            <button className="btn btn-ghost btn-sm" onClick={() => void d.openDataFolder()}>{t.openData}</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => void d.openLogFile()}>{t.openLog}</button>
+            {d.isDesktop && <button className="btn btn-ghost btn-sm" onClick={() => void d.openDataFolder()}>{t.openData}</button>}
+            {d.isDesktop && <button className="btn btn-ghost btn-sm" onClick={() => void d.openLogFile()}>{t.openLog}</button>}
           </div>
         )}
       </section>

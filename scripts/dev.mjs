@@ -8,6 +8,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
+import { join } from "node:path";
 
 const procs = [];
 const run = (name, cmd) => {
@@ -55,13 +56,18 @@ if ((check.stdout || "").trim() === "0") {
   spawnSync("pnpm catalog:import:sfd-egp", { shell: true, stdio: "inherit", env: process.env });
 }
 
+// Like the desktop app: the first account on this computer is its owner (Settings, local AI engine, 3-D Assets).
+spawnSync(`node -e "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL||'postgres://postgres:postgres@127.0.0.1:54329/postgres'});c.connect().then(()=>c.query('update profiles set is_platform_admin=true where id=(select id from profiles order by created_at limit 1) and not exists (select 1 from profiles where is_platform_admin)')).then(()=>c.end())"`, { shell: true, stdio: "inherit", env: process.env });
+
 run("web", "pnpm dev:web");
 run("worker", "pnpm worker:dev");
 
 // Free local image engine: start it if `pnpm ai:setup` was done (or LOCAL_AI_PYTHON is set).
 import("node:fs").then(({ existsSync }) => {
   const py = process.env.LOCAL_AI_PYTHON || [".data/ai-venv/Scripts/python.exe", ".data/ai-venv/bin/python"].find((p) => existsSync(p));
-  if (py) {
+  // The web app manages its own engine (Settings → Local AI engine, installed by the in-app setup); this older
+  // `pnpm ai:setup` engine is started only when that one is not installed.
+  if (py && !existsSync(join(process.env.LOCAL_AI_DATA_DIR || ".data", "ai-runtime/state.json"))) {
     const p = spawn(`"${py}" local-ai/server.py`, { shell: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HF_HUB_OFFLINE: "1" } });
     const tag = (d) => d.toString().split(/\r?\n/).filter(Boolean).forEach((l) => console.log(`[local-ai] ${l}`));
     p.stdout.on("data", tag);
@@ -69,6 +75,6 @@ import("node:fs").then(({ existsSync }) => {
     procs.push(p);
     console.log("[dev] local image engine starting on http://127.0.0.1:7861 (first load takes ~1 minute)");
   } else {
-    console.log("[dev] tip: run `pnpm ai:setup` once to enable the free, unlimited local image engine");
+    console.log("[dev] local AI engine: set it up once in the app (Settings → Local AI engine → Open setup); it then starts with the app");
   }
 });

@@ -48,9 +48,30 @@ describe("online AI consent (desktop)", () => {
     expect(r.getTextProvider()).toBeNull();
   });
 
-  it("the website (not desktop) keeps its configured providers", async () => {
+  it("the website is also off by default (owner consent needed)", async () => {
     delete process.env.DECORATE_DESKTOP;
+    delete process.env.ONLINE_AI;
+    setting.value = {};
+    const r = await import("@/server/ai/registry");
+    await r.syncOnlineConsent();
+    expect(r.onlineAIAllowed()).toBe(false);
+  });
+
+  it("a hosted website operator can turn it on with ONLINE_AI=on", async () => {
+    delete process.env.DECORATE_DESKTOP;
+    process.env.ONLINE_AI = "on";
     const r = await import("@/server/ai/registry");
     expect(r.onlineAIAllowed()).toBe(true);
+    delete process.env.ONLINE_AI;
+  });
+
+  it("ONLINE_AI=on does not override the desktop app's consent", async () => {
+    process.env.DECORATE_DESKTOP = "1";
+    process.env.ONLINE_AI = "on";
+    setting.value = {};
+    const r = await import("@/server/ai/registry");
+    await r.syncOnlineConsent();
+    expect(r.onlineAIAllowed()).toBe(false);
+    delete process.env.ONLINE_AI;
   });
 });

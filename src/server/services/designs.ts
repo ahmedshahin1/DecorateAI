@@ -107,7 +107,7 @@ export async function createVersion(input: {
        values ($1,$2,$3,'ready',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning *`,
       [
         input.roomId, input.parentId, n, input.imageStatus, input.changeSummary.slice(0, 300), input.prompt, JSON.stringify(input.brief ?? null), JSON.stringify(input.plan ?? null),
-        input.sourceImageId, input.imagePath, JSON.stringify(input.imageMeta ?? null), JSON.stringify(validation), JSON.stringify(input.warnings.slice(0, 20)),
+        input.sourceImageId, input.imagePath, input.imageMeta == null ? null : JSON.stringify(input.imageMeta), JSON.stringify(validation), JSON.stringify(input.warnings.slice(0, 20)),
         budget.subtotal_minor, input.currency, input.budgetMinor, input.userId,
       ],
     );

@@ -40,23 +40,24 @@ pnpm dev
 Open http://localhost:3000. The first run creates the local database and imports the real catalog
 (~1 minute). Sign up, create a project, upload a room photo, and describe your design.
 
-### Real AI — free, already on
+### Local AI engine — set up inside the app (no terminal)
 
-Out of the box (`IMAGE_PROVIDER=auto`, `LLM_MODE=auto`) the app uses only free services, in this order:
+The first account you create on this computer becomes the owner. Open **Setup** (or **Settings → Local AI
+engine**) and press **Install**: the app downloads a pinned Python runtime, locked packages and the free models,
+checks every file's SHA-256, and starts the engine on 127.0.0.1 only. Next time, `pnpm dev` starts it by itself.
+If a 3-D render cannot run, the workspace says exactly why and offers **Start local engine**, **Restart engine**,
+**Repair AI installation** and **Retry render**, plus a copyable **Render diagnostics** panel (no photos or paths).
 
-| Step | Free provider | Needs |
-| --- | --- | --- |
-| Planner / chat | Pollinations text API | nothing (keyless) — rules engine as backup |
-| Image 1 | FLUX.1 Kontext on Hugging Face (edits your room photo) | nothing; a free HF token adds daily quota |
-| Image 2 | Qwen-Image-Edit on Hugging Face | same |
-| Image 3 | **Local engine on your PC** (LCM-Dreamshaper + ControlNet, keeps walls/windows/doors) | one-time `pnpm ai:setup` (Python 3.10–3.13, ~5 GB) |
-| Image 4 | Pollinations keyless text-to-image (room photo not used; labelled) | nothing |
+The 3-D renderer uses a Chromium already on the computer — Microsoft Edge (built into Windows) or Google Chrome —
+so nothing else has to be installed.
 
-If one service is busy or out of free quota, the next one is used automatically. **Recommended:** run
-`pnpm ai:setup` once — the local engine has no limits and works offline (≈1 min per image on CPU,
-a few seconds on an NVIDIA GPU). Optional free keys (never enable billing): `HF_TOKEN`
-(huggingface.co/settings/tokens, "read"), `POLLINATIONS_API_KEY` (enter.pollinations.ai), or a Gemini
-key as `LLM_*` (aistudio.google.com) — see `.env.example`.
+### Online AI — off by default
+
+Nothing is sent to an online AI service until the owner turns **Online AI** on in Settings. The planner then
+uses rules plus the local engine only. When enabled, only free services are used (Pollinations text API, FLUX.1
+Kontext / Qwen-Image-Edit on Hugging Face Spaces). A hosted website operator can force it on with
+`ONLINE_AI=on`. Optional free keys (never enable billing): `HF_TOKEN`, `POLLINATIONS_API_KEY`, or a Gemini key as
+`LLM_*` — see `.env.example`.
 
 ## Commands
 
@@ -65,7 +66,7 @@ key as `LLM_*` (aistudio.google.com) — see `.env.example`.
 | `pnpm dev` | DB + migrations + first-run import + web (3000) + worker |
 | `pnpm db:start` / `pnpm db:migrate` / `pnpm db:reset` | Local Postgres (PGlite) control |
 | `pnpm worker:dev` | Generation worker only |
-| `pnpm ai:setup` / `pnpm ai:local` | One-time install / start of the free local image engine |
+| `pnpm ai:setup` / `pnpm ai:local` | Older terminal install / start of the engine (the in-app Setup replaces it) |
 | `pnpm catalog:import:sfd` | Re-sync the Shaheen Farouk Designs catalog (USD, from the store) |
 | `pnpm catalog:import:sfd-egp` | Apply the official EGP price list (`catalog-data/…/price-list-egp.csv`) |
 | `pnpm catalog:import:prices <file.csv> --currency EGP` | Import any merchant price-list CSV |

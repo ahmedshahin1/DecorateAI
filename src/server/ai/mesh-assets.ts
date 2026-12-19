@@ -113,15 +113,18 @@ const MATERIAL: Record<string, { roughness: number; metalness: number }> = {
 
 const host = () => new URL(env().LOCAL_AI_URL).hostname;
 
-export async function engine3dStatus(): Promise<{ ok: boolean; device: string | null; reason?: string }> {
+export type EngineCode = "ok" | "not_running" | "outdated" | "unhealthy";
+/** The engine's own /health answer decides readiness — a running Python process alone does not. */
+export async function engine3dStatus(): Promise<{ ok: boolean; device: string | null; reason?: string; code: EngineCode; url: string }> {
+  const url = env().LOCAL_AI_URL;
   try {
-    const r = await safeFetch(`${env().LOCAL_AI_URL}/health`, { allowHttpHosts: [host()], timeoutMs: 2500 });
-    if (!r.ok) return { ok: false, device: null, reason: `engine HTTP ${r.status}` };
-    const j = (await r.json()) as { device?: string; reconstruct3d?: boolean };
-    if (!j.reconstruct3d) return { ok: false, device: j.device ?? null, reason: "the local AI engine is an older version without 3-D reconstruction (Settings → Local AI engine → Repair)" };
-    return { ok: true, device: j.device ?? null };
+    const r = await safeFetch(`${url}/health`, { allowHttpHosts: [host()], timeoutMs: 2500 });
+    if (!r.ok) return { ok: false, device: null, reason: `the local AI engine answered HTTP ${r.status} to its health check`, code: "unhealthy", url };
+    const j = (await r.json()) as { device?: string; reconstruct3d?: boolean; mesh_strategies?: boolean };
+    if (!j.reconstruct3d) return { ok: false, device: j.device ?? null, reason: "the local AI engine is an older version without 3-D reconstruction — repair it", code: "outdated", url };
+    return { ok: true, device: j.device ?? null, code: "ok", url };
   } catch {
-    return { ok: false, device: null, reason: "the local AI engine is not running (Settings → Local AI engine → Start, or finish Setup)" };
+    return { ok: false, device: null, reason: "the local AI engine is not running", code: "not_running", url };
   }
 }
 

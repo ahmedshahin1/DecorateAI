@@ -7,7 +7,7 @@
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { Browser, Page } from "playwright-core";
 
 export type Vec3 = [number, number, number];
@@ -71,6 +71,7 @@ export const renderBackendName = () => (backend() ? "electron" : "chromium");
 const ORIGIN = "http://render3d.local";
 
 let browserP: Promise<Browser> | null = null;
+let launchedWith: string | null = null;
 let idle: NodeJS.Timeout | null = null;
 
 async function browser(): Promise<Browser> {
@@ -80,17 +81,31 @@ async function browser(): Promise<Browser> {
       // Candidates: explicit path, Playwright's own browser, then common system installs.
       const candidates = [process.env.RENDER3D_CHROMIUM_PATH, process.env.PW_CHROMIUM_PATH, undefined, "/opt/pw-browsers/chromium_headless_shell", "/opt/pw-browsers/chromium", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"];
       let last: Error | null = null;
+      const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
       for (const exe of [...new Set(candidates)]) {
         if (exe !== undefined && !exe) continue;
         if (exe && !existsSync(exe)) continue;
         try {
-          return await chromium.launch({ executablePath: exe, headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+          const b = await chromium.launch({ executablePath: exe, headless: true, args });
+          launchedWith = exe ? basename(exe) : "Playwright Chromium";
+          return b;
         } catch (e) {
           last = e as Error;
         }
       }
+      // A source checkout (pnpm dev) has no Playwright browser download: use the Chromium-based browser the PC already
+      // has — Microsoft Edge ships with every Windows 10/11, Chrome is common on macOS/Linux. Nothing is installed.
+      for (const channel of ["msedge", "chrome", "chromium"]) {
+        try {
+          const b = await chromium.launch({ channel, headless: true, args });
+          launchedWith = `system ${channel === "msedge" ? "Microsoft Edge" : channel === "chrome" ? "Google Chrome" : "Chromium"}`;
+          return b;
+        } catch (e) {
+          last ??= e as Error;
+        }
+      }
       browserP = null;
-      throw new Error(`3-D renderer unavailable: Chromium could not start (${last?.message.split("\n")[0] ?? "not found"}). Set RENDER3D_CHROMIUM_PATH.`);
+      throw new Error(`Chromium renderer could not start: no Chromium, Microsoft Edge or Google Chrome was found or it failed to launch (${last?.message.split("\n")[0] ?? "not found"}). Install Microsoft Edge or Google Chrome, or set RENDER3D_CHROMIUM_PATH.`);
     })();
   }
   return browserP;
@@ -200,3 +215,27 @@ export async function renderProductViews(glb: Buffer, size = 512): Promise<{ nam
 }
 
 export const _paths = { THREE_DIR, RENDERER_JS, join };
+
+/**
+ * Readiness of the 3-D renderer, checked by actually rendering a tiny empty scene (browser start, three.js modules,
+ * WebGL context). A success is remembered for 10 minutes; a failure is re-checked on every call.
+ */
+let readyAt = 0;
+export async function rendererStatus(): Promise<{ ok: boolean; backend: string; detail: string | null; reason?: string }> {
+  const name = backend() ? "Electron (offscreen Chromium)" : "headless Chromium";
+  if (Date.now() - readyAt < 600_000) return { ok: true, backend: name, detail: launchedWith };
+  if (!existsSync(RENDERER_JS)) return { ok: false, backend: name, detail: null, reason: `renderer script missing (${RENDERER_JS})` };
+  if (!existsSync(join(THREE_DIR, "build", "three.module.js"))) return { ok: false, backend: name, detail: null, reason: `three.js modules missing (${THREE_DIR})` };
+  try {
+    const r = await Promise.race([
+      render3d({ width: 8, height: 8, camera: { kind: "orbit", azimuthDeg: 0, elevationDeg: 0 }, instances: [], meshes: {} }),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("no answer within 90 s")), 90_000)),
+    ]);
+    if (!r.image.length) throw new Error("empty test image");
+    readyAt = Date.now();
+    return { ok: true, backend: name, detail: launchedWith };
+  } catch (e) {
+    const m = (e as Error).message.split("\n")[0]!.slice(0, 240);
+    return { ok: false, backend: name, detail: launchedWith, reason: /webgl/i.test(m) ? `WebGL could not be initialised (${m})` : m };
+  }
+}

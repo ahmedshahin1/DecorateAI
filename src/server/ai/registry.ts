@@ -19,18 +19,19 @@ import { FailoverImageProvider, HfSpaceEditProvider, KNOWN_SPACES, LocalDiffusio
 import type { ImageProvider, TextAIProvider } from "./types";
 
 /*
- * Desktop app: room photos and project text stay on this computer unless the owner turns on "Online AI" in Settings
- * (off by default). While it is off, the planner is the local rules engine (or an LLM_BASE_URL on this computer) and
- * the only image provider is the local engine. The website keeps its configured providers.
+ * Room photos and project text stay on this computer unless the owner turns on "Online AI" in Settings (off by
+ * default) — in the desktop app and in a source checkout alike. While it is off, the planner is the local rules engine
+ * (or an LLM_BASE_URL on this computer) and the only image provider is the local engine. A hosted website whose
+ * operator wants the free online services sets ONLINE_AI=on.
  */
 let onlineConsent = false;
-const isDesktop = () => process.env.DECORATE_DESKTOP === "1";
+const operatorOn = () => process.env.ONLINE_AI === "on" && process.env.DECORATE_DESKTOP !== "1";
 export function onlineAIAllowed(): boolean {
-  return !isDesktop() || onlineConsent;
+  return operatorOn() || onlineConsent;
 }
 /** Reads the owner's choice (app_settings "online_ai"); call before choosing providers in a request or job. */
 export async function syncOnlineConsent(): Promise<boolean> {
-  if (!isDesktop()) return true;
+  if (operatorOn()) return true;
   const { getSetting } = await import("@/server/services/app-settings");
   onlineConsent = (await getSetting<{ allowed?: boolean }>("online_ai", {})).allowed === true;
   return onlineConsent;

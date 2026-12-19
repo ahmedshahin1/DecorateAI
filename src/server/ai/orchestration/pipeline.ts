@@ -19,6 +19,7 @@ import { releaseModel } from "../vision-models";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
 import { engine3dStatus, getProductMesh, RENDERABLE } from "../mesh-assets";
+import { rendererStatus } from "@/server/render3d/engine";
 import { aabb, buildScene, renderRoom3d, type SceneInstance, type SceneMesh } from "@/server/render3d/room-scene";
 import { assetVariant, fitsRoom, productSemantics } from "@/server/catalog/product-semantics";
 import { env } from "@/config/env";
@@ -278,8 +279,55 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
 /** Stage G: render a version's image from its saved items. */
 export type RenderStyle = "products";
 
+/** Why a render could not be produced (shown in the app with its recovery action). */
+export type RenderErrorKind =
+  | "engine_not_running" | "engine_outdated" | "renderer_unavailable" | "disabled" | "no_room_photo" | "no_products"
+  | "no_product_photos" | "no_valid_meshes" | "render_failed" | "empty_scene" | "persist_failed";
+/** One selected product's fate in a render: shown in the picture, approximate, or left out with the exact reason. */
+export type ProductOutcome = { item_id: string; product_id: string | null; name: string; quantity: number; placed: number; status: "rendered" | "approximate" | "excluded"; stage: string; reason?: string };
+export class RenderFailure extends Error {
+  constructor(readonly kind: RenderErrorKind, message: string, readonly stage: string, readonly action: string, readonly products?: ProductOutcome[]) {
+    super(message);
+  }
+}
 /** A requested 3-D render could not be produced. Never replaced by a 2-D picture (that is a separate, explicit mode). */
-export class Render3dUnavailable extends Error {}
+export class Render3dUnavailable extends RenderFailure {}
+
+/** Non-private facts about one render attempt (no photos, paths or credentials) — the app's "Render diagnostics". */
+export type RenderDiagnostics = {
+  job_id: string; version_id: string; mode: "3d" | "2d_preview"; stage: string; started_at: string; elapsed_ms: number | null;
+  engine: { ok: boolean; device: string | null; code: string; reason?: string } | null;
+  renderer: { ok: boolean; backend: string; detail: string | null; reason?: string } | null;
+  selected: number; with_photo: number; valid_meshes: number; rejected: number; rendered_instances: number;
+  kind?: RenderErrorKind; reason?: string; action?: string; products: ProductOutcome[];
+};
+function newDiagnostics(job: JobRow, versionId: string, mode: "3d" | "2d_preview", selected: number): RenderDiagnostics & { t0: number } {
+  return { job_id: job.id, version_id: versionId, mode, stage: "start", started_at: new Date().toISOString(), elapsed_ms: null, engine: null, renderer: null, selected, with_photo: 0, valid_meshes: 0, rejected: 0, rendered_instances: 0, products: [], t0: Date.now() };
+}
+const publicDiag = (d: RenderDiagnostics & { t0?: number }): RenderDiagnostics => {
+  const { t0, ...rest } = d;
+  return { ...rest, elapsed_ms: t0 ? Date.now() - t0 : rest.elapsed_ms };
+};
+/** image_meta may hold JSON null from older versions: merge into an object either way. */
+const META_OBJ = "(case when jsonb_typeof(image_meta) = 'object' then image_meta else '{}'::jsonb end)";
+
+async function saveRenderFailure(versionId: string, diag: RenderDiagnostics & { t0: number }, e: unknown): Promise<Record<string, unknown>> {
+  const f = e instanceof RenderFailure
+    ? e
+    : new RenderFailure("render_failed", `unexpected error during “${diag.stage}”: ${((e as Error)?.message ?? String(e)).slice(0, 300)}`, diag.stage, "Press Render again. If it fails again, copy the render diagnostics below and send them to support.");
+  Object.assign(diag, { kind: f.kind, reason: f.message, action: f.action, stage: f.stage });
+  if (f.products?.length) diag.products = f.products;
+  diag.rejected = diag.products.filter((p) => p.status === "excluded").length;
+  const pub = publicDiag(diag);
+  const prev = await q1<{ warnings: string[] | null }>("select warnings from design_versions where id=$1", [versionId]);
+  const kept = (prev?.warnings ?? []).filter((w) => !RENDER_WARNING.test(w));
+  const msg = `No render: ${f.message}. No 2-D picture was substituted. ${f.action}`;
+  const renderError = { kind: f.kind, reason: f.message, action: f.action, stage: f.stage, products: pub.products, at: new Date().toISOString() };
+  await q(`update design_versions set image_status='failed', image_meta = ${META_OBJ} || $3::jsonb, warnings=$2::jsonb where id=$1`, [
+    versionId, JSON.stringify([...kept, msg]), JSON.stringify({ render_error: renderError, render_diagnostics: pub }),
+  ]);
+  return { image: "not_rendered", reason: f.message, kind: f.kind, render3d: false, refund: true };
+}
 
 /** Positions the user set in the interactive 3-D editor, per product (one entry per physical piece). */
 export type SceneEdits = { instances: { productId: string; position: { x: number; y: number; z: number }; rotationY: number; support?: string }[]; savedAt?: string };
@@ -331,33 +379,18 @@ export async function renderVersion(job: JobRow, versionId: string, style: Rende
     return { role: it.design_role ?? "decor item", name: it.name_snapshot, materials: a?.materials ?? [], colors: a?.colors ?? [], size: it.variant_label_snapshot, placement: it.placement };
   });
   const size = renderSize(image?.width, image?.height);
-  // Default: the merchant's REAL product photos placed into the room photo (see compose.ts).
-  if (style === "products" && image && items.length && !provider.info.isMock) {
-    let unavailable: string | null = null;
-    const done = await renderWithRealProducts(job, versionId, version.version_number, items, image.storage_path, size, provider, { roomType: brief.room_type ?? "living_room", style: (brief.styles ?? []).join(", ") || "modern", mode }).catch(async (e) => {
-      if (e instanceof Render3dUnavailable) {
-        unavailable = e.message;
-        return null;
-      }
-      await q("update design_versions set warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`Real-product render failed (${(e as Error).message.slice(0, 120)}).`])]);
-      return null;
-    });
-    if (unavailable) {
-      // The design (products, quantities, prices) is kept; only the picture is missing, with the exact reason.
-      const prev = await q1<{ warnings: string[] | null }>("select warnings from design_versions where id=$1", [versionId]);
-      const kept = (prev?.warnings ?? []).filter((w) => !RENDER_WARNING.test(w));
-      const msg = `No render: 3-D render not available — ${unavailable}. No 2-D picture was substituted. Open Settings → Local AI engine to start or repair it, then press Render again (or choose “2D Preview” explicitly).`;
-      await q("update design_versions set image_status='failed', image_meta = coalesce(image_meta,'{}'::jsonb) || $3::jsonb, warnings=$2::jsonb where id=$1", [versionId, JSON.stringify([...kept, msg]), JSON.stringify({ render_error: { kind: "3d_unavailable", reason: unavailable, at: new Date().toISOString() } })]);
-      return { image: "not_rendered", reason: unavailable, render3d: false, refund: true };
+  // Default: the catalog products, rebuilt as validated 3-D models and rendered into the room photo. Every way this can
+  // fail ends in a structured reason (kind, stage, per-product outcomes, recovery action) saved with the version —
+  // never a bare "failed", never a silently substituted 2-D picture.
+  if (style === "products" && !provider.info.isMock) {
+    const diag = newDiagnostics(job, versionId, mode, items.length);
+    try {
+      if (!image) throw new RenderFailure("no_room_photo", "the design has no room photo", "input", "Upload a room photo, then render again.");
+      if (!items.length) throw new RenderFailure("no_products", "no products are selected", "input", "Add products from the catalog, then render again.");
+      return await renderWithRealProducts(job, versionId, version.version_number, items, image.storage_path, size, provider, { roomType: brief.room_type ?? "living_room", style: (brief.styles ?? []).join(", ") || "modern", mode }, diag);
+    } catch (e) {
+      return saveRenderFailure(versionId, diag, e);
     }
-    if (done) return done;
-  }
-  // Catalog-only rule: a real render may show the merchant's catalog products and nothing else. The former
-  // "AI concept" (a generator inventing furniture from a text prompt) is disabled — no fallback to it.
-  if (!provider.info.isMock) {
-    const why = !image ? "no room photo" : !items.length ? "no products selected" : "the real-product render did not complete";
-    await q("update design_versions set image_status='failed', warnings = warnings || $2::jsonb where id=$1", [versionId, JSON.stringify([`No render: ${why}. Only catalog products are ever shown — no AI-generated furniture.`])]);
-    return { image: "not_rendered", reason: why };
   }
   const withRefs = provider.info.capabilities.multipleReferenceImages > 0 && !!image;
   const prompts = buildRenderPrompts({ concept: plan.concept ?? "", palette: plan.palette ?? [], roomType: brief.room_type ?? "room", items: visuals, withReferences: withRefs, styles: brief.styles ?? [] });
@@ -410,10 +443,34 @@ async function renderWithRealProducts(
   roomPath: string,
   size: { width: number; height: number },
   provider: ReturnType<typeof getImageProvider>,
-  ctx: { roomType: string; style: string; mode?: "3d" | "2d_preview" } = { roomType: "living_room", style: "modern" },
-): Promise<Record<string, unknown> | null> {
+  ctx: { roomType: string; style: string; mode?: "3d" | "2d_preview" },
+  diag: RenderDiagnostics & { t0: number },
+): Promise<Record<string, unknown>> {
   const want3d = ctx.mode !== "2d_preview";
   const started = Date.now();
+  const outcomes = diag.products;
+  const outcome = (it: ItemRow & { id: string }, o: Omit<ProductOutcome, "item_id" | "product_id" | "name" | "quantity" | "placed"> & { placed?: number }) => {
+    const i = outcomes.findIndex((x) => x.item_id === it.id);
+    const row = { item_id: it.id, product_id: it.product_id ?? null, name: it.name_snapshot, quantity: it.quantity, placed: 0, ...o };
+    if (i >= 0) outcomes[i] = row;
+    else outcomes.push(row);
+  };
+  // Preflight first: a missing engine or renderer is reported in seconds, not after minutes of product preparation.
+  if (want3d) {
+    diag.stage = "preflight";
+    await reportProgress(job.id, 76, "Checking the local 3-D engine and renderer");
+    if (env().RENDER_3D === "off") throw new RenderFailure("disabled", "3-D rendering is turned off on this computer (RENDER_3D=off)", "preflight", "Remove RENDER_3D=off from the settings file, or choose “2D Preview” explicitly.");
+    const st = await engine3dStatus();
+    diag.engine = { ok: st.ok, device: st.device, code: st.code, reason: st.reason };
+    if (!st.ok) {
+      throw new Render3dUnavailable(st.code === "outdated" ? "engine_outdated" : "engine_not_running", st.reason ?? "the local AI engine is not ready", "preflight",
+        st.code === "outdated" ? "Repair the local AI engine (Settings → Local AI engine → Repair), then render again." : "Start the local AI engine (Settings → Local AI engine → Start; first time: Set up), then render again.");
+    }
+    const rs = await rendererStatus();
+    diag.renderer = rs;
+    if (!rs.ok) throw new Render3dUnavailable("renderer_unavailable", `the 3-D renderer could not start — ${rs.reason}`, "preflight", "Install or update Microsoft Edge or Google Chrome (the renderer uses the Chromium already on this computer), or restart the app, then render again.");
+  }
+  diag.stage = "product photos";
   await reportProgress(job.id, 76, "Preparing the real product photos");
   const inputs: PlanInput[] = [];
   const cutouts = new Map<string, Buffer>();
@@ -430,6 +487,7 @@ async function renderWithRealProducts(
     const fit = fitsRoom(sem, ctx.roomType);
     if (!sem.placeable || !fit.ok) {
       notPlaced.push(`${it.name_snapshot}: ${fit.reason ?? "not a placeable product"} — not placed in the picture.`);
+      outcome(it, { status: "excluded", stage: "product type", reason: fit.reason ?? "not a placeable product" });
       continue;
     }
     const role = sem.role;
@@ -438,12 +496,17 @@ async function renderWithRealProducts(
     const dims = dimsFor(role, it.variant_label_snapshot, prod);
     let png: Buffer | null = null;
     let asset: PlanInput["asset"] = null;
+    let assetError: string | null = imgs.length ? null : "the catalog has no photo for this product";
     if (it.product_id) {
       const av = assetVariant(sem, it.name_snapshot);
-      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims, ...av }).catch(() => null);
+      const res = await getProductAsset({ productId: it.product_id, role, name: it.name_snapshot, urls: imgs, dims, ...av }).catch((e: Error) => {
+        assetError = e.message.slice(0, 200);
+        return null;
+      });
       if (res && !res.best && res.all.some((a) => a.qualityStatus === "needs_review")) {
         // Every photo failed the quality gate: never fall back to a whole-photo cut-out (it would be broken too).
         review.push(it.name_snapshot);
+        outcome(it, { status: "excluded", stage: "product photo", reason: "every product photo failed the cut-out quality check" });
         continue;
       }
       if (res?.best && res.png) {
@@ -471,15 +534,22 @@ async function renderWithRealProducts(
     }
     if (!png || !asset) {
       missing.push(it.name_snapshot);
+      outcome(it, { status: "excluded", stage: "product photo", reason: assetError ? `product photo could not be prepared: ${assetError}` : "no usable product photo (download or segmentation failed)" });
       continue;
     }
+    outcome(it, { status: "excluded", stage: "3-D model", reason: "not processed yet" });
     const prep = await prepareCutout(role, png);
     cutouts.set(it.id, prep.png);
     inputs.push({ key: it.id, productId: it.product_id ?? it.id, name: it.name_snapshot, role, quantity: it.quantity, dims, asset: { ...asset, aspect: prep.height / prep.width, widthPx: prep.width, heightPx: prep.height } });
     done++;
     await reportProgress(job.id, 76 + Math.round((done / items.length) * 8), `Preparing the real product photos (${done}/${items.length})`);
   }
-  if (!inputs.length) return null;
+  diag.with_photo = inputs.length;
+  if (!inputs.length) {
+    throw new RenderFailure("no_product_photos", `none of the ${items.length} selected product${items.length === 1 ? "" : "s"} could be prepared for the picture`, "product photos",
+      "Replace them with other catalog products, or retry their photos on the 3-D Assets page, then render again.", outcomes);
+  }
+  diag.stage = "room analysis";
   await reportProgress(job.id, 86, "Measuring your room (floor, walls, doors, windows)");
   const room = await sharp(await getFile(roomPath)).rotate().jpeg().toBuffer();
   // Free each photo model as soon as its step is done: detector + segmenter + depth held together peaked at
@@ -491,14 +561,14 @@ async function renderWithRealProducts(
   await reportProgress(job.id, 88, "Placing every product at its real size");
   let plan = planPlacement(geometry, inputs);
 
-  // ---- 3-D render (default when available): every catalog product as a reconstructed, validated mesh ----
+  // ---- 3-D render (default): every catalog product as a reconstructed, validated mesh ----
+  // Each product succeeds or fails on its own: one bad model leaves that piece out (reported), never the whole room.
   let r3d: { image: Buffer; instances: SceneInstance[]; collisions: unknown[]; light: unknown; ms: number; excluded: string[]; meshes: Record<string, unknown> } | null = null;
   const tried: string[] = [];
   const approx: string[] = [];
   let editorNote: string | null = null;
-  const st3d = !want3d ? { ok: false, reason: "2D Preview chosen" } : env().RENDER_3D === "off" ? { ok: false, reason: "disabled (RENDER_3D=off)" } : await engine3dStatus();
-  if (want3d && !st3d.ok) throw new Render3dUnavailable(st3d.reason ?? "local AI engine not running");
-  if (st3d.ok) {
+  if (want3d) {
+    diag.stage = "3-D models";
     let last: [number, string] = [89, "Building 3-D models of the products"];
     const beat = setInterval(() => void reportProgress(job.id, last[0], last[1]).catch(() => {}), 60_000);
     try {
@@ -506,60 +576,100 @@ async function renderWithRealProducts(
       const excluded: string[] = [];
       const meshInfo: Record<string, unknown> = {};
       for (const [k, inp] of inputs.entries()) {
+        const it = items.find((x) => x.id === inp.key)!;
         const src = meshSrc.get(inp.key);
         last = [89 + Math.round((k / inputs.length) * 6), `Building 3-D models of the products (${k + 1}/${inputs.length})`];
         await reportProgress(job.id, last[0], last[1]);
+        const leaveOut = (reason: string) => {
+          excluded.push(`${inp.name}: ${reason}`);
+          outcome(it, { status: "excluded", stage: "3-D model", reason });
+        };
         if (!src) {
-          excluded.push(`${inp.name}: no validated product photo for a 3-D model`);
+          leaveOut("no validated product photo for a 3-D model");
           continue;
         }
-        const { mesh, glb } = await getProductMesh({
-          productId: inp.productId, variantKey: src.variantKey, variantLabel: src.variantLabel, siblingLabels: src.siblingLabels, urls: src.urls, name: inp.name, role: inp.role,
-          dims: inp.dims, refPng: src.ref, isolatedPng: src.isolated, sourceUrl: src.sourceUrl, materials: src.materials,
-        });
+        let got: Awaited<ReturnType<typeof getProductMesh>>;
+        try {
+          got = await getProductMesh({
+            productId: inp.productId, variantKey: src.variantKey, variantLabel: src.variantLabel, siblingLabels: src.siblingLabels, urls: src.urls, name: inp.name, role: inp.role,
+            dims: inp.dims, refPng: src.ref, isolatedPng: src.isolated, sourceUrl: src.sourceUrl, materials: src.materials,
+          });
+        } catch (e) {
+          leaveOut(`3-D reconstruction failed (${(e as Error).message.slice(0, 160)})`);
+          continue;
+        }
+        const { mesh, glb } = got;
         if (mesh?.reviewDecision === "rejected") {
-          excluded.push(`${inp.name}: 3-D model was rejected on the 3-D Assets page — rebuild it there to use it`);
+          leaveOut("3-D model was rejected on the 3-D Assets page — rebuild it there to use it");
           continue;
         }
         if (!mesh || !glb || !RENDERABLE.has(mesh.status) || !mesh.stats) {
           // Never render a damaged reconstruction: the piece is left out and reported, after the bounded retries.
-          excluded.push(`${inp.name}: 3-D model needs review after ${mesh?.attempts?.length ?? 0} reconstruction attempt(s) (${mesh?.quality?.reasons.slice(0, 3).join("; ") || "reconstruction failed"})`);
+          leaveOut(`3-D model needs review after ${mesh?.attempts?.length ?? 0} reconstruction attempt(s) (${mesh?.quality?.reasons.slice(0, 3).join("; ") || "reconstruction failed"})`);
           continue;
         }
         if (mesh.status === "approximate") approx.push(`${inp.name}: 3-D model is approximate — ${mesh.quality?.estimated ?? "part of the shape is inferred"}`);
-        const s = mesh.stats.size_cm;
-        meshes.set(inp.key, { glb, meshRef: mesh.meshPath!, sizeCm: { w: s.w, h: s.h, d: s.d }, confidence: mesh.confidence, variantId: items.find((x) => x.id === inp.key)?.variant_id ?? null, roughness: mesh.stats.material?.roughness, metalness: mesh.stats.material?.metalness });
+        outcome(it, { status: mesh.status === "approximate" ? "approximate" : "rendered", stage: "3-D model" });
+        const sz = mesh.stats.size_cm;
+        meshes.set(inp.key, { glb, meshRef: mesh.meshPath!, sizeCm: { w: sz.w, h: sz.h, d: sz.d }, confidence: mesh.confidence, variantId: it.variant_id ?? null, roughness: mesh.stats.material?.roughness, metalness: mesh.stats.material?.metalness });
         meshInfo[inp.key] = {
-          path: mesh.meshPath, views: mesh.viewsPath, vertices: mesh.stats.vertices, faces: mesh.stats.faces, size_cm: s, method: mesh.method, confidence: mesh.confidence,
+          path: mesh.meshPath, views: mesh.viewsPath, vertices: mesh.stats.vertices, faces: mesh.stats.faces, size_cm: sz, method: mesh.method, confidence: mesh.confidence,
           status: mesh.status, strategy: mesh.strategy, shapeClass: mesh.shapeClass, dimensionErrors: mesh.stats.dimension_errors, assumed: mesh.stats.assumed, attempts: mesh.attempts?.length ?? 0,
         };
       }
-      if (meshes.size) {
-        last = [96, "Rendering the room in 3-D (camera, light, shadows)"];
-        await reportProgress(job.id, last[0], last[1]);
-        const plan3d = planPlacement(geometry, inputs.filter((i) => meshes.has(i.key)));
-        const edits = (await q1<{ scene_edits: SceneEdits | null }>("select scene_edits from design_versions where id=$1", [versionId]))?.scene_edits ?? null;
-        const inst = applySceneEdits(buildScene(geometry, plan3d, meshes, { seed: versionNumber }), edits);
-        if (edits?.instances?.length) editorNote = `Layout from the 3-D editor: ${edits.instances.length} piece${edits.instances.length === 1 ? "" : "s"} placed by you.`;
-        const r = await renderRoom3d(room, geometry, inst, meshes, { shadowMap: QUALITY[await qualityPreset()].shadowMap });
-        plan = plan3d;
-        r3d = { ...r, excluded, meshes: meshInfo };
-      } else tried.push("3-D: no product had a validated 3-D model");
-    } catch (e) {
-      tried.push(`3-D render: ${(e as Error).message.slice(0, 200)}`);
+      diag.valid_meshes = meshes.size;
+      if (!meshes.size) {
+        throw new RenderFailure("no_valid_meshes", `none of the ${inputs.length} product${inputs.length === 1 ? "" : "s"} with a photo has a validated 3-D model`, "3-D models",
+          "Rebuild the models on the 3-D Assets page, or replace these products with ones whose 3-D model is ready (“3-D ready” in the catalog), then render again.", outcomes);
+      }
+      diag.stage = "rendering";
+      last = [96, "Rendering the room in 3-D (camera, light, shadows)"];
+      await reportProgress(job.id, last[0], last[1]);
+      const plan3d = planPlacement(geometry, inputs.filter((i) => meshes.has(i.key)));
+      const edits = (await q1<{ scene_edits: SceneEdits | null }>("select scene_edits from design_versions where id=$1", [versionId]))?.scene_edits ?? null;
+      const inst = applySceneEdits(buildScene(geometry, plan3d, meshes, { seed: versionNumber }), edits);
+      if (edits?.instances?.length) editorNote = `Layout from the 3-D editor: ${edits.instances.length} piece${edits.instances.length === 1 ? "" : "s"} placed by you.`;
+      for (const [key] of meshes) {
+        const it = items.find((x) => x.id === key)!;
+        const n = inst.filter((x) => x.itemKey === key).length;
+        const o = outcomes.find((x) => x.item_id === key);
+        if (!o) continue;
+        o.placed = n;
+        if (!n) {
+          Object.assign(o, { status: "excluded", stage: "placement", reason: "no free place in the room for it at its real size" });
+          excluded.push(`${it.name_snapshot}: no free place in the room for it at its real size`);
+        } else if (n < it.quantity) o.reason = `${n} of ${it.quantity} placed — no free space for more at the real size`;
+      }
+      if (!inst.length) throw new RenderFailure("empty_scene", "the scene has no product in it — no free place was found in the room for any product at its real size", "placement", "Choose fewer or smaller products, or a photo that shows more free floor, then render again.", outcomes);
+      let r: Awaited<ReturnType<typeof renderRoom3d>>;
+      try {
+        r = await renderRoom3d(room, geometry, inst, meshes, { shadowMap: QUALITY[await qualityPreset()].shadowMap });
+      } catch (e) {
+        throw new RenderFailure("render_failed", `the 3-D renderer failed: ${(e as Error).message.split("\n")[0]!.slice(0, 240)}`, "rendering", "Press Render again; if it repeats, restart the app (the renderer restarts with it).", outcomes);
+      }
+      // A completed render is checked before it is shown: decodable, and at least one product visible in it.
+      const metaImg = await sharp(r.image).metadata().catch(() => null);
+      if (!metaImg?.width || !metaImg.height) throw new RenderFailure("render_failed", "the renderer returned an image that cannot be decoded", "rendering", "Press Render again.", outcomes);
+      const counted = r.instances.filter((x) => typeof x.visiblePx === "number");
+      if (counted.length && counted.every((x) => (x.visiblePx ?? 0) === 0)) {
+        throw new RenderFailure("empty_scene", "the rendered scene shows none of the placed products (all outside the picture or hidden)", "rendering", "Open “Arrange in 3-D” to move the pieces into view, then render again.", outcomes);
+      }
+      diag.rendered_instances = r.instances.length;
+      plan = plan3d;
+      r3d = { ...r, excluded, meshes: meshInfo };
     } finally {
       clearInterval(beat);
     }
-  } else tried.push(`3-D render unavailable: ${st3d.reason}`);
-  if (want3d && !r3d) throw new Render3dUnavailable(tried.filter((t) => t.startsWith("3-D")).join("; ").slice(0, 300) || "the 3-D render did not complete");
+  }
 
   // 2-D preview path (fallback; labelled "2D Preview" in the app). Refined scene render needs the local engine.
   const engine = r3d ? { ok: false, device: null, reason: "3-D render used" } : await engineStatus();
   const validation = validatePlan(geometry, plan, inputs);
-  const composed = await renderPlan(room, geometry, plan, cutouts, { debug: true });
-  const debugPath = composed.debug ? await putFile("renders", composed.debug, "jpg") : null;
+  // The 2-D compositor is the explicit 2D Preview only: it never runs after a 3-D render (it could only fail it).
+  const composed = r3d ? null : await renderPlan(room, geometry, plan, cutouts, { debug: true });
+  const debugPath = composed?.debug ? await putFile("renders", composed.debug, "jpg").catch(() => null) : null;
 
-  let finalImage = r3d?.image ?? composed.image;
+  let finalImage = r3d?.image ?? composed!.image;
   let fidelity: "render_3d" | "scene_refined" | "product_composite" | "product_composite_raw" = r3d ? "render_3d" : "product_composite_raw";
   let model = r3d ? "three.js (WebGL) + reconstructed catalog meshes" : "compositor";
   let providerId = r3d ? "render3d" : "compositor";
@@ -599,20 +709,20 @@ async function renderWithRealProducts(
         mode: "harmonize",
         prompt: HARMONIZE_PROMPT,
         descriptivePrompt: "realistic professional interior photograph, natural daylight, soft realistic shadows under furniture, coherent lighting, high detail",
-        roomImageDataUri: `data:image/jpeg;base64,${composed.image.toString("base64")}`,
+        roomImageDataUri: `data:image/jpeg;base64,${composed!.image.toString("base64")}`,
         referenceImageUrls: [],
         ...size,
         seed: versionNumber,
       });
       if (blended.provider === "local") {
         // The CPU engine only lightens the collage: restore the exact product pixels.
-        const merged = await reapplyProducts(blended.bytes, composed.image, composed.productLayer, size);
+        const merged = await reapplyProducts(blended.bytes, composed!.image, composed!.productLayer, size);
         finalImage = merged.image;
         exact = merged.exactProducts;
       } else {
         // GPU editing models redraw the scene. Keep their result only if every product is still where it was
         // placed (same count, size and position); otherwise the exact placement is shown.
-        const err = await productAlignmentError(blended.bytes, composed.image, composed.productLayer, size);
+        const err = await productAlignmentError(blended.bytes, composed!.image, composed!.productLayer, size);
         if (err < 34) {
           finalImage = await sharp(blended.bytes).resize(size.width, size.height, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer();
           exact = false;
@@ -629,7 +739,15 @@ async function renderWithRealProducts(
       tried.push((e as Error).message.slice(0, 300));
     }
   }
-  const path = await putFile("renders", finalImage, "jpg");
+  diag.stage = "saving";
+  let path: string;
+  try {
+    path = await putFile("renders", finalImage, "jpg");
+    const back = await getFile(path);
+    if (!(await sharp(back).metadata()).width) throw new Error("saved file is not a readable image");
+  } catch (e) {
+    throw new RenderFailure("persist_failed", `the picture was rendered but could not be saved (${(e as Error).message.slice(0, 160)})`, "saving", "Check free disk space in the app's data folder, then render again.", outcomes);
+  }
   const placement = {
     engine: "planner-v1",
     geometry: {
@@ -685,9 +803,13 @@ async function renderWithRealProducts(
   };
   const meta = {
     provider: providerId, model, fidelity, exact_products: exact, render_quality: r3d ? "3d" : scene ? "refined" : "basic_preview",
-    products_placed: r3d ? r3d.instances.length : composed.drawn, products_missing: missing,
+    products_placed: r3d ? r3d.instances.length : composed!.drawn, products_missing: missing,
     room_objects: placement.geometry.objects, floor_y: geometry.floorY,
     placement, ms: Date.now() - started, tried,
+    // Intended selection vs what is actually in the picture: a partial render says so, per product.
+    partial: outcomes.some((o) => o.status === "excluded" || o.placed < o.quantity),
+    render_products: outcomes,
+    render_diagnostics: publicDiag(Object.assign(diag, { stage: "done", rejected: outcomes.filter((o) => o.status === "excluded").length, kind: undefined, reason: undefined, action: undefined })),
   };
   // User-facing warnings: what was not shown as asked (details are in the Placement panel).
   const important = validation.warnings.filter((w) => PLACEMENT_WARNING.test(w)).slice(0, 6);

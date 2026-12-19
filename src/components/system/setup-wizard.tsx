@@ -4,7 +4,8 @@
  * by the desktop process (no timers): hardware check → choice + sizes → verified downloads → engine health check.
  */
 import { useCallback, useEffect, useState } from "react";
-import { desktop, mb, type AiStatus, type Plan } from "@/lib/desktop";
+import { mb, type AiStatus, type Plan } from "@/lib/desktop";
+import { useEngineApi } from "@/lib/engine-api";
 
 const T = {
   en: {
@@ -38,10 +39,10 @@ export function SetupWizard({ locale }: { locale: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [chosen, setChosen] = useState(false);
-  const d = typeof window !== "undefined" ? desktop() : null;
+  const d = useEngineApi();
 
   const refresh = useCallback(async () => {
-    const dd = desktop();
+    const dd = d;
     if (!dd) return;
     try {
       const s = await dd.aiStatus();
@@ -53,7 +54,7 @@ export function SetupWizard({ locale }: { locale: string }) {
     } catch (e) {
       setErr((e as Error).message);
     }
-  }, [chosen]);
+  }, [chosen, d]);
 
   useEffect(() => {
     void refresh();

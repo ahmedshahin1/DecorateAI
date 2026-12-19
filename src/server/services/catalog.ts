@@ -7,6 +7,7 @@
  * colours, description) only orders what already passed the filters.
  */
 import { q } from "@/server/db";
+import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
 
 export type CandidateVariant = {
   id: string;
@@ -42,6 +43,8 @@ export type Candidate = {
   depth_cm: number | null;
   description: string | null;
   score: number;
+  /** A validated 3-D model (ready or approximate) exists at the current pipeline version: it can appear in a 3-D render. */
+  mesh_ready?: boolean;
   variants: CandidateVariant[];
 };
 
@@ -83,6 +86,8 @@ const BASE_FILTER = `
   and pr.min_price_minor > 0
   and exists (select 1 from product_market_availability ma where ma.product_id = p.id and ma.market_code = $2)`;
 
+const MESH_READY = `exists (select 1 from product_meshes m where m.product_id = p.id and m.pipeline_version = ${MESH_PIPELINE_VERSION} and m.status in ('ready','approximate'))`;
+
 export async function retrieveCandidates(input: RetrievalInput): Promise<Candidate[]> {
   const params: unknown[] = [input.currency, input.market];
   const where: string[] = [BASE_FILTER];
@@ -109,12 +114,14 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
               p.materials, p.colors, p.style_tags, p.width_cm, p.height_cm, p.depth_cm, left(p.description_en, 400) as description,
               (select url from product_images i where i.product_id = p.id order by position limit 1) as image_url,
               ${rank} as score,
-              row_number() over (partition by p.design_role order by ${rank} desc, pr.min_price_minor asc) as rn
+              ${MESH_READY} as mesh_ready,
+              -- Within a role, products that already have a validated 3-D model come first (others stay eligible).
+              row_number() over (partition by p.design_role order by ${MESH_READY} desc, ${rank} desc, pr.min_price_minor asc) as rn
          from products p join organizations o on o.id = p.merchant_org_id
          -- prices in the REQUESTED currency only (never converted)
          join ${priceView()} pr on pr.product_id = p.id and pr.currency = $1
         where ${where.join(" and ")}
-     ) x where x.rn <= ${perRole} order by x.score desc, x.min_price_minor asc limit ${limit}`,
+     ) x where x.rn <= ${perRole} order by x.score desc, x.mesh_ready desc, x.min_price_minor asc limit ${limit}`,
     params,
   );
   if (!rows.length) return [];

@@ -38,7 +38,8 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
   if (await q1("select 1 from profiles where email=$1", [d.email])) return { error: "exists" };
   const admins = env().ADMIN_EMAILS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   // Desktop app: the first account created on this computer is its owner (manages the catalog's 3-D assets and the AI engine).
-  const desktopOwner = process.env.DECORATE_DESKTOP === "1" && !(await q1("select 1 from profiles where is_platform_admin limit 1"));
+  // The same holds for a source checkout run on this computer (pnpm dev): its first account manages the local engine.
+  const desktopOwner = (process.env.DECORATE_DESKTOP === "1" || process.env.NODE_ENV === "development") && !(await q1("select 1 from profiles where is_platform_admin limit 1"));
   const hash = await hashPassword(d.password);
   const userId = await tx(async (c) => {
     const u = await c.query<{ id: string }>(

@@ -5,6 +5,7 @@
  * versions. All state comes from GET /api/rooms/:id/state (polled while
  * a job runs). Every edit calls the API, which returns a NEW version id.
  */
+import { RenderStatus, metaObject } from "./render-status";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ExternalLink, Heart, ImageUp, Loader2, Minus, Plus, RefreshCw, Search, Send, Share2, Trash2, X } from "lucide-react";
 import type { RoomState } from "@/server/services/room-state";
@@ -270,10 +271,9 @@ function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { s
   const [compare, setCompare] = useState(false);
   const [editing, setEditing] = useState(false);
   const editorInput = useMemo(() => (cur ? editorInputFrom(cur) : null), [cur]);
-  const renderError = (cur?.image_meta as { render_error?: { kind?: string; reason?: string } } | null)?.render_error;
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
-  const meta = (cur?.image_meta ?? null) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
+  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
   const isProducts = meta?.fidelity === "render_3d" || meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
@@ -311,13 +311,7 @@ function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { s
       )}
       <div className="space-y-2 p-3 text-xs">
         {cur?.image_status === "stale" && <Banner tone="warn">{t.staleImage}</Banner>}
-        {cur?.image_status === "failed" && renderError?.kind === "3d_unavailable" && (
-          <div className="rounded border border-danger/40 bg-danger/5 px-3 py-2 text-danger" role="alert" data-testid="render3d-failed">
-            <strong>{t.render3dFailed}</strong> — {renderError.reason} {t.render3dFailedNote}{" "}
-            <a className="underline" href={`/${locale}/settings`}>{t.openSettings}</a>
-          </div>
-        )}
-        {cur?.image_status === "failed" && renderError?.kind !== "3d_unavailable" && <Banner tone="danger">{t.failedImage}</Banner>}
+        {cur && <RenderStatus meta={cur.image_meta} failed={cur.image_status === "failed"} locale={locale} busy={busy || !!job} onRetry={() => onRender("3d")} />}
         {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
         {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
