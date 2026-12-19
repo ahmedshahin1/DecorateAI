@@ -257,7 +257,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('[data-testid="job-status"]'), null, { timeout: 90 * 60_000 });
     let fid = await page.getByTestId("fidelity").textContent().catch(() => null);
     if (!fid?.includes("3-D render")) {
-      const failed = await page.getByTestId("render3d-failed").textContent().catch(() => null);
+      const failed = await page.getByTestId("render-error").textContent().catch(() => null);
       if (!failed) {
         await reveal('[data-testid="render-products-btn"]');
         await page.getByTestId("render-products-btn").click();
@@ -268,7 +268,7 @@ try {
     }
     await reveal('[data-testid="fidelity"]').catch(() => {});
     await shot("05-render");
-    const failed = await page.getByTestId("render3d-failed").textContent().catch(() => null);
+    const failed = await page.getByTestId("render-error").textContent().catch(() => null);
     if (fid && /2D Preview|not a 3-D render/.test(fid)) throw new Error(`2-D picture shown without being chosen: ${fid}`);
     if (!fid?.includes("3-D render")) throw new Error(`no 3-D render: ${failed ?? "(no message)"}`);
     return { fidelity: fid };
