@@ -19,7 +19,7 @@ Choose an alternative buttons and a copyable "Render diagnostics" panel (job, st
 photos, paths or keys); `pnpm dev` manages the same verified AiRuntime as the desktop app (`/api/system/engine`,
 in-app Setup/Settings) and auto-starts it; the renderer falls back to the installed Edge/Chrome; online AI off by
 default everywhere; planner prefers products with a validated model within each role ("3-D ready" badge); BiRefNet-lite
-(pinned, SHA-256) added to the core pack and used unless ≥ 10 GB is free; worker auto-restart in `pnpm dev`.
+(pinned, SHA-256) added to the core pack and used unless ≥ 9 GB is free (full model measured at 7.6 GB peak, lite 0.75 GB; with the lite model some products miss the silhouette check narrowly — thresholds unchanged); worker auto-restart in `pnpm dev`.
 
 **Real end-to-end results (dev web app, fresh database, local engine, CPU, `scripts/render-e2e/`):**
 | Test | Result |
@@ -33,7 +33,7 @@ default everywhere; planner prefers products with a validated model within each 
 | 7 arrange in 3-D | rotate → save (v2 with scene_edits) → render 1.0 s |
 | 8 restart + reopen | whole stack restarted; project, versions and picture (200, image/jpeg) reopen |
 | 9 engine stopped | `engine_not_running` banner → Start local engine → Retry → render 2.8 s |
-| 10 packaged Windows | CI job `e2e-windows` (see HANDOFF for the run) |
+| 10 packaged | Linux package (this container, Xvfb, Electron offscreen renderer): 13/13 steps incl. in-app model build (Amara Side Table Ready, 74 s), 3-D render (partial, cold 922 s), editor, exports. Windows: CI job `e2e-windows` (see HANDOFF) |
 Products whose models fail validation stay excluded (thresholds unchanged). Merchant data to report: "Terra Ashtray" is
 listed as D 80 cm (rendered at that size, on the floor).
 

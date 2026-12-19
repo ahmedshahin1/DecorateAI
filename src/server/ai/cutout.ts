@@ -20,15 +20,15 @@ import { safeFetch } from "@/lib/safe-fetch";
 import { isChartPhoto } from "@/server/catalog/photo-names";
 
 /**
- * Edge model. BiRefNet full (MIT, 973 MB, sharper edges, ~17 s/photo on CPU) needs about 7 GB of RAM while it runs
- * on CPU; BiRefNet-lite (MIT, 224 MB, ~12 s) about 0.8 GB. Both are installed by the setup wizard. The full model
+ * Edge model. BiRefNet full (MIT, 973 MB, sharper edges, ~17–28 s/photo on CPU) peaks at 7.6 GB of RAM while it runs
+ * on CPU; BiRefNet-lite (MIT, 224 MB, ~12 s) about 0.75 GB. Both are installed by the setup wizard. The full model
  * is used only when the computer has enough memory free right now (it otherwise got the worker killed for lack
  * of memory on a 16 GB PC with the app and engine running); LOCAL_AI_QUALITY=high|balanced forces one.
  */
 // Pinned revisions and SHA-256 (same as local-ai/models-manifest.json): a download is verified before use.
 const FULL = { file: "birefnet_full.onnx", sha256: "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c", url: "https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model.onnx" };
 const LITE = { file: "birefnet_lite.onnx", sha256: "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333", url: "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model.onnx" };
-export const FULL_MODEL_MIN_FREE = 10 * 1024 ** 3;
+export const FULL_MODEL_MIN_FREE = 9 * 1024 ** 3; // measured peak 7.6 GB (Tiba photo, CPU, nothing else running) + margin
 /** Memory this process can still use (cgroup-aware on Node 22; falls back to the OS's free memory). */
 const freeMemory = () => {
   const avail = (process as { availableMemory?: () => number }).availableMemory?.();
