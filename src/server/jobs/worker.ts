@@ -10,7 +10,7 @@ import { env } from "@/config/env";
 import { addMessage } from "@/server/services/conversations";
 import { releaseCredits } from "@/server/services/usage";
 import { runDesignJob, renderVersion } from "@/server/ai/orchestration/pipeline";
-import { claimJob, completeJob, failJob, recoverStaleJobs, type JobRow } from "./queue";
+import { claimJob, completeJob, failJob, recoverStaleJobs, renewLease, type JobRow } from "./queue";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -97,6 +97,8 @@ export async function runWorker(opts: { once?: boolean; log?: (m: string) => voi
         continue;
       }
       log(`job ${job.id} (${job.kind}) attempt ${job.attempts}`);
+      const jobId = job.id;
+      const beat = setInterval(() => void renewLease(jobId, id).catch(() => {}), 60_000);
       try {
         const meta = (await execute(job)) ?? {};
         await completeJob(job.id, meta);
@@ -110,6 +112,8 @@ export async function runWorker(opts: { once?: boolean; log?: (m: string) => voi
         if (!(retry && job.attempts < job.max_attempts) && job.room_id) {
           await addMessage(job.room_id, "assistant", `Sorry — that generation failed (${msg.slice(0, 160)}). Your credits for it were released. You can try again.`).catch(() => {});
         }
+      } finally {
+        clearInterval(beat);
       }
       if (opts.once) return;
     }

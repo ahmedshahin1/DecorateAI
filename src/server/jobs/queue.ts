@@ -88,6 +88,11 @@ export async function claimJob(workerId: string): Promise<JobRow | null> {
   );
 }
 
+/** Heartbeat: keeps the lease of a job this worker is still running (a single 3-D model build can outlast it). */
+export async function renewLease(jobId: string, workerId: string): Promise<void> {
+  await q(`update generation_jobs set lease_expires_at = now() + interval '${LEASE_SECONDS} seconds' where id=$1 and status='PROCESSING' and locked_by=$2`, [jobId, workerId]);
+}
+
 export async function reportProgress(jobId: string, progress: number, message: string, payloadPatch?: Record<string, unknown>): Promise<void> {
   await q(
     `update generation_jobs set progress=$2, progress_message=$3, lease_expires_at = now() + interval '${LEASE_SECONDS} seconds',
