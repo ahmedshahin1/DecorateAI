@@ -517,6 +517,25 @@ export class AiRuntime {
   }
 
   /** Re-checks every installed model file (size + SHA-256) and the Python interpreter. */
+  /** Files a newer app version added to a pack that is already installed (e.g. the lite cut-out model). */
+  missingPackFiles(): string[] {
+    const s = this.state();
+    return this.manifest().packs.filter((p) => s.packs[p.id]).flatMap((p) => p.files.filter((f) => !existsSync(join(this.modelsDir, ...f.dest.split("/")))).map((f) => f.dest));
+  }
+
+  /**
+   * After an app update: fetch only the files an installed pack gained (pinned, size + SHA-256 checked, same as the
+   * setup wizard). Packs the owner did not install are never touched. Returns what was added.
+   */
+  async completeInstalledPacks(): Promise<string[]> {
+    const missing = this.missingPackFiles();
+    const s = this.state();
+    if (!missing.length || !s.packages || this.installing) return [];
+    this.say(`installed packs gained ${missing.length} file(s) in this version (${missing.join(", ")}) — downloading them`);
+    await this.install({ torch: s.packages.torch, packs: Object.keys(s.packs) });
+    return missing;
+  }
+
   async verify(): Promise<{ ok: boolean; problems: string[] }> {
     const s = this.state();
     const problems: string[] = [];

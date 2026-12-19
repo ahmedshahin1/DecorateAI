@@ -50,7 +50,9 @@ export async function bootManagedEngine(): Promise<void> {
   if (!rt || g.__decorateEngineBoot) return;
   g.__decorateEngineBoot = true;
   if ((await rt.health())?.ok) return; // an engine started some other way (pnpm ai:local) already answers
-  if (rt.installed()) await rt.start().catch((e: Error) => console.log(`[ai] start failed: ${e.message}`));
+  if (!rt.installed()) return;
+  await rt.completeInstalledPacks().catch((e: Error) => console.log(`[ai] could not add the new model files yet: ${e.message}`));
+  await rt.start().catch((e: Error) => console.log(`[ai] start failed: ${e.message}`));
 }
 
 export function engineStatusFull() {

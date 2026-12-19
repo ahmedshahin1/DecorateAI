@@ -244,7 +244,12 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
   else import("@/server/jobs/worker").then(({ runWorker }) => runWorker({ log: (m) => log(`[worker] ${m}`) })).catch((e) => log(`[worker] stopped: ${(e as Error).message}`));
 
   // 5) Local AI engine (desktop): started in the background when installed; otherwise the app opens the setup wizard.
-  if (opts.startEngine && ai.installed()) ai.start().catch((e) => log(`[ai] engine start failed: ${(e as Error).message}`));
+  // After an update, files an installed pack gained (verified) are fetched first; offline, the engine starts anyway.
+  if (opts.startEngine && ai.installed())
+    void ai
+      .completeInstalledPacks()
+      .catch((e) => log(`[ai] could not add the new model files yet: ${(e as Error).message}`))
+      .finally(() => ai.start().catch((e) => log(`[ai] engine start failed: ${(e as Error).message}`)));
 
   // 6) Web server (Next.js standalone)
   const webPort = opts.webPort || (await freePort());
