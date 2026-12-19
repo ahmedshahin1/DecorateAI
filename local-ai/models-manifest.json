@@ -7,7 +7,7 @@
    "name": "3-D product engine",
    "required": true,
    "purpose": "Cuts each product out of its photo, finds it in multi-product photos, measures the room's depth and rebuilds products that are not turned/box/panel shapes as 3-D meshes.",
-   "bytes": 3257596515,
+   "bytes": 3481601603,
    "files": [
     {
      "repo": "stabilityai/TripoSR",
@@ -46,6 +46,15 @@
      "size": 972666916,
      "sha256": "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c",
      "dest": "birefnet_full.onnx",
+     "license": "MIT"
+    },
+    {
+     "repo": "onnx-community/BiRefNet_lite-ONNX",
+     "revision": "de15b22ba131738a16dff04aab8bdf8dc32e3ac1",
+     "path": "onnx/model.onnx",
+     "size": 224005088,
+     "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+     "dest": "birefnet_lite.onnx",
      "license": "MIT"
     },
     {

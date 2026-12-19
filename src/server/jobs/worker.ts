@@ -69,6 +69,13 @@ export async function runWorker(opts: { once?: boolean; log?: (m: string) => voi
   const id = `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
   const slots = env().WORKER_CONCURRENCY;
   log(`started ${id} with ${slots} slot(s)`);
+  if (process.env.WORKER_MEM_LOG === "1") {
+    const mb = (n: number) => Math.round(n / 1048576);
+    setInterval(() => {
+      const m = process.memoryUsage();
+      log(`mem rss=${mb(m.rss)}MB heap=${mb(m.heapUsed)}MB external=${mb(m.external)}MB buffers=${mb(m.arrayBuffers)}MB`);
+    }, 20_000).unref();
+  }
   stopping = false;
   process.on("SIGINT", () => (stopping = true));
   process.on("SIGTERM", () => (stopping = true));

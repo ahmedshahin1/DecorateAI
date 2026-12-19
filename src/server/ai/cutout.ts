@@ -8,8 +8,9 @@
  * catalog photo is processed only once.
  */
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, renameSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { freemem } from "node:os";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -18,14 +19,38 @@ import { env } from "@/config/env";
 import { safeFetch } from "@/lib/safe-fetch";
 
 /**
- * Edge model. LOCAL_AI_QUALITY=high (default) uses BiRefNet full (MIT, 973 MB, sharper edges, ~17 s/photo on CPU);
- * "balanced" uses BiRefNet-lite (224 MB, ~11 s). Product photos are processed once and cached, so quality wins.
+ * Edge model. BiRefNet full (MIT, 973 MB, sharper edges, ~17 s/photo on CPU) needs about 7 GB of RAM while it runs
+ * on CPU; BiRefNet-lite (MIT, 224 MB, ~12 s) about 0.8 GB. Both are installed by the setup wizard. The full model
+ * is used only when the computer has enough memory free right now (it otherwise got the worker killed for lack
+ * of memory on a 16 GB PC with the app and engine running); LOCAL_AI_QUALITY=high|balanced forces one.
  */
-const QUALITY = () => (process.env.LOCAL_AI_QUALITY === "balanced" ? "balanced" : "high");
+// Pinned revisions and SHA-256 (same as local-ai/models-manifest.json): a download is verified before use.
+const FULL = { file: "birefnet_full.onnx", sha256: "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c", url: "https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model.onnx" };
+const LITE = { file: "birefnet_lite.onnx", sha256: "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333", url: "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model.onnx" };
+export const FULL_MODEL_MIN_FREE = 10 * 1024 ** 3;
+/** Memory this process can still use (cgroup-aware on Node 22; falls back to the OS's free memory). */
+const freeMemory = () => {
+  const avail = (process as { availableMemory?: () => number }).availableMemory?.();
+  return avail && avail > 0 && Number.isFinite(avail) ? avail : freemem();
+};
+type EdgeModel = { file: string; sha256: string; url: string; why: string };
+export function chooseEdgeModel(opts: { quality?: string; free: number; has: (file: string) => boolean; canDownload?: boolean }): EdgeModel {
+  const pick = (m: typeof FULL, why: string) => ({ ...m, why });
+  if (opts.quality === "high") return pick(FULL, "LOCAL_AI_QUALITY=high");
+  if (opts.quality === "balanced") return pick(LITE, "LOCAL_AI_QUALITY=balanced");
+  const want = opts.free >= FULL_MODEL_MIN_FREE ? FULL : LITE;
+  const why = `${Math.round(opts.free / 1024 ** 3)} GB free`;
+  if (opts.has(want.file)) return pick(want, why);
+  // Too little memory for the full model and the lite one is missing (an older install): fetch the lite one
+  // (pinned + hash-checked) where downloads are allowed; never risk the full one being killed mid-job.
+  if (want === LITE && opts.canDownload) return pick(LITE, `${why}; downloading ${LITE.file}`);
+  const other = want === FULL ? LITE : FULL;
+  if (opts.has(other.file)) return pick(other, `${why}; ${want.file} not installed${want === LITE ? " — Settings → Local AI engine → Repair adds it" : ""}`);
+  return pick(want, why);
+}
+let chosen: EdgeModel | null = null;
 const MODEL = () =>
-  QUALITY() === "high"
-    ? { file: "birefnet_full.onnx", url: "https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/main/onnx/model.onnx" }
-    : { file: "birefnet_lite.onnx", url: "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx" };
+  chosen ?? (chosen = chooseEdgeModel({ quality: process.env.LOCAL_AI_QUALITY, free: freeMemory(), has: (f) => existsSync(join(modelsDir(), f)), canDownload: process.env.LOCAL_AI_OFFLINE !== "1" }));
 const HF_HOSTS = ["huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs-us-1.hf.co", "us.aws.cdn.hf.co", "eu.aws.cdn.hf.co", "us.gcp.cdn.hf.co", "cdn.hf.co", "cas-bridge.xethub.hf.co", "transfer.xethub.hf.co"];
 const SIZE = 1024;
 const MEAN = [0.485, 0.456, 0.406];
@@ -33,7 +58,7 @@ const STD = [0.229, 0.224, 0.225];
 
 export type Cutout = { png: Buffer; width: number; height: number };
 
-const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || ".data/models");
+const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || join(process.env.LOCAL_AI_DATA_DIR || ".data", "models"));
 const cacheDir = () => resolve(env().STORAGE_DIR, "cutouts");
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- onnxruntime is loaded lazily (optional native module) */
@@ -42,7 +67,7 @@ let sessionPromise: Promise<any> | null = null;
 async function ensureModel(): Promise<string> {
   const dir = modelsDir();
   mkdirSync(dir, { recursive: true });
-  const { file: name, url } = MODEL();
+  const { file: name, url, sha256 } = MODEL();
   const file = join(dir, name);
   if (existsSync(file)) return file;
   if (process.env.LOCAL_AI_OFFLINE === "1") throw new Error("the product cut-out model is not installed — open Settings → Local AI engine → Repair");
@@ -50,6 +75,13 @@ async function ensureModel(): Promise<string> {
   if (!res.ok || !res.body) throw new Error(`Cut-out model download failed (HTTP ${res.status})`);
   const tmp = `${file}.part`;
   await pipeline(Readable.fromWeb(res.body as any), createWriteStream(tmp));
+  const h = createHash("sha256");
+  await pipeline(createReadStream(tmp), h);
+  const got = h.digest("hex");
+  if (got !== sha256) {
+    rmSync(tmp, { force: true });
+    throw new Error(`Cut-out model download failed its integrity check (${name}: SHA-256 ${got.slice(0, 12)}… ≠ ${sha256.slice(0, 12)}…)`);
+  }
   renameSync(tmp, file);
   return file;
 }
@@ -58,6 +90,9 @@ async function session(): Promise<any> {
   if (!sessionPromise) {
     sessionPromise = (async () => {
       const ort = await import("onnxruntime-node");
+      chosen = null; // re-decided each time the model is loaded (free memory changes)
+      const m = MODEL();
+      console.log(`[cutout] edge model ${m.file} (${m.why})`);
       // Low-memory settings: no arena / pattern caching, sequential, bounded threads.
       return ort.InferenceSession.create(await ensureModel(), {
         graphOptimizationLevel: "all",

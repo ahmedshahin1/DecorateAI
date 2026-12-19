@@ -15,7 +15,7 @@ type Loaded = { value: Promise<any>; timer: NodeJS.Timeout | null };
 const cache = new Map<string, Loaded>();
 const IDLE_MS = 90_000;
 
-export const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || ".data/models");
+export const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || join(process.env.LOCAL_AI_DATA_DIR || ".data", "models"));
 
 export async function tf(): Promise<any> {
   const t = await import("@huggingface/transformers");

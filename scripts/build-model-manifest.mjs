@@ -25,6 +25,8 @@ const PACKS = [
       { repo: "stabilityai/TripoSR", license: "MIT", layout: "hf", files: ["config.yaml", "model.ckpt"] },
       { repo: "facebook/dino-vitb16", license: "Apache-2.0", layout: "hf", files: ["config.json"] },
       { repo: "onnx-community/BiRefNet-ONNX", license: "MIT", layout: "file", files: [["onnx/model.onnx", "birefnet_full.onnx"]] },
+      // Lite cut-out model: used when the computer has too little free memory for the full one (≈7 GB peak on CPU).
+      { repo: "onnx-community/BiRefNet_lite-ONNX", license: "MIT", layout: "file", files: [["onnx/model.onnx", "birefnet_lite.onnx"]] },
       { repo: "onnx-community/grounding-dino-tiny-ONNX", license: "Apache-2.0", layout: "tjs", files: ["config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"] },
       { repo: "Xenova/sam-vit-base", license: "Apache-2.0", layout: "tjs", files: ["config.json", "preprocessor_config.json", "onnx/vision_encoder.onnx", "onnx/prompt_encoder_mask_decoder.onnx"] },
       { repo: "onnx-community/depth-anything-v2-small", license: "Apache-2.0", layout: "tjs", files: ["config.json", "preprocessor_config.json", "onnx/model_quantized.onnx"] },

@@ -11,6 +11,8 @@ import { connect } from "node:net";
 import { join } from "node:path";
 
 const procs = [];
+let restarts = 0;
+let stoppingAll = false;
 const run = (name, cmd) => {
   const p = spawn(cmd, { shell: true, stdio: ["ignore", "pipe", "pipe"], env: process.env });
   const tag = (d) => d.toString().split(/\r?\n/).filter(Boolean).forEach((l) => console.log(`[${name}] ${l}`));
@@ -18,12 +20,21 @@ const run = (name, cmd) => {
   p.stderr.on("data", tag);
   p.on("exit", (code) => {
     console.log(`[${name}] exited (${code})`);
-    if (name !== "import") shutdown(code ?? 1);
+    if (stoppingAll || name === "import") return;
+    // A crashed worker (e.g. out of memory) is restarted: its job lease expires and the job is retried.
+    if (name === "worker" && restarts < 5) {
+      restarts++;
+      console.log(`[worker] restarting in 3 s (${restarts}/5)`);
+      setTimeout(() => run(name, cmd), 3000);
+      return;
+    }
+    shutdown(code ?? 1);
   });
   procs.push(p);
   return p;
 };
 const shutdown = (code = 0) => {
+  stoppingAll = true;
   for (const p of procs) if (!p.killed) p.kill();
   process.exit(code);
 };
