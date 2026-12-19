@@ -2,7 +2,7 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
-**Done in update 13 (2026-12-19): round vessels.** 21/36 validator passes (20 after visual inspection); see STATUS
+**Done in update 13 (2026-12-19): round vessels.** 21/36 validator passes (19 after visual inspection); see STATUS
 update 13. Next: Octopia (cut-out notch in the top), Pompei/Pearla (TripoSR size), the cut-out gaps (Seashell, Anthill,
 Stoneza, Lyra), and catalog-vs-photo disagreements to report to the merchant (Cava, Strata Side Table, Petra).
 
