@@ -1,14 +1,15 @@
 /**
  * One command for the whole local prototype (Windows / macOS / Linux):
  *   pnpm dev
- * 1. starts the embedded Postgres (PGlite) on 127.0.0.1:54329
+ * 1. starts the embedded Postgres (PGlite) on 127.0.0.1:54329 (or the next free port)
  * 2. applies migrations + seed
  * 3. imports the real merchant catalog on first run
  * 4. starts the Next.js web app (http://localhost:3000) and the generation worker
  */
 import { spawn, spawnSync } from "node:child_process";
-import { connect } from "node:net";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 
 const procs = [];
 let restarts = 0;
@@ -33,13 +34,26 @@ const run = (name, cmd) => {
   procs.push(p);
   return p;
 };
+// On Windows, kill() stops only the shell, leaving the real process (e.g. the database) running and holding its
+// port after the window is closed. taskkill /T stops the whole process tree.
+const killTree = (pid) => {
+  if (process.platform === "win32") spawnSync(`taskkill /pid ${pid} /T /F`, { shell: true, stdio: "ignore" });
+  else {
+    try {
+      process.kill(pid);
+    } catch {
+      /* already gone */
+    }
+  }
+};
 const shutdown = (code = 0) => {
   stoppingAll = true;
-  for (const p of procs) if (!p.killed) p.kill();
+  for (const p of procs) if (p.exitCode === null && p.pid) killTree(p.pid);
   process.exit(code);
 };
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
+process.on("SIGHUP", () => shutdown(0)); // the terminal window was closed
 
 const waitPort = (port) =>
   new Promise((resolve, reject) => {
@@ -52,10 +66,46 @@ const waitPort = (port) =>
     tryOnce();
   });
 
+const isFree = (port) =>
+  new Promise((resolve) => {
+    const srv = createServer();
+    srv.once("error", () => resolve(false));
+    srv.listen(port, "127.0.0.1", () => srv.close(() => resolve(true)));
+  });
+
 const external = process.env.DATABASE_URL && !process.env.DATABASE_URL.includes("127.0.0.1:54329");
 if (!external) {
+  // A database left running by an earlier `pnpm dev` of THIS folder (window closed without stopping it): stop it.
+  const pidFile = join(".data", "db.pid");
+  if (existsSync(pidFile)) {
+    const old = Number(readFileSync(pidFile, "utf8").trim());
+    // Only if that process is really a node database server (a PID can be reused by an unrelated program).
+    const cmd =
+      old > 0
+        ? process.platform === "win32"
+          ? spawnSync(`tasklist /FI "PID eq ${old}" /NH`, { shell: true, encoding: "utf8" }).stdout || ""
+          : spawnSync("ps", ["-p", String(old), "-o", "command="], { encoding: "utf8" }).stdout || ""
+        : "";
+    if (process.platform === "win32" ? /node\.exe/i.test(cmd) : /db-server/.test(cmd)) {
+      console.log(`[dev] stopping this folder's database left running by an earlier session (pid ${old})`);
+      killTree(old);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    rmSync(pidFile, { force: true });
+  }
+  // Port taken by something else (often another copy of this project): never connect to that database — use the
+  // next free port so each folder keeps its own data.
+  let port = 54329;
+  while (!(await isFree(port)) && port < 54339) port++;
+  if (!(await isFree(port))) {
+    console.error("[dev] ports 54329-54339 are all in use. Close other copies of Decorate AI (or restart the PC) and run pnpm dev again.");
+    process.exit(1);
+  }
+  if (port !== 54329) console.log(`[dev] port 54329 is used by another program (probably another copy of this project); using ${port} for this folder's database`);
+  process.env.PGLITE_PORT = String(port);
+  process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${port}/postgres`;
   run("db", "pnpm db:start");
-  await waitPort(54329);
+  await waitPort(port);
 }
 const mig = spawnSync("pnpm db:migrate", { shell: true, stdio: "inherit", env: process.env });
 if (mig.status !== 0) shutdown(1);
