@@ -6,7 +6,7 @@
 Key files: `server/ai/orchestration/pipeline.ts` (preflight, `RenderFailure`, outcomes, diagnostics),
 `components/workspace/render-status.tsx`, `server/system/engine-manager.ts` + `app/api/system/engine/route.ts` +
 `lib/engine-api.ts` (engine controls in the web app), `instrumentation.ts`, `server/ai/cutout.ts` (memory-aware model),
-`scripts/render-e2e/`. Next: packaged Windows confirmation on the founder's PC (Edge renderer, existing installs get
+`scripts/render-e2e/`. Windows CI (real installer) passed 13/13 on runs 75 and 78 (pre-release v0.3.0-build.78, real 3-D render). Next: packaged Windows confirmation on the founder's PC (Edge renderer, existing installs get
 "Repair" to add the lite cut-out model), then P4 reconstruction quality.
 
 **Done in update 13 (2026-12-19): round vessels.** 21/36 validator passes (19 after visual inspection); see STATUS

@@ -33,7 +33,7 @@ default everywhere; planner prefers products with a validated model within each 
 | 7 arrange in 3-D | rotate → save (v2 with scene_edits) → render 1.0 s |
 | 8 restart + reopen | whole stack restarted; project, versions and picture (200, image/jpeg) reopen |
 | 9 engine stopped | `engine_not_running` banner → Start local engine → Retry → render 2.8 s |
-| 10 packaged | Linux package (this container, Xvfb, Electron offscreen renderer): 13/13 steps incl. in-app model build (Amara Side Table Ready, 74 s), 3-D render (partial, cold 922 s), editor, exports. Windows: CI job `e2e-windows` (see HANDOFF) |
+| 10 packaged | Linux package (this container, Xvfb, Electron offscreen renderer): 13/13 steps incl. in-app model build (Amara Side Table Ready, 74 s), 3-D render (partial, cold 922 s), editor, exports. Windows (real NSIS installer, clean GitHub Windows runner): run 75 13/13 (3-D render cold 1477 s, 2 pieces) and run 78 at bf963e8 13/13 (AI install 106 s, model build 140 s, 3-D render cold 1627 s, 3 pieces, editor, exports, quit). Pre-release v0.3.0-build.78; latest stays build 53 |
 Products whose models fail validation stay excluded (thresholds unchanged). Merchant data to report: "Terra Ashtray" is
 listed as D 80 cm (rendered at that size, on the floor).
 
