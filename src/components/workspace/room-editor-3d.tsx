@@ -255,10 +255,15 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
   }, [input]);
 
   const bad = overlaps(pieces);
-  useEffect(() => api.current?.sync(pieces, sel, overlaps(pieces)), [pieces, sel, ready]);
+  useEffect(() => {
+    api.current?.sync(pieces, sel, overlaps(pieces));
+  }, [pieces, sel, ready]);
   // Opened from the buttons under the picture: bring the whole editor into view.
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => panel.current?.scrollIntoView({ block: "start", behavior: "smooth" }), []);
+  // Braces matter: newer Chromium returns a Promise from scrollIntoView, and React would call it as the clean-up.
+  useEffect(() => {
+    void panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, []);
   const selected = pieces.find((p) => p.key === sel) ?? null;
   const rotate = (deg: number) => selected && commit(pieces.map((p) => (p.key === sel ? constrain({ ...p, rotationY: (((p.rotationY + deg) % 360) + 360) % 360 }, input) : p)));
   const duplicate = () => {

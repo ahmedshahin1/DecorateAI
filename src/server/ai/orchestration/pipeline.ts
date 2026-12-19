@@ -323,7 +323,11 @@ async function saveRenderFailure(versionId: string, diag: RenderDiagnostics & { 
   const kept = (prev?.warnings ?? []).filter((w) => !RENDER_WARNING.test(w));
   const msg = `No render: ${f.message}. No 2-D picture was substituted. ${f.action}`;
   const renderError = { kind: f.kind, reason: f.message, action: f.action, stage: f.stage, products: pub.products, at: new Date().toISOString() };
-  await q(`update design_versions set image_status='failed', image_meta = ${META_OBJ} || $3::jsonb, warnings=$2::jsonb where id=$1`, [
+  // The version shows the room photo + the reason, never the previous version's picture (it showed other products):
+  // the inherited picture and its description are dropped; older pictures stay on their own versions.
+  await q(`update design_versions set image_status='failed', image_path=null,
+              image_meta = (${META_OBJ} - array['ms','model','tried','floor_y','partial','fidelity','provider','placement','room_objects','exact_products','render_quality','products_placed','render_products','products_missing']) || $3::jsonb,
+              warnings=$2::jsonb where id=$1`, [
     versionId, JSON.stringify([...kept, msg]), JSON.stringify({ render_error: renderError, render_diagnostics: pub }),
   ]);
   return { image: "not_rendered", reason: f.message, kind: f.kind, render3d: false, refund: true };

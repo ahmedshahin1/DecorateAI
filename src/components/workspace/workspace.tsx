@@ -199,6 +199,10 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
             locale={locale}
             busy={busy}
             onRender={(mode) => edit({ action: "render", idempotencyKey: newKey(), style: "products", mode })}
+            onReplace={(itemId) => {
+              const item = cur?.items.find((i) => i.id === itemId);
+              if (item) showAlternatives(item, "any");
+            }}
             onSaveScene={async (pieces) => {
               if (!cur) return;
               const r = await callJson<{ versionId: string }>(`/api/designs/${cur.id}`, {
@@ -266,7 +270,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   );
 }
 
-function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { state: RoomState; t: T; locale: Locale; busy: boolean; onRender: (mode: "3d" | "2d_preview") => void; onSaveScene: (pieces: EditorPiece[]) => Promise<void>; onExport: (fmt: "png" | "jpeg" | "before_after" | "csv" | "quote") => void }) {
+function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onExport }: { state: RoomState; t: T; locale: Locale; busy: boolean; onRender: (mode: "3d" | "2d_preview") => void; onReplace: (itemId: string) => void; onSaveScene: (pieces: EditorPiece[]) => Promise<void>; onExport: (fmt: "png" | "jpeg" | "before_after" | "csv" | "quote") => void }) {
   const cur = state.current;
   const [compare, setCompare] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -311,7 +315,7 @@ function Canvas({ state, t, locale, busy, onRender, onSaveScene, onExport }: { s
       )}
       <div className="space-y-2 p-3 text-xs">
         {cur?.image_status === "stale" && <Banner tone="warn">{t.staleImage}</Banner>}
-        {cur && <RenderStatus meta={cur.image_meta} failed={cur.image_status === "failed"} locale={locale} busy={busy || !!job} onRetry={() => onRender("3d")} />}
+        {cur && <RenderStatus meta={cur.image_meta} failed={cur.image_status === "failed"} locale={locale} busy={busy || !!job} onRetry={() => onRender("3d")} onReplace={onReplace} />}
         {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
         {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
@@ -624,7 +628,7 @@ function AlternativesDialog({ t, money, currency, title, initial, searchable, on
             <li key={p.id} className="flex gap-3 p-3 text-sm">
               {p.image_url && <img src={p.image_url} alt={p.name} className="h-16 w-16 shrink-0 rounded object-cover" loading="lazy" />}
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{p.name}</div>
+                <div className="truncate font-medium">{p.name}{p.mesh_ready && <span className="ms-2 rounded bg-sage/15 px-1.5 py-0.5 text-[10px] font-medium text-sage" data-testid="mesh-ready">{t.meshReady}</span>}</div>
                 <div className="text-xs text-muted">{p.merchant_name} · {p.role?.replace(/_/g, " ")} · {money(p.min_price_minor)}{p.max_price_minor && p.max_price_minor !== p.min_price_minor ? ` – ${money(p.max_price_minor)}` : ""}</div>
                 {p.variants.length > 1 && (
                   <select className="input mt-1 py-1 text-xs" value={variantSel[p.id] ?? ""} onChange={(e) => setVariantSel((s) => ({ ...s, [p.id]: e.target.value }))} aria-label={t.variant}>

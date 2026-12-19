@@ -1,0 +1,35 @@
+// TEST 7: Arrange in 3-D → rotate + move a piece → save → regenerate; the render uses the saved layout.
+import { chromium } from "@playwright/test";
+import { readFileSync } from "node:fs";
+const [sess, out] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const st = JSON.parse(readFileSync(sess, "utf8"));
+const ctx = await b.newContext({ storageState: st.storage, viewport: { width: 1500, height: 1000 } }); const page = await ctx.newPage();
+const t0 = Date.now(); const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`);
+page.on("pageerror", (e) => log(`pageerror ${e.message.slice(0, 200)}`));
+const state = async () => page.evaluate(async (u) => (await fetch(u)).json(), page.url().replace(/\/en\/rooms\/([^/?#]+).*/, "/api/rooms/$1/state"));
+const photo = process.argv[4];
+await page.goto(st.url.replace(/\/rooms\/.*/, "/projects")); await page.fill("#budget", "35000"); await page.click('button:has-text("Create and open")'); await page.waitForURL("**/rooms/**");
+await page.setInputFiles("[data-testid=upload-input]", photo); await page.getByTestId("design-image").waitFor();
+await page.fill("[data-testid=chat-input]", "A modern minimalist living room"); await page.click("[data-testid=chat-send]");
+await page.getByTestId("product-item").first().waitFor({ timeout: 600_000 }); await page.waitForTimeout(3000); await page.getByTestId("job-status").waitFor({ state: "hidden", timeout: 1_800_000 });
+log(`new room ${page.url()}`);
+let s = await state(); log(`before: v${s.current.version_number} scene_edits=${JSON.stringify(s.current.scene_edits ?? null).slice(0, 100)}`);
+await page.getByTestId("edit-3d-btn").click();
+await page.getByTestId("room-editor").waitFor({ timeout: 180_000 });
+await page.waitForFunction(() => !!document.querySelector('[data-testid=room-editor] canvas'), null, { timeout: 180_000 });
+await page.waitForTimeout(8000);
+log(`editor pieces: ${(await page.getByTestId("editor-count").innerText().catch(() => "?")).replace(/\s+/g, " ")}`);
+const pick = page.getByTestId("editor-pick");
+if (await pick.count()) { const n = await pick.locator("option").count(); log(`pick options ${n}`); await pick.selectOption({ index: Math.min(1, n - 1) }); }
+log(`selected: ${(await page.getByTestId("editor-selected").innerText().catch(() => "?")).replace(/\s+/g, " ").slice(0, 120)}`);
+for (let i = 0; i < 6; i++) await page.getByTestId("editor-rotr").click();
+await page.screenshot({ path: `${out}-editor.png` });
+await page.getByTestId("editor-save").click();
+await page.getByTestId("room-editor").waitFor({ state: "hidden", timeout: 60_000 }).catch(() => log("editor still open after save"));
+s = await state(); log(`after save: v${s.current.version_number} image=${s.current.image_status} scene_edits=${JSON.stringify(s.current.scene_edits ?? null).slice(0, 220)}`);
+const r = await page.evaluate(async (v) => (await fetch(`/api/designs/${v}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "render", idempotencyKey: `t7${Date.now()}`, style: "products", mode: "3d" }) })).status, s.current.id);
+log(`render → HTTP ${r}`); await page.reload(); await page.waitForTimeout(3000); await page.getByTestId("job-status").waitFor({ state: "hidden", timeout: 1_800_000 });
+s = await state(); const m = s.current.image_meta; log(`after render: v${s.current.version_number} image=${s.current.image_status} fidelity=${m?.fidelity} edited=${JSON.stringify(m?.scene_edits_applied ?? m?.edited ?? null)} rendered=${m?.render_diagnostics?.rendered_instances} elapsed=${m?.render_diagnostics?.elapsed_ms}ms path=${s.current.image_url ?? ""}`);
+await page.screenshot({ path: `${out}-after.png` });
+await b.close();

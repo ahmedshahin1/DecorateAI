@@ -1,4 +1,42 @@
-# Status — 2026-12-19 (update 13, version 0.3.0)
+# Status — 2026-12-19 (update 14, version 0.3.0)
+
+## Update 14 — P0 "The visualization failed" fixed (reproduced first, tested through the real UI)
+**Root cause (reproduced on a fresh dev install):** new design versions stored `image_meta` as JSON `null`; the render
+failure was merged with `coalesce(image_meta,'{}') || {render_error}`, which on a JSON null builds the ARRAY
+`[null, {render_error}]`. The workspace read `image_meta.render_error.kind` → undefined → generic "The visualization
+failed". The real reason (here: local engine not running) was only in the warnings. In addition the engine was checked
+only after ~4.5 min of product preparation, the web app had no engine controls (terminal needed), and the online
+planner was on by default (its model alias returned HTTP 400). Found while testing the fix: the cut-out model
+(BiRefNet-full) peaks above 6.5 GB per photo on CPU and the kernel killed the worker mid-job on a 16 GB machine; the
+3-D editor crashed on current Chromium (`useEffect` returned the Promise of `scrollIntoView`); a merchant photo naming
+pattern ("…-Clothing-Logo-16.png") hid all photos of 5 products; an 80 cm piece was placed on a 40 cm side table.
+
+**Fixes:** SQL NULL + migration 0010 + object-only merge; preflight (engine `/health`, renderer test render) before any
+product work; per-product outcomes (rendered / approximate / excluded + exact reason), partial flag, empty-scene check,
+read-back of the saved JPEG, `renderPlan` only when there is no 3-D render; the failed version shows the room photo, not
+the previous version's picture; workspace error panel with reason, action and Start / Restart / Repair / Set up / Retry /
+Choose an alternative buttons and a copyable "Render diagnostics" panel (job, stage, engine, renderer, counts, time; no
+photos, paths or keys); `pnpm dev` manages the same verified AiRuntime as the desktop app (`/api/system/engine`,
+in-app Setup/Settings) and auto-starts it; the renderer falls back to the installed Edge/Chrome; online AI off by
+default everywhere; planner prefers products with a validated model within each role ("3-D ready" badge); BiRefNet-lite
+(pinned, SHA-256) added to the core pack and used unless ≥ 10 GB is free; worker auto-restart in `pnpm dev`.
+
+**Real end-to-end results (dev web app, fresh database, local engine, CPU, `scripts/render-e2e/`):**
+| Test | Result |
+| --- | --- |
+| 1 all products valid | 4/4 rendered, no partial warning, render 2.3 s (cached) |
+| 2 cached + new | Terracota Side Table built cold in 65 s, 5 others reused |
+| 3 one fails → partial | 4/7 rendered; 3 listed with exact validator reasons + "Choose an alternative" |
+| 4 all fail | no picture, `no_valid_meshes`, 3 reasons + 3 replace buttons, 144 ms, credit refunded |
+| 5 budget by chat | "increase the budget to 35000" → v2 got its own 3-D render (cold: 18 min 22 s for 7 new products) |
+| 6 replace + quantity | Cheaper → pick, lamp ×2 → 2/2 placed; unrelated meshes reused |
+| 7 arrange in 3-D | rotate → save (v2 with scene_edits) → render 1.0 s |
+| 8 restart + reopen | whole stack restarted; project, versions and picture (200, image/jpeg) reopen |
+| 9 engine stopped | `engine_not_running` banner → Start local engine → Retry → render 2.8 s |
+| 10 packaged Windows | CI job `e2e-windows` (see HANDOFF for the run) |
+Products whose models fail validation stay excluded (thresholds unchanged). Merchant data to report: "Terra Ashtray" is
+listed as D 80 cm (rendered at that size, on the floor).
+
 
 ## Update 13 — round vessels (same 36-product set, thresholds unchanged)
 `scripts/eval-compare.ts final u13`: **21/36 validator passes** (19 ready, 2 approximate; was 20/36). Repaired: Cascaro

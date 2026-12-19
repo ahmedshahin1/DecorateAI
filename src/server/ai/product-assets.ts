@@ -30,6 +30,7 @@ import { env } from "@/config/env";
 import { safeFetch } from "@/lib/safe-fetch";
 import { q, q1 } from "@/server/db";
 import { backgroundScore, birefnetAlpha } from "./cutout";
+import { isChartPhoto } from "@/server/catalog/photo-names";
 import { detect, ROLE_QUERY, type Box, type Detection } from "./detect";
 import { boxIoU, samSegment } from "./sam";
 import { normalizeDims, piecesPerUnit, type Dims } from "@/server/catalog/product-dims";
@@ -444,7 +445,7 @@ export async function getProductAsset(input: {
   isSet?: boolean;
   log?: (m: string) => void;
 }): Promise<{ best: ProductAsset | null; all: ProductAsset[]; png: Buffer | null; quality?: AssetQuality }> {
-  const urls = [...new Set(input.urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, 4);
+  const urls = [...new Set(input.urls)].filter((u) => !isChartPhoto(u)).slice(0, 4);
   const vk = input.variantKey ?? "";
   const isSet = input.isSet ?? /\bset\b/i.test(input.name);
   const existing = await q<Row>("select * from product_assets where product_id=$1 and pipeline_version=$2 and variant_key=$3", [input.productId, ASSET_PIPELINE_VERSION, vk]);
@@ -724,7 +725,7 @@ export async function getReconstructionRefs(input: {
   productId: string; role: string; name: string; urls: string[]; dims: Dims; variantLabel: string | null; siblingLabels: string[];
   isSet?: boolean; maxPhotos?: number; log?: (m: string) => void;
 }): Promise<RefCandidate[]> {
-  const urls = [...new Set(input.urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, input.maxPhotos ?? 8);
+  const urls = [...new Set(input.urls)].filter((u) => !isChartPhoto(u)).slice(0, input.maxPhotos ?? 8);
   const vk = `mesh:${input.variantLabel ?? ""}`;
   const sizeRank = variantSizeRank(input.variantLabel, input.siblingLabels);
   const ctx = { role: input.role, name: input.name, dims: input.dims, isSet: input.isSet ?? false, sizeRank };

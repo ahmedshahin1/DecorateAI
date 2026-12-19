@@ -34,6 +34,7 @@ const EN = {
   repair: "Repair AI installation",
   setup: "Set up local AI",
   retry: "Retry render",
+  replace: "Choose an alternative",
   settings: "Settings",
   working: "Working…",
   engineOk: "Engine command sent. When it is ready, press Retry render.",
@@ -69,6 +70,7 @@ const AR: typeof EN = {
   repair: "إصلاح تثبيت الذكاء الاصطناعي",
   setup: "إعداد الذكاء الاصطناعي المحلي",
   retry: "إعادة العرض",
+  replace: "اختيار بديل",
   settings: "الإعدادات",
   working: "جارٍ التنفيذ…",
   engineOk: "تم إرسال الأمر إلى المحرك. عندما يجهز اضغط «إعادة العرض».",
@@ -88,7 +90,7 @@ export function metaObject(m: unknown): Meta {
   return m && typeof m === "object" ? (m as Meta) : null;
 }
 
-export function RenderStatus({ meta: raw, failed, locale, busy, onRetry }: { meta: unknown; failed: boolean; locale: Locale; busy: boolean; onRetry: () => void }) {
+export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onReplace }: { meta: unknown; failed: boolean; locale: Locale; busy: boolean; onRetry: () => void; onReplace?: (itemId: string) => void }) {
   const t = locale === "ar" ? AR : EN;
   const meta = metaObject(raw);
   const err = failed ? meta?.render_error : undefined;
@@ -144,6 +146,9 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry }: { met
               <li key={p.item_id}>
                 {p.name} — {p.status === "approximate" ? t.approx : p.placed > 0 ? t.placedOf(p.placed, p.quantity) : t.excluded}
                 {p.reason ? `: ${p.reason}` : ""}
+                {onReplace && p.status === "excluded" && (
+                  <button className="ms-2 underline" disabled={busy} onClick={() => onReplace(p.item_id)} data-testid="replace-excluded">{t.replace}</button>
+                )}
               </li>
             ))}
           </ul>

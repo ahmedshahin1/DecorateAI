@@ -268,3 +268,12 @@ describe("plan renderer", () => {
     expect((await prepareCutout("floor_lamp", pendant)).height).toBe(300);
   });
 });
+
+describe("pieces on table tops", () => {
+  it("an 80 cm piece does not stand on a 40 cm side table; a 15 cm one does", async () => {
+    const { fitsOnTop } = await import("@/server/ai/placement");
+    expect(fitsOnTop({ w: 80, d: 80 }, { w: 40, d: 40 })).toBe(false);
+    expect(fitsOnTop({ w: 15, d: 15 }, { w: 40, d: 40 })).toBe(true);
+    expect(fitsOnTop({ w: 30, d: 30 }, { w: 120, d: 0 })).toBe(true); // unknown depth: use the width
+  });
+});

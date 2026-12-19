@@ -2,6 +2,13 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 14 (2026-12-19): P0 render failure.** See STATUS update 14 (root cause, fixes, tests 1–9 measured).
+Key files: `server/ai/orchestration/pipeline.ts` (preflight, `RenderFailure`, outcomes, diagnostics),
+`components/workspace/render-status.tsx`, `server/system/engine-manager.ts` + `app/api/system/engine/route.ts` +
+`lib/engine-api.ts` (engine controls in the web app), `instrumentation.ts`, `server/ai/cutout.ts` (memory-aware model),
+`scripts/render-e2e/`. Next: packaged Windows confirmation on the founder's PC (Edge renderer, existing installs get
+"Repair" to add the lite cut-out model), then P4 reconstruction quality.
+
 **Done in update 13 (2026-12-19): round vessels.** 21/36 validator passes (19 after visual inspection); see STATUS
 update 13. Next: Octopia (cut-out notch in the top), Pompei/Pearla (TripoSR size), the cut-out gaps (Seashell, Anthill,
 Stoneza, Lyra), and catalog-vs-photo disagreements to report to the merchant (Cava, Strata Side Table, Petra).

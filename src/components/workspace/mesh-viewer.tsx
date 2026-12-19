@@ -109,8 +109,12 @@ export function MeshViewer({ url, label, size: want = 360, controls: showControl
       cleanup();
     };
   }, [url, want, showControls]);
-  useEffect(() => ctl.current?.setWire(wire), [wire, ready]);
-  useEffect(() => ctl.current?.setSpin(spin), [spin, ready]);
+  useEffect(() => {
+    ctl.current?.setWire(wire);
+  }, [wire, ready]);
+  useEffect(() => {
+    ctl.current?.setSpin(spin);
+  }, [spin, ready]);
   const pick = (v: MeshView) => {
     setView(v);
     setSpin(false);

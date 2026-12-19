@@ -17,6 +17,7 @@ import { pipeline } from "node:stream/promises";
 import sharp from "sharp";
 import { env } from "@/config/env";
 import { safeFetch } from "@/lib/safe-fetch";
+import { isChartPhoto } from "@/server/catalog/photo-names";
 
 /**
  * Edge model. BiRefNet full (MIT, 973 MB, sharper edges, ~17 s/photo on CPU) needs about 7 GB of RAM while it runs
@@ -290,10 +291,10 @@ export async function backgroundScore(buf: Buffer): Promise<number> {
 
 /**
  * Picks the product photo that cuts out best (plain studio shots first; dimension
- * drawings and logos skipped) and returns its cut-out. The choice is cached.
+ * drawings skipped) and returns its cut-out. The choice is cached.
  */
 export async function bestCutout(urls: string[]): Promise<{ cut: Cutout; url: string } | null> {
-  const list = [...new Set(urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, 7);
+  const list = [...new Set(urls)].filter((u) => !isChartPhoto(u)).slice(0, 7);
   if (!list.length) return null;
   const dir = cacheDir();
   mkdirSync(dir, { recursive: true });
@@ -348,7 +349,7 @@ export function prefetchCutoutModel(log: (m: string) => void = () => {}) {
 export async function productInstanceCutout(urls: string[], role: string, productName: string): Promise<{ cut: Cutout; url: string; method: string } | null> {
   const { detect, pickProductBox, ROLE_QUERY } = await import("./detect");
   const isSet = /\bset\b/i.test(productName);
-  const list = [...new Set(urls)].filter((u) => !/dimen|logo|size-?chart|measure/i.test(u.split("/").pop() ?? "")).slice(0, 5);
+  const list = [...new Set(urls)].filter((u) => !isChartPhoto(u)).slice(0, 5);
   if (!list.length) return null;
   const dir = cacheDir();
   mkdirSync(dir, { recursive: true });

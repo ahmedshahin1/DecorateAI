@@ -73,6 +73,9 @@ const SURFACE = new Set(["decor", "table_lamp"]);
 const ANCHOR = ["coffee_table", "dining_table"];
 
 type Placed = { key: string; role: string; inst: Instance; w: number; d: number; h: number };
+/** A piece can stand on a table top only if its footprint fits inside it (with a small margin). */
+export const fitsOnTop = (piece: { w: number; d: number }, top: { w: number; d: number }) =>
+  piece.w <= top.w * 0.9 && piece.d <= (top.d || top.w) * 0.9;
 
 /**
  * Pixel size of an instance (px/cm comes from its depth in the room).
@@ -414,6 +417,8 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
     case "table_lamp": {
       const supports = role === "table_lamp" ? [...sides, ...tables] : [...tables, ...sides];
       supports.forEach((s, k) => {
+        // Only on a top it actually fits on (an 80 cm piece never balances on a 40 cm side table).
+        if (!fitsOnTop({ w, d }, s)) return;
         const onTop = c.placed.filter((p) => p.inst.supportKey === s.key + s.inst.index).length;
         const offX = (onTop % 2 ? 1 : -1) * Math.ceil(onTop / 2) * (w + 6) + (role === "decor" && ["coffee_table", "dining_table"].includes(s.role) ? -s.w * 0.15 : 0);
         out.push({ mount: "surface", X: s.inst.X + offX, Z: s.inst.Z, elev: s.h, zone: `on ${s.role.replace(/_/g, " ")}`, pref: k * 3 + onTop * 2, orient: "front", supportKey: s.key + s.inst.index, supportRect: s.inst.rect });
