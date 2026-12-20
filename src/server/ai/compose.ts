@@ -65,6 +65,40 @@ export async function roomChangeError(result: Buffer, guide: Buffer, productLaye
 }
 
 /**
+ * Fidelity-first merge of an online "light pass" into the exact placement image (`guide`: the user's room photo with the
+ * real product cut-outs at catalog size + local shadows). The AI result is used ONLY in a narrow band around each
+ * product (contact shadows, bounce light); the room everywhere else and the product pixels themselves stay exactly as
+ * in the guide. The pass is rejected when the service moved the products or changed the room (reframed the camera,
+ * removed a door, added furniture) — the guide is then the result, and the caller says so.
+ */
+export async function mergeLightPass(
+  ai: Buffer,
+  guide: Buffer,
+  productLayer: Buffer,
+  size: { width: number; height: number },
+): Promise<{ image: Buffer; accepted: boolean; reason: string; drift: number; roomChange: number }> {
+  const { width: W, height: H } = size;
+  const aiFit = await sharp(ai).resize(W, H, { fit: "fill" }).removeAlpha().jpeg({ quality: 95 }).toBuffer();
+  const [drift, roomChange] = await Promise.all([productAlignmentError(aiFit, guide, productLayer, size), roomChangeError(aiFit, guide, productLayer, size)]);
+  if (drift >= 38 || roomChange >= 32) {
+    const why = [drift >= 38 ? "moved or redrew the products" : "", roomChange >= 32 ? "changed the room (added things or reframed it)" : ""].filter(Boolean).join(" and ");
+    return { image: guide, accepted: false, reason: `the online lighting pass ${why}, so it was not used`, drift, roomChange };
+  }
+  // Band = product silhouettes widened by ~W/45 px, soft-edged; products themselves are pasted back on top.
+  const sigma = Math.max(4, W / 90);
+  const alpha = await sharp(productLayer).extractChannel(3).blur(sigma).linear(4, 0).toColourspace("b-w").raw().toBuffer();
+  const [g, a] = await Promise.all([sharp(guide).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), sharp(aiFit).removeAlpha().raw().toBuffer()]);
+  const out = Buffer.alloc(W * H * 3);
+  for (let i = 0; i < W * H; i++) {
+    const t = Math.min(255, alpha[i]!) / 255;
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.round(g[i * 3 + c]! * (1 - t) + a[i * 3 + c]! * t);
+  }
+  const soft = await sharp(productLayer).blur(0.5).png().toBuffer();
+  const image = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).composite([{ input: soft }]).jpeg({ quality: 92 }).toBuffer();
+  return { image, accepted: true, reason: "online lighting pass applied around the products only", drift, roomChange };
+}
+
+/**
  * After AI blending, puts the exact product pixels back (so products stay identical to the
  * catalog photos) — but only if the AI kept everything in place; otherwise keeps the AI image.
  */

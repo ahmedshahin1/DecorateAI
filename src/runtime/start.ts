@@ -170,8 +170,9 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     void attempt(0);
   }
 
-  // Website/container: vision models are fetched on first use. Desktop: the setup wizard installs them (verified).
-  if (!opts.startEngine) {
+  // Website/container: the default AI photo needs no models. Vision models are fetched only when the operator allows it
+  // (LOCAL_AI_ALLOW_MODEL_DOWNLOADS=1, advanced modes). Desktop: the optional setup wizard installs them (verified).
+  if (!opts.startEngine && process.env.LOCAL_AI_ALLOW_MODEL_DOWNLOADS === "1") {
     import("@/server/ai/cutout").then(({ prefetchCutoutModel }) => prefetchCutoutModel(log)).catch(() => {});
     import("@/server/ai/vision-models").then(({ prefetchVisionModels }) => prefetchVisionModels(log)).catch(() => {});
   }

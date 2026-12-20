@@ -1,5 +1,5 @@
 {
-  "note": "Operator visual review of the catalog reference pack (2026-12-20). Rejected cut-outs are left out of the pack; the AI photo then excludes the product with this reason instead of drawing a wrong or incomplete piece.",
+  "note": "Operator visual review of the catalog reference pack (2026-12-20, two passes: thumbnails, then 200 px tiles). Rejected cut-outs are left out of the pack; the designer then does not offer those products until a clean reference exists.",
   "rejected": {
     "Aegean Planter Pot": "cut-out lost part of the rim",
     "Concrete Glow Pendant (1 Piece)": "grey backdrop left around the pendant",
@@ -20,6 +20,20 @@
     "Terracotta Whisper": "photo shows several pieces for one product",
     "Ora Regular Table": "photo shows two tables for one product",
     "Kesh Malek Side Table": "props (books, fruit) on top of the table",
-    "Cava Side Table": "plant pot on top of the table"
+    "Cava Side Table": "plant pot on top of the table",
+    "Terra Ashtray": "photo is a top-down view (cannot stand upright in a room) and the catalog lists it as D 80 cm — to confirm with the merchant",
+    "Marmara Side Table": "props (books, fruit, glass) on top of the table",
+    "Formix Terrazo Planter Pot": "white studio floor/backdrop left at the base and on one side",
+    "Alabaster Planter Pots": "photo shows four pots of different sizes; each variant is one pot",
+    "Dune Table Set": "photo shows three tables; each variant is one piece",
+    "Geora Planter Pot": "photo shows two pots of different sizes for one product",
+    "Odyssia Planter Pot": "photo shows three pots for one product",
+    "Basket Planter Pot": "flowers in the pot are not part of the product",
+    "Hestia Planter Pot": "plants in the planter are not part of the product",
+    "Tawla Coffee Table": "a cut decorative plate on the top is not part of the product",
+    "Positano Coffe Table": "cut-out is incomplete (only part of the table)",
+    "Stoneza Lamp": "cut-out tore the shade and separated the base",
+    "Cactra Wall Light": "grey backdrop left beside the lamp",
+    "Strata Side Table": "white backdrop left beside the table"
   }
 }

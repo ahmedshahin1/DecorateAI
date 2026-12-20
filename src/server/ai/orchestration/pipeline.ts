@@ -10,7 +10,7 @@
  */
 import sharp from "sharp";
 import { bestCutout, productInstanceCutout } from "../cutout";
-import { productAlignmentError, reapplyProducts, roomChangeError } from "../compose";
+import { mergeLightPass, productAlignmentError, reapplyProducts } from "../compose";
 import { planPlacement, validatePlan, type PlanInput } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
@@ -328,7 +328,7 @@ async function saveRenderFailure(versionId: string, diag: RenderDiagnostics & { 
   // The version shows the room photo + the reason, never the previous version's picture (it showed other products):
   // the inherited picture and its description are dropped; older pictures stay on their own versions.
   await q(`update design_versions set image_status='failed', image_path=null,
-              image_meta = (${META_OBJ} - array['ms','model','tried','floor_y','partial','fidelity','provider','placement','room_objects','exact_products','render_quality','products_placed','render_products','products_missing','references_used','guide_path','product_drift','room_change','room_changed','product_refs','geometry']) || $3::jsonb,
+              image_meta = (${META_OBJ} - array['ms','model','tried','floor_y','partial','fidelity','provider','placement','room_objects','exact_products','render_quality','products_placed','render_products','products_missing','references_used','guide_path','product_drift','room_change','room_changed','light_pass','product_refs','geometry']) || $3::jsonb,
               warnings=$2::jsonb where id=$1`, [
     versionId, JSON.stringify([...kept, msg]), JSON.stringify({ render_error: renderError, render_diagnostics: pub }),
   ]);
@@ -885,10 +885,6 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     diag.stage = "preflight";
     const editor = getPhotoEditProvider();
     diag.renderer = { ok: !!editor, backend: "online image editing", detail: describeServices().chain.join(" → ") || null };
-    if (!editor) {
-      throw new RenderFailure("online_ai_off", "the AI photo is made by an online image-editing service, and online AI services are turned off", "preflight",
-        "Open Settings → Online AI and allow online AI services (your room photo and the selected product photos are then sent to the image service you configure there), then render again.");
-    }
     const brief = (version.brief ?? {}) as { styles?: string[]; room_type?: string };
     const roomType = brief.room_type ?? "living_room";
     const size = renderSize(image.width, image.height);
@@ -940,7 +936,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     diag.with_photo = inputs.length;
     if (!inputs.length) {
       throw new RenderFailure(lastServiceError ? "ai_service_unavailable" : "no_product_photos", `none of the ${items.length} selected products could be prepared${lastServiceError ? ` — the online image service failed: ${lastServiceError.slice(0, 200)}` : ""}`, "product photos",
-        lastServiceError ? "Add a free Hugging Face token (or another image service) in Settings → Online AI, or try again later." : "Replace these products with other catalog products, then render again.", outcomes);
+        lastServiceError ? "Try again later." : "Replace these products with other catalog products, then render again.", outcomes);
     }
 
     // 2–3. room measurement (heuristics unless the optional models are installed) and real-size placement → guide
@@ -961,9 +957,13 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     if (!guide.drawn) throw new RenderFailure("empty_scene", "no product could be placed in the room at its real size", "placement", "Choose fewer or smaller products, or a photo that shows more free floor, then render again.", outcomes);
     diag.rendered_instances = guide.drawn;
 
-    // 4. the online editing service turns the guide into a realistic photo
-    diag.stage = "AI photo";
-    await reportProgress(job.id, 88, "Creating the realistic photo (online AI)");
+    // 4. Fidelity first: the result is ALWAYS the exact placement image (the user's own photo, the merchant's real
+    //    product pixels at catalog size and quantity, local contact shadows, colours matched to the room light). An
+    //    online "light pass" may add realistic shadows/bounce light, but only in a narrow band around each product and
+    //    only if it kept the products and the room in place (mergeLightPass). In the first real test a free editing
+    //    model redrew the products, removed the door and added a sofa set — such output is never shown.
+    diag.stage = "lighting";
+    await reportProgress(job.id, 88, editor ? "Adding realistic light and shadows (online AI)" : "Finishing the picture");
     const placedItems = plan.items.filter((p) => p.quantityPlaced > 0);
     const attrs = await q<{ id: string; materials: string[]; colors: string[] }>("select id, materials, colors from products where id = any($1::uuid[])", [placedItems.map((p) => p.productId)]);
     const lines = placedItems.map((p) => {
@@ -972,41 +972,28 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       const where = whereInPhoto(p.instances[0]!.rect, geometry.W, geometry.H, p.instances[0]!.mount);
       return `${p.quantityPlaced > 1 ? `${p.quantityPlaced} × ` : ""}${p.name}${look ? ` (${look})` : ""} ${where}`;
     });
-    // Edit-style prompt: in the first real run a "turn this into a professionally photographed room" prompt made the
-    // service furnish the room with unrelated pieces (sofas, rug, plant) and reframe the camera.
     const prompt =
-      `Make the pasted-in pieces in this photo of a ${roomType.replace(/_/g, " ")} look real: correct perspective, soft contact shadows and the same daylight as the room. ` +
-      `The pieces are: ${lines.join("; ")}. Keep every piece's exact design, shape, proportions, colours, materials, quantity and position. ` +
+      `Add only realistic soft contact shadows and natural light to the objects already in this photo of a ${roomType.replace(/_/g, " ")}. ` +
+      `The objects are: ${lines.join("; ")}. Do not change any object's design, shape, size, colour or position. ` +
       `Keep everything else in the image exactly the same: the same empty floor, walls, windows, doors, ceiling and camera framing. ` +
-      `Do not add any furniture, sofa, table, chair, rug, plant, cushion, artwork or decoration, and do not remove or replace any piece.`;
-    const refImgs = await Promise.all(placedItems.slice(0, 6).map(async (p) => `data:image/jpeg;base64,${(await refOnWhite(refs.get(p.key)!)).toString("base64")}`));
-    let result: Awaited<ReturnType<NonNullable<typeof editor>["render"]>>;
-    try {
-      result = await editor.render({
-        mode: "design",
-        prompt,
-        roomImageDataUri: `data:image/jpeg;base64,${guide.image.toString("base64")}`,
-        referenceImages: refImgs,
-        ...size,
-        seed: version.version_number,
-      });
-    } catch (e) {
-      const msg = (e as Error).message;
-      const quota = /quota|limit|429|402/i.test(msg);
-      throw new RenderFailure("ai_service_unavailable", `the online image service could not make the photo: ${msg.slice(0, 400)}`, "AI photo",
-        quota
-          ? "The free daily quota of the image service is used up. Add a free Hugging Face access token in Settings → Online AI (more free quota), or an image API key, or try again later."
-          : "Try again in a minute. If it repeats, add a free Hugging Face token or another image service in Settings → Online AI.",
-        outcomes);
+      `Do not add any furniture, sofa, table, chair, rug, plant, cushion, artwork or decoration, and do not remove anything.`;
+    let finalImage = guide.image;
+    let light: { status: "applied" | "rejected" | "unavailable" | "off"; reason: string; provider?: string; model?: string; drift?: number; room_change?: number; ms?: number } =
+      { status: "off", reason: "online AI is off — the picture uses local shading only" };
+    if (editor) {
+      const t0 = Date.now();
+      try {
+        const refImgs = await Promise.all(placedItems.slice(0, 6).map(async (p) => `data:image/jpeg;base64,${(await refOnWhite(refs.get(p.key)!)).toString("base64")}`));
+        const result = await editor.render({ mode: "design", prompt, roomImageDataUri: `data:image/jpeg;base64,${guide.image.toString("base64")}`, referenceImages: refImgs, ...size, seed: version.version_number });
+        const m = await mergeLightPass(result.bytes, guide.image, guide.productLayer, size);
+        finalImage = m.image;
+        light = { status: m.accepted ? "applied" : "rejected", reason: m.reason, provider: result.provider, model: result.model, drift: Math.round(m.drift), room_change: Math.round(m.roomChange), ms: Date.now() - t0 };
+      } catch (e) {
+        const msg = (e as Error).message;
+        light = { status: "unavailable", reason: /quota|limit|429|402/i.test(msg) ? "the free online lighting service is at its usage limit right now" : "the online lighting service did not answer", ms: Date.now() - t0 };
+        if (diag.renderer) diag.renderer.reason = msg.slice(0, 300);
+      }
     }
-    const finalImage = await sharp(result.bytes).resize(size.width, size.height, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer();
-    // How far the AI moved the products from where they were placed (informational: the AI redraws them).
-    const drift = await productAlignmentError(finalImage, guide.image, guide.productLayer, size).catch(() => null);
-    // How much it changed the room outside the products (added furniture, reframed camera). Calibrated on this room:
-    // relighting ±10 % ≈ 16–20, 2 % reframe ≈ 6, a run that added a sofa set + rug and dropped the door = 64.
-    const roomChange = await roomChangeError(finalImage, guide.image, guide.productLayer, size).catch(() => null);
-    const roomChanged = roomChange !== null && roomChange >= 32;
-
     diag.stage = "saving";
     let path: string;
     try {
@@ -1016,22 +1003,19 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       throw new RenderFailure("persist_failed", `the picture was made but could not be saved (${(e as Error).message.slice(0, 160)})`, "saving", "Check free disk space, then render again.", outcomes);
     }
     const guidePath = await putFile("renders", guide.image, "jpg").catch(() => null);
-    const warnings: string[] = [
-      "AI photo: the products are redrawn by an AI image model from the merchant's photos — shapes, colours and proportions are close but not exact; check each product's own photo before buying.",
-    ];
+    const warnings: string[] = [];
+    if (light.status !== "applied") warnings.push(`AI photo: ${light.reason}. The products and your room are shown exactly; shadows are approximate.`);
     for (const o of outcomes) {
       if (o.status === "excluded") warnings.push(`${o.name} — not placed in the picture: ${o.reason}.`);
       else if (o.status === "approximate") warnings.push(`${o.name}: ${o.reason}.`);
     }
-    if (drift !== null && drift >= 34) warnings.push("The AI changed some products' positions or shapes noticeably — compare with the product photos.");
-    if (roomChanged) warnings.unshift("The AI changed your room: it added things that are not in your product list or changed the walls or camera. Only the listed products are real — render again or use another image service.");
     const meta = {
-      provider: result.provider, model: result.model, fidelity: "reference_edit", exact_products: false, render_quality: "ai_photo",
-      products_placed: guide.drawn, references_used: result.referencesUsed, ms: Date.now() - started,
-      tried: (result as { tried?: string[] }).tried ?? [], guide_path: guidePath, product_drift: drift !== null ? Math.round(drift) : null,
-      room_change: roomChange !== null ? Math.round(roomChange) : null, room_changed: roomChanged,
+      provider: light.status === "applied" ? light.provider : "local", model: light.status === "applied" ? light.model : "exact placement",
+      fidelity: "exact_composite", exact_products: true, render_quality: "ai_photo", light_pass: light,
+      products_placed: guide.drawn, ms: Date.now() - started, guide_path: guidePath,
       product_refs: [...refs.entries()].map(([k, r]) => ({ item_id: k, method: r.method, source: r.sourceUrl, note: r.note })),
       geometry: { method: geometry.method, confidence: geometry.confidence, floor_y: geometry.floorY },
+      placement: plan.items.map((p) => ({ name: p.name, role: p.role, rects: p.instances.map((i) => ({ ...i.rect, mount: i.mount, penalty: Math.round(i.penalty ?? 0) })) })),
       partial: outcomes.some((o) => o.status === "excluded" || o.placed < o.quantity),
       render_products: outcomes,
       render_diagnostics: publicDiag(Object.assign(diag, { stage: "done", rejected: outcomes.filter((o) => o.status === "excluded").length })),

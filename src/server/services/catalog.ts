@@ -65,6 +65,12 @@ export type RetrievalInput = {
   text?: string | null;
   /** Indoor rooms: skip products the merchant names as outdoor pieces. */
   indoor?: boolean;
+  /**
+   * Also return products the picture cannot show yet. By default (when the catalog reference pack is installed and
+   * RENDERABLE_ONLY is not "0") the designer, alternatives and catalog only offer products with a clean reference
+   * cut-out or a validated 3-D model, so every selected product appears in the picture. Explicit id lookups ignore it.
+   */
+  anyProduct?: boolean;
 };
 
 /** Turns words into a safe `simple` tsquery: "modern | wood | black". */
@@ -111,6 +117,7 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   const limit = add(input.limit ?? 60);
   const refs = packUrls();
   const REF_READY = refs.length ? `exists (select 1 from product_images i where i.product_id = p.id and i.url = any(${add(refs)}::text[]))` : "false";
+  if (refs.length && !input.anyProduct && !input.productIds?.length && process.env.RENDERABLE_ONLY !== "0") where.push(`(${REF_READY} or ${MESH_READY})`);
 
   const rows = await q<Omit<Candidate, "variants" | "score"> & { score: number; rn: number }>(
     `select * from (

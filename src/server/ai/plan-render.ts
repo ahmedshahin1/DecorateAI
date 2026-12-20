@@ -47,7 +47,14 @@ export function footprintPolygon(g: RoomGeometry, inst: Instance): [number, numb
 export async function prepareCutout(role: string, png: Buffer): Promise<{ png: Buffer; width: number; height: number; trimmedTop: number }> {
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height;
-  if (role !== "pendant_light" && role !== "lighting") return { png, width: W, height: H, trimmedTop: 0 };
+  if (role !== "pendant_light" && role !== "lighting") {
+    const skirt = trimFloorSkirt(data, W, H);
+    const fringe = defringe(data, W, H);
+    if (!skirt && !fringe) return { png, width: W, height: H, trimmedTop: 0 };
+    const out = await sharp(data, { raw: { width: W, height: H, channels: 4 } }).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).png().toBuffer();
+    const m = await sharp(out).metadata();
+    return { png: out, width: m.width ?? W, height: m.height ?? H, trimmedTop: 0 };
+  }
   const rowW = new Array<number>(H).fill(0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3]! > 128) rowW[y]!++;
   const max = Math.max(...rowW);
@@ -71,6 +78,47 @@ export async function prepareCutout(role: string, png: Buffer): Promise<{ png: B
   if (top <= H * 0.08) return { png, width: W, height: H, trimmedTop: 0 };
   const out = await sharp(png).extract({ left: 0, top, width: W, height: H - top }).png().toBuffer();
   return { png: out, width: W, height: H - top, trimmedTop: top };
+}
+
+/**
+ * Studio photos often keep a patch of the white studio floor/shadow next to the base after background removal; in a
+ * room it shows as a white blob. In the bottom 14 % of the cut-out, near-white low-saturation pixels that lie outside
+ * the product's own horizontal extent (measured just above, at 72–86 % of its height) are made transparent.
+ * Mutates `data`; returns true when something was removed.
+ */
+export function trimFloorSkirt(data: Buffer, W: number, H: number): boolean {
+  const opaque = (x: number, y: number) => data[(y * W + x) * 4 + 3]! > 128;
+  let x0 = W, x1 = -1;
+  for (let y = Math.floor(H * 0.72); y < Math.floor(H * 0.86); y++) for (let x = 0; x < W; x++) if (opaque(x, y)) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  if (x1 < 0) return false;
+  const pad = Math.max(2, (x1 - x0) * 0.06);
+  let removed = 0;
+  for (let y = Math.floor(H * 0.86); y < H; y++) for (let x = 0; x < W; x++) {
+    if (x >= x0 - pad && x <= x1 + pad) continue;
+    const i = (y * W + x) * 4;
+    if (data[i + 3]! < 8) continue;
+    const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx > 185 && mx - mn < 40) { data[i + 3] = 0; removed++; }
+  }
+  return removed > W * 0.5;
+}
+
+/**
+ * Removes the 1-px light halo that background removal leaves on studio photos (edge pixels mixed with the white
+ * backdrop), which reads as a white outline in a room. Mutates `data`; returns true when something was removed.
+ */
+export function defringe(data: Buffer, W: number, H: number): boolean {
+  const clear: number[] = [];
+  const t = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || data[(y * W + x) * 4 + 3]! < 64;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (data[i + 3]! < 64 || !(t(x - 1, y) || t(x + 1, y) || t(x, y - 1) || t(x, y + 1))) continue;
+    const mx = Math.max(data[i]!, data[i + 1]!, data[i + 2]!), mn = Math.min(data[i]!, data[i + 1]!, data[i + 2]!);
+    if (mx > 200 && mx - mn < 30) clear.push(i);
+  }
+  for (const i of clear) data[i + 3] = 0;
+  return clear.length > 0;
 }
 
 export async function renderPlan(

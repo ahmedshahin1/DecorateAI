@@ -34,6 +34,7 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_RUNTIME_TOKEN: ${{ secrets.HF_RUNTIME_TOKEN }}
         run: |
           pip install "huggingface_hub>=0.26,<1.0"
           python deploy/hf-space/deploy.py "${{ vars.HF_SPACE_NAME || 'decorate-ai' }}"

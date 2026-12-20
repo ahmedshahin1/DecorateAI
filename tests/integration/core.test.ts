@@ -80,7 +80,14 @@ describe("tenant isolation", () => {
 });
 
 describe("catalog retrieval filters", () => {
+  it("offers only products the picture can show when the catalog reference pack is installed", async () => {
+    // The fixture product's photo is not in the shipped SFD reference pack and it has no 3-D model.
+    expect(await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "USD", market: "EG" })).toHaveLength(0);
+    expect((await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "USD", market: "EG", anyProduct: true })).map((x) => x.name)).toEqual(["Stone Table"]);
+  });
+
   it("returns only approved, in-stock products within price", async () => {
+    process.env.RENDERABLE_ONLY = "0";
     const r = await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "USD", market: "EG" });
     expect(r.map((x) => x.name)).toEqual(["Stone Table"]);
     expect(await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "USD", market: "EG", maxUnitPriceMinor: 1000 })).toHaveLength(0);
@@ -88,6 +95,7 @@ describe("catalog retrieval filters", () => {
     const egp = await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "EGP", market: "EG" });
     expect(egp.map((x) => [x.name, x.min_price_minor, x.currency])).toEqual([["Stone Table", 1200000, "EGP"]]);
     expect(await m.catalog.retrieveCandidates({ roles: ["coffee_table"], currency: "EUR", market: "EG" })).toHaveLength(0);
+    delete process.env.RENDERABLE_ONLY;
   });
 });
 

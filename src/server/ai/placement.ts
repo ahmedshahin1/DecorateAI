@@ -267,6 +267,9 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           // groups need every product visible, so heavy occlusion costs like a collision.
           const hidden = placed.filter((p) => p.inst.mount === "floor" && p.inst.Z < inst.Z).reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect)), 0) / Math.max(1, inst.rect.w * inst.rect.h);
           if (hidden > 0.35) pen += 60 * hidden;
+          // …and the reverse: this piece standing in front of one placed earlier (every selected product must stay visible).
+          const covers = placed.filter((p) => p.inst.mount === "floor" && p.inst.Z > inst.Z).reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect) / Math.max(1, p.inst.rect.w * p.inst.rect.h)), 0);
+          if (covers > 0.25) pen += 80 * covers;
           if (doorZones.some((z) => overlaps(inst.footprint!, z))) pen += 40;
           if (!onFloor(inst.X, inst.footprint.z0) || !onFloor(inst.footprint.x0, inst.footprint.z0) || !onFloor(inst.footprint.x1, inst.footprint.z0)) pen += 50;
           if (inst.footprint.z1 > g.wallZ + 2) pen += 50;
@@ -278,7 +281,8 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           if (placed.some((p) => p.inst.mount === "wall" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 60;
         }
         if (inst.mount === "ceiling" && placed.some((p) => p.inst.mount === "ceiling" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 40;
-        if (inst.rect.y < -g.H * 0.02 || inst.rect.x < -inst.rect.w * 0.15 || inst.rect.x + inst.rect.w > g.W + inst.rect.w * 0.15 || inst.rect.y + inst.rect.h > g.H + 2) pen += 45;
+        // Out of frame: a selected product must be fully in the picture (a few % of slack for wide pieces).
+        if (inst.rect.y < -g.H * 0.02 || inst.rect.x < -inst.rect.w * 0.04 || inst.rect.x + inst.rect.w > g.W + inst.rect.w * 0.04 || inst.rect.y + inst.rect.h > g.H + 2) pen += 120;
         inst.penalty = pen;
         if (!best || pen < best.penalty) best = inst;
         if (pen < 1) break;

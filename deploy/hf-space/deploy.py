@@ -5,6 +5,11 @@ Publishes the website to a FREE Hugging Face Space (Docker SDK).
 
 The token needs "write" access (huggingface.co/settings/tokens). The Space builds the Dockerfile
 itself on Hugging Face's free CPU hardware. Nothing here costs money.
+
+Server-side AI credential (owner only, set once): the Space gets the secret HF_TOKEN (HF_RUNTIME_TOKEN if given,
+a "read" token, else the deploy token) and the variable ONLINE_AI=on. The token lives only in the Space's encrypted
+secrets and is read by the server; it is never in the repository, the browser or the desktop installer. End users
+need no account, token or setup.
 """
 import os
 import sys
@@ -26,4 +31,8 @@ api.upload_folder(
                      "desktop/release/**", "test-results/**", "playwright-report/**", ".env", ".env.*", ".git/**", "README.md", "*.tsbuildinfo"],
 )
 api.upload_file(repo_id=repo_id, repo_type="space", path_or_fileobj=os.path.join(root, "deploy", "hf-space", "README.md"), path_in_repo="README.md")
+runtime_token = os.environ.get("HF_RUNTIME_TOKEN") or os.environ.get("HF_TOKEN")
+if runtime_token:
+    api.add_space_secret(repo_id, "HF_TOKEN", runtime_token)
+api.add_space_variable(repo_id, "ONLINE_AI", "on")
 print(f"Deployed: https://huggingface.co/spaces/{repo_id}  (app: https://{user.lower()}-{name}.hf.space)")

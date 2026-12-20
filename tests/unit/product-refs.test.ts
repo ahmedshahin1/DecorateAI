@@ -25,3 +25,16 @@ describe("plain-background product cut-out", () => {
     expect(await plainBackgroundCutout(noisy)).toBeNull();
   });
 });
+
+describe("floor-skirt cleanup", () => {
+  it("removes a white studio-floor patch beside the base but keeps the product", async () => {
+    const { trimFloorSkirt } = await import("@/server/ai/plan-render");
+    const W = 100, H = 100, d = Buffer.alloc(W * H * 4);
+    const put = (x: number, y: number, v: number) => { const i = (y * W + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; };
+    for (let y = 0; y < 100; y++) for (let x = 40; x < 60; x++) put(x, y, 90); // dark column product
+    for (let y = 88; y < 100; y++) for (let x = 60; x < 95; x++) put(x, y, 235); // white floor patch to the right
+    expect(trimFloorSkirt(d, W, H)).toBe(true);
+    expect(d[(95 * W + 80) * 4 + 3]).toBe(0);
+    expect(d[(95 * W + 50) * 4 + 3]).toBe(255);
+  });
+});

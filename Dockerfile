@@ -14,13 +14,17 @@ RUN pnpm build && node scripts/build-runtime.mjs && node scripts/stage-app.mjs
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-# Local AI engine: PyTorch CPU + diffusers + models baked into the image (~5 GB).
+# Optional local AI engine (PyTorch CPU + diffusers + models, ~5 GB) for the advanced 3-D / local modes only.
+# The default AI photo needs none of it: build with --build-arg WITH_LOCAL_AI=1 to include it.
+ARG WITH_LOCAL_AI=0
 COPY local-ai/requirements.txt local-ai/download_models.py /opt/local-ai/
-RUN python3 -m venv /opt/ai \
-    && /opt/ai/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 \
-    && /opt/ai/bin/pip install --no-cache-dir -r /opt/local-ai/requirements.txt \
-    && LOCAL_AI_MODELS_DIR=/opt/models HF_HUB_DISABLE_XET=1 /opt/ai/bin/python /opt/local-ai/download_models.py \
-    && /opt/ai/bin/python -c "import urllib.request; urllib.request.urlretrieve('https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx', '/opt/models/birefnet_lite.onnx')"
+RUN if [ "$WITH_LOCAL_AI" = "1" ]; then \
+      python3 -m venv /opt/ai \
+      && /opt/ai/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 \
+      && /opt/ai/bin/pip install --no-cache-dir -r /opt/local-ai/requirements.txt \
+      && LOCAL_AI_MODELS_DIR=/opt/models HF_HUB_DISABLE_XET=1 /opt/ai/bin/python /opt/local-ai/download_models.py \
+      && /opt/ai/bin/python -c "import urllib.request; urllib.request.urlretrieve('https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx', '/opt/models/birefnet_lite.onnx')"; \
+    fi
 WORKDIR /app
 COPY --from=build /src/desktop/stage /app
 # Hugging Face runs containers as uid 1000 (the "node" user in this image).
@@ -34,6 +38,7 @@ ENV NODE_ENV=production \
     LOCAL_AI_PYTHON=/opt/ai/bin/python \
     LOCAL_AI_MODELS_DIR=/opt/models \
     IMAGE_PROVIDER=auto \
+    ONLINE_AI=on \
     LLM_MODE=auto \
     LOCAL_AI_QUALITY=balanced
 EXPOSE 7860
