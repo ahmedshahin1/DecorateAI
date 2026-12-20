@@ -47,6 +47,24 @@ export async function productAlignmentError(blended: Buffer, composite: Buffer, 
 }
 
 /**
+ * How much the AI changed the room OUTSIDE the placed products (mean grey-level difference, 0–255, on a coarse grid;
+ * the product areas are widened so their new shadows do not count). High values mean the service reframed the photo or
+ * added things that are not in the product list (e.g. a sofa or a rug).
+ */
+export async function roomChangeError(result: Buffer, guide: Buffer, productLayer: Buffer, size: { width: number; height: number }): Promise<number> {
+  const { width: W, height: H } = size;
+  const gw = 96, gh = Math.round((96 * H) / W);
+  const [a, c, m] = await Promise.all([
+    sharp(result).resize(W, H, { fit: "fill" }).greyscale().resize(gw, gh).raw().toBuffer(),
+    sharp(guide).greyscale().resize(gw, gh).raw().toBuffer(),
+    sharp(productLayer).extractChannel(3).resize(gw, gh).blur(3).raw().toBuffer(),
+  ]);
+  let diff = 0, n = 0;
+  for (let i = 0; i < gw * gh; i++) if (m[i]! < 8) { diff += Math.abs(a[i]! - c[i]!); n++; }
+  return n === 0 ? 0 : diff / n;
+}
+
+/**
  * After AI blending, puts the exact product pixels back (so products stay identical to the
  * catalog photos) — but only if the AI kept everything in place; otherwise keeps the AI image.
  */

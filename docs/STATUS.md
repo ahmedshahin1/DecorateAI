@@ -27,7 +27,9 @@ test FLUX Kontext turned "Kanop Coffee Table (Seperated)" into a different, gene
 | Online AI allowed, no token | `ai_service_unavailable` in 44 s with the exact Spaces quota messages; per-product reasons listed |
 | Free providers | HF Spaces (Kontext, Qwen edit) online, single input image, anonymous ZeroGPU quota exhausted after 1 run here → a free HF read token is needed; Pollinations edits need an account key with balance; keyless Pollinations text works (1 reply / 45 s) |
 | Catalog photos | 62/391 CSV products have a plain-background studio photo; the rest are staged scenes → need the reference pack |
-| Final AI photo | **not yet produced** — blocked on a free HF token (Settings → Online AI). Not claimed. |
+| Catalog reference pack | 70/391 products exported; 20 rejected by visual review (torn white-on-white, measurement lines, staged scene, several sizes for one product, props on top) → **50 products shipped, 1.3 MB**; lookup ≈ 30 ms; the planner now ranks these first within each role |
+| First real AI photo (anonymous FLUX.1 Kontext Space, 31.5 s, 3 pieces placed) | Pendant light kept well; lamp redrawn close. **Failed the brief:** the service added a sofa set, rug, coffee table and plant that are not in the list, and reframed the room (door gone). Product drift 43. → prompt rewritten as an edit-only instruction, and a new room-change check (64 on this run; relighting ≈ 16–20) now shows a red "the AI changed your room" warning. The new prompt is **not yet verified**: the anonymous quota allowed 1 run, then "ZeroGPU runs limit" again |
+| Placement bug seen in the guide | the Soluna table lamp was stacked on the planter pot (to check) |
 
 
 ## Update 14 — P0 "The visualization failed" fixed (reproduced first, tested through the real UI)

@@ -8,9 +8,10 @@
  * Sources, in order: cut-outs made by `pnpm catalog:process-images --csv` (status ready, quality ok/completed), then a
  * plain-background cut-out of the merchant photo (studio shots only). Products with neither are listed as missing —
  * nothing is invented. The pack is keyed by the merchant photo URL + variant key (product ids differ per install).
+ * Products listed in catalog-data/shaheen-farouk-designs/refs-review.json (operator visual review) are left out.
  */
 import "@/config/load-env";
-import { mkdirSync, writeFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
@@ -24,6 +25,8 @@ const out = i > 0 ? process.argv[i + 1]! : join("catalog-data", "shaheen-farouk-
 mkdirSync(out, { recursive: true });
 for (const f of readdirSync(out)) if (f.endsWith(".webp")) rmSync(join(out, f));
 
+const reviewFile = join("catalog-data", "shaheen-farouk-designs", "refs-review.json");
+const rejected: Record<string, string> = existsSync(reviewFile) ? JSON.parse(readFileSync(reviewFile, "utf8")).rejected ?? {} : {};
 const products = await q<{ id: string; name_en: string; images: string[] | null }>(
   `select p.id, p.name_en, array(select i.url from product_images i where i.product_id = p.id order by i.position) as images
      from products p where p.id in (select product_id from csv_price_ranges) order by p.name_en`,
@@ -41,6 +44,11 @@ const write = async (png: Buffer, url: string, variantKey: string, quality: stri
 };
 
 for (const p of products) {
+  if (rejected[p.name_en]) {
+    missing.push(p.name_en);
+    console.log(`rejected ${p.name_en}: ${rejected[p.name_en]}`);
+    continue;
+  }
   const assets = await q<{ source_url: string; variant_key: string; cutout_path: string | null; completed_path: string | null; quality_status: string }>(
     `select source_url, variant_key, cutout_path, completed_path, quality_status from product_assets
       where product_id=$1 and pipeline_version=$2 and status='ready' and quality_status in ('ok','completed')`,
@@ -69,6 +77,6 @@ for (const p of products) {
   console.log(`${n ? "ok     " : "missing"} ${p.name_en}${n ? ` (${n})` : ""}`);
 }
 
-writeFileSync(join(out, "manifest.json"), JSON.stringify({ version: 1, pipeline: ASSET_PIPELINE_VERSION, created: new Date().toISOString(), entries, missing }, null, 1));
+writeFileSync(join(out, "manifest.json"), JSON.stringify({ version: 1, pipeline: ASSET_PIPELINE_VERSION, created: new Date().toISOString(), entries, missing, rejected }, null, 1));
 console.log(`\n${products.length - missing.length}/${products.length} products have a reference · ${entries.length} files · ${(bytes / 1048576).toFixed(1)} MB → ${out}`);
 process.exit(0);

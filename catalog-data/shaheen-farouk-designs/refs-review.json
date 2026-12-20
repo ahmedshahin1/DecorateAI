@@ -1,0 +1,25 @@
+{
+  "note": "Operator visual review of the catalog reference pack (2026-12-20). Rejected cut-outs are left out of the pack; the AI photo then excludes the product with this reason instead of drawing a wrong or incomplete piece.",
+  "rejected": {
+    "Aegean Planter Pot": "cut-out lost part of the rim",
+    "Concrete Glow Pendant (1 Piece)": "grey backdrop left around the pendant",
+    "Cone Pendant (1 Piece)": "photo shows three pendants for a one-piece product",
+    "Lunaris Wall Light": "cut-out lost part of the edge",
+    "Moonstone Pendant light (1 Piece)": "measurement lines drawn on the photo",
+    "Santorini Planters": "photo is a staged scene, not the product alone",
+    "Soluna Lamp": "white shade lost against the white background",
+    "Textura Lamp": "white shade lost against the white background",
+    "Vaza Planter Pot": "cut-out lost part of the body",
+    "Eclipse Planter Pot": "photo shows several pots/sizes for one product",
+    "Gridia Planter pot": "photo shows several pots/sizes for one product",
+    "Grova Planter Pot": "photo shows several pots/sizes for one product",
+    "Ombré Terra Pot": "photo shows several pots/sizes for one product",
+    "Terra Planter Pot": "photo shows several pots/sizes for one product",
+    "Yavon Planter Pot": "photo shows several pots/sizes for one product",
+    "Orkanza Planter Pot": "photo shows several planters for one product",
+    "Terracotta Whisper": "photo shows several pieces for one product",
+    "Ora Regular Table": "photo shows two tables for one product",
+    "Kesh Malek Side Table": "props (books, fruit) on top of the table",
+    "Cava Side Table": "plant pot on top of the table"
+  }
+}

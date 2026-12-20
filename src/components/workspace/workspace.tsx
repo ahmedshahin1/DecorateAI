@@ -277,7 +277,7 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
   const editorInput = useMemo(() => (cur ? editorInputFrom(cur) : null), [cur]);
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
-  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number; render_quality?: string; render_diagnostics?: { mode?: string } } | null;
+  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number; render_quality?: string; room_changed?: boolean; render_diagnostics?: { mode?: string } } | null;
   const isProducts = meta?.fidelity === "render_3d" || meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
@@ -328,6 +328,7 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
         {after && meta?.render_quality === "ai_photo" && (
           <p className="font-medium text-sage" data-testid="fidelity">{t.realProducts} · {t.aiPhoto} ({meta.model})</p>
         )}
+        {after && meta?.render_quality === "ai_photo" && meta.room_changed && <p className="font-medium text-red-700" role="alert" data-testid="room-changed">{t.roomChangedNote}</p>}
         {after && meta?.render_quality === "ai_photo" && <p className="text-muted" data-testid="fidelity-note">{t.aiPhotoNote}</p>}
         {after && meta?.render_quality !== "ai_photo" && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
         {after && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}

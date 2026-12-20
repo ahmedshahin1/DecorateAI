@@ -146,6 +146,10 @@ function loadPack() {
   pack = { dir, byKey };
   return pack;
 }
+/** Merchant photo URLs that have a clean cut-out in the shipped reference pack (used to rank products the AI photo can show). */
+export function packUrls(): string[] {
+  return [...new Set([...loadPack().byKey.values()].map((e) => e.url))];
+}
 async function packRef(urls: string[], variantKey: string): Promise<ProductRef | null> {
   const p = loadPack();
   for (const url of urls) {

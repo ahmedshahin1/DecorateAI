@@ -8,6 +8,7 @@
  */
 import { q } from "@/server/db";
 import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
+import { packUrls } from "@/server/ai/product-refs";
 
 export type CandidateVariant = {
   id: string;
@@ -45,6 +46,8 @@ export type Candidate = {
   score: number;
   /** A validated 3-D model (ready or approximate) exists at the current pipeline version: it can appear in a 3-D render. */
   mesh_ready?: boolean;
+  /** A clean reference cut-out of one of its photos is in the shipped catalog reference pack: it can appear in the AI photo. */
+  ref_ready?: boolean;
   variants: CandidateVariant[];
 };
 
@@ -106,6 +109,8 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   const rank = tsq ? `ts_rank(p.search, to_tsquery('simple', ${add(tsq)}))` : "0";
   const perRole = input.limitPerRole ?? 6;
   const limit = add(input.limit ?? 60);
+  const refs = packUrls();
+  const REF_READY = refs.length ? `exists (select 1 from product_images i where i.product_id = p.id and i.url = any(${add(refs)}::text[]))` : "false";
 
   const rows = await q<Omit<Candidate, "variants" | "score"> & { score: number; rn: number }>(
     `select * from (
@@ -115,13 +120,15 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
               (select url from product_images i where i.product_id = p.id order by position limit 1) as image_url,
               ${rank} as score,
               ${MESH_READY} as mesh_ready,
-              -- Within a role, products that already have a validated 3-D model come first (others stay eligible).
-              row_number() over (partition by p.design_role order by ${MESH_READY} desc, ${rank} desc, pr.min_price_minor asc) as rn
+              ${REF_READY} as ref_ready,
+              -- Within a role, products the AI photo can show (clean reference) and products with a validated 3-D model
+              -- come first; all others stay eligible.
+              row_number() over (partition by p.design_role order by ${REF_READY} desc, ${MESH_READY} desc, ${rank} desc, pr.min_price_minor asc) as rn
          from products p join organizations o on o.id = p.merchant_org_id
          -- prices in the REQUESTED currency only (never converted)
          join ${priceView()} pr on pr.product_id = p.id and pr.currency = $1
         where ${where.join(" and ")}
-     ) x where x.rn <= ${perRole} order by x.score desc, x.mesh_ready desc, x.min_price_minor asc limit ${limit}`,
+     ) x where x.rn <= ${perRole} order by x.score desc, x.ref_ready desc, x.mesh_ready desc, x.min_price_minor asc limit ${limit}`,
     params,
   );
   if (!rows.length) return [];

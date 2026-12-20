@@ -10,7 +10,7 @@
  */
 import sharp from "sharp";
 import { bestCutout, productInstanceCutout } from "../cutout";
-import { productAlignmentError, reapplyProducts } from "../compose";
+import { productAlignmentError, reapplyProducts, roomChangeError } from "../compose";
 import { planPlacement, validatePlan, type PlanInput } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
@@ -328,7 +328,7 @@ async function saveRenderFailure(versionId: string, diag: RenderDiagnostics & { 
   // The version shows the room photo + the reason, never the previous version's picture (it showed other products):
   // the inherited picture and its description are dropped; older pictures stay on their own versions.
   await q(`update design_versions set image_status='failed', image_path=null,
-              image_meta = (${META_OBJ} - array['ms','model','tried','floor_y','partial','fidelity','provider','placement','room_objects','exact_products','render_quality','products_placed','render_products','products_missing','references_used','guide_path','product_drift','product_refs','geometry']) || $3::jsonb,
+              image_meta = (${META_OBJ} - array['ms','model','tried','floor_y','partial','fidelity','provider','placement','room_objects','exact_products','render_quality','products_placed','render_products','products_missing','references_used','guide_path','product_drift','room_change','room_changed','product_refs','geometry']) || $3::jsonb,
               warnings=$2::jsonb where id=$1`, [
     versionId, JSON.stringify([...kept, msg]), JSON.stringify({ render_error: renderError, render_diagnostics: pub }),
   ]);
@@ -972,11 +972,13 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       const where = whereInPhoto(p.instances[0]!.rect, geometry.W, geometry.H, p.instances[0]!.mount);
       return `${p.quantityPlaced > 1 ? `${p.quantityPlaced} × ` : ""}${p.name}${look ? ` (${look})` : ""} ${where}`;
     });
+    // Edit-style prompt: in the first real run a "turn this into a professionally photographed room" prompt made the
+    // service furnish the room with unrelated pieces (sofas, rug, plant) and reframe the camera.
     const prompt =
-      `Turn this into one realistic, professionally photographed ${roomType.replace(/_/g, " ")} interior. The furniture and decor pieces were pasted in from the merchant's product photos: ` +
-      `make each piece stand naturally in the room with correct perspective, contact shadows and consistent daylight. ` +
+      `Make the pasted-in pieces in this photo of a ${roomType.replace(/_/g, " ")} look real: correct perspective, soft contact shadows and the same daylight as the room. ` +
       `The pieces are: ${lines.join("; ")}. Keep every piece's exact design, shape, proportions, colours, materials, quantity and position. ` +
-      `Do not add, remove or replace any furniture or decor. Keep the walls, windows, doors, floor, ceiling and camera angle exactly as in the photo.`;
+      `Keep everything else in the image exactly the same: the same empty floor, walls, windows, doors, ceiling and camera framing. ` +
+      `Do not add any furniture, sofa, table, chair, rug, plant, cushion, artwork or decoration, and do not remove or replace any piece.`;
     const refImgs = await Promise.all(placedItems.slice(0, 6).map(async (p) => `data:image/jpeg;base64,${(await refOnWhite(refs.get(p.key)!)).toString("base64")}`));
     let result: Awaited<ReturnType<NonNullable<typeof editor>["render"]>>;
     try {
@@ -1000,6 +1002,10 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     const finalImage = await sharp(result.bytes).resize(size.width, size.height, { fit: "fill" }).jpeg({ quality: 92 }).toBuffer();
     // How far the AI moved the products from where they were placed (informational: the AI redraws them).
     const drift = await productAlignmentError(finalImage, guide.image, guide.productLayer, size).catch(() => null);
+    // How much it changed the room outside the products (added furniture, reframed camera). Calibrated on this room:
+    // relighting ±10 % ≈ 16–20, 2 % reframe ≈ 6, a run that added a sofa set + rug and dropped the door = 64.
+    const roomChange = await roomChangeError(finalImage, guide.image, guide.productLayer, size).catch(() => null);
+    const roomChanged = roomChange !== null && roomChange >= 32;
 
     diag.stage = "saving";
     let path: string;
@@ -1018,10 +1024,12 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       else if (o.status === "approximate") warnings.push(`${o.name}: ${o.reason}.`);
     }
     if (drift !== null && drift >= 34) warnings.push("The AI changed some products' positions or shapes noticeably — compare with the product photos.");
+    if (roomChanged) warnings.unshift("The AI changed your room: it added things that are not in your product list or changed the walls or camera. Only the listed products are real — render again or use another image service.");
     const meta = {
       provider: result.provider, model: result.model, fidelity: "reference_edit", exact_products: false, render_quality: "ai_photo",
       products_placed: guide.drawn, references_used: result.referencesUsed, ms: Date.now() - started,
       tried: (result as { tried?: string[] }).tried ?? [], guide_path: guidePath, product_drift: drift !== null ? Math.round(drift) : null,
+      room_change: roomChange !== null ? Math.round(roomChange) : null, room_changed: roomChanged,
       product_refs: [...refs.entries()].map(([k, r]) => ({ item_id: k, method: r.method, source: r.sourceUrl, note: r.note })),
       geometry: { method: geometry.method, confidence: geometry.confidence, floor_y: geometry.floorY },
       partial: outcomes.some((o) => o.status === "excluded" || o.placed < o.quantity),
@@ -1039,4 +1047,4 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
-const RENDER_WARNING = /^(AI photo:|The AI changed some products|No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Layout from the 3-D editor|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;
+const RENDER_WARNING = /^(AI photo:|The AI changed some products|The AI changed your room|No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Layout from the 3-D editor|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;
