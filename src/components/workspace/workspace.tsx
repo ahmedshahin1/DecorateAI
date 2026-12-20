@@ -630,7 +630,7 @@ function AlternativesDialog({ t, money, currency, title, initial, searchable, on
         )}
         <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto" data-testid="alternatives">
           {loading && <li className="p-4 text-sm text-muted">…</li>}
-          {!loading && products.length === 0 && <li className="p-4 text-sm text-muted">—</li>}
+          {!loading && products.length === 0 && <li className="p-4 text-sm text-muted" data-testid="no-alternatives">{t.noAlternatives}</li>}
           {products.map((p) => (
             <li key={p.id} className="flex gap-3 p-3 text-sm">
               {p.image_url && <img src={p.image_url} alt={p.name} className="h-16 w-16 shrink-0 rounded object-cover" loading="lazy" />}

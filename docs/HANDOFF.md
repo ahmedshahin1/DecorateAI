@@ -2,6 +2,13 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 16 (2026-12-20): fidelity first.** See STATUS update 16. The AI photo is the exact placement image;
+the online light pass is band-limited and gated (`mergeLightPass`). Retrieval offers only renderable products.
+**Next:** (1) owner adds GitHub secret `HF_TOKEN` (write) → website workflow deploys the Space with the token as a Space
+secret and ONLINE_AI=on → test the light pass on the live site and inspect results; (2) extend the reference pack:
+`pnpm catalog:process-images --csv`, `pnpm catalog:export-refs`, then review (`refs-review.json`); (3) decide on a
+paid image API for photoreal results (config only: IMAGE_API_BASE_URL/KEY/MODEL).
+
 **Done in update 15 (2026-12-20): simplified core.** Default render = online "AI photo" (`renderAiPhoto` in
 `server/ai/orchestration/pipeline.ts`, refs in `server/ai/product-refs.ts`, providers in `server/ai/registry.ts`,
 Settings → Online AI form for a free HF token / optional image API). 3-D render is the optional advanced button.

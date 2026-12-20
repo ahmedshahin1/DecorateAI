@@ -1,4 +1,37 @@
-# Status — 2026-12-20 (update 15, version 0.3.0)
+# Status — 2026-12-20 (update 16, version 0.3.0)
+
+## Update 16 — fidelity first (founder review of update 15: AI added furniture, removed the door, dropped products, changed designs)
+**Result is now always exact:** the user's own photo, unchanged, with the merchant's real product cut-outs at catalog
+size and quantity, local contact shadows and colour matching (`renderPlan`). An online "light pass" (free FLUX Kontext
+Space) is merged ONLY in a narrow band around the products and ONLY if it kept products and room in place
+(`mergeLightPass` in `server/ai/compose.ts`): the real update-15 output (sofa set added, door removed) is rejected
+(product drift 43, room change 64); a realistic relight is accepted (9 / 6) and leaves every pixel outside the band
+unchanged. No user token, key, model or setting: online AI is on for the hosted site and uses the owner's server-side
+token (Space secret); the desktop app works offline with local shading.
+**Catalog-only and complete:** the designer, alternatives and catalog offer only products the picture can show (clean
+reference cut-out or validated 3-D model), so every selected product is drawn. Placement now keeps every product fully
+in frame and stops a piece from hiding one placed earlier. Cut-out cleanup removes studio-floor patches and white halos.
+**Reference pack:** second visual review at 200 px — 36 products kept, 34 rejected with reasons (several pieces in one
+photo for a one-piece variant, props/plants that are not the product, torn or incomplete cut-outs, backdrop left over,
+top-down photo + catalog D 80 cm for Terra Ashtray). 852 KB.
+
+**Real UI test (dev web app, empty data dir, no models, online AI off):**
+| Step | Result |
+| --- | --- |
+| Sign-up → upload → brief → design + picture | 13–21 s; 6 real CSV products, all 6 drawn, EGP 55,655; render 2–3 s |
+| Replace side table (1 alternative offered) | Nero → Tiba, re-render 9.2 s, EGP 57,307 |
+| Replace coffee table | "No other product of this type can be shown yet" (only Caldera has a clean reference) |
+| "Lower the budget to 20000 EGP" | new design 4 items EGP 18,288 + picture, 7.2 s |
+| Room preserved | door, window, ceiling light, floor identical in every version; nothing outside the CSV |
+| Realism | **not met**: faithful but reads as a photo collage (flat lighting); the AI light pass could not be verified here |
+
+**Free provider limits (verified 2026-12-20, huggingface.co/docs/hub/spaces-zerogpu):** ZeroGPU daily GPU quota per
+account: anonymous 2 min, free account 5 min, PRO 40 min. One owner token serves all users → about 10–15 light passes
+a day for the whole site. Enough for founder testing, not for public use. Pollinations edits need an account balance.
+
+**Blockers:** (1) no free provider gives reliable, high-quantity photoreal edits — the one that is free redraws
+products and the room unless gated; (2) only 36/391 CSV products have a clean reference yet (cut-out batch ≈ 90 s
+per product on CPU, each result needs review); the SFD catalog has no sofas/beds/chairs, so rooms stay sparse.
 
 ## Update 15 — core product simplified: "AI photo" is the default, the 3-D engine is optional
 **What changed.** The default render is now the lightweight **AI photo**: room photo + design brief + budget → real SFD
