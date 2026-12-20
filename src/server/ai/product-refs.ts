@@ -204,7 +204,8 @@ export async function getProductRef(input: {
     const key = cacheKey(url, vk);
     // Cached result of an earlier run (plain-background cut-out or AI isolation).
     const hit = await q1<{ path: string; method: RefMethod; note: string }>("select value->>'path' as path, value->>'method' as method, value->>'note' as note from app_settings where key=$1", [`ref:${key}`]).catch(() => null);
-    if (hit?.path) {
+    // A cached AI-isolated reference is used only while AI isolation is on (it can change the product's identity).
+    if (hit?.path && (hit.method !== "ai_isolated" || input.isolate)) {
       const png = await getFile(hit.path).catch(() => null);
       if (png) {
         const m = await sharp(png).metadata();
