@@ -1,7 +1,7 @@
 /**
  * Batch preprocessing of product photos into placement-ready references (product_assets).
  *
- *   pnpm catalog:process-images [--merchant shaheen-farouk-designs] [--role side_table] [--limit 50] [--product <uuid>]
+ *   pnpm catalog:process-images [--csv] [--merchant shaheen-farouk-designs] [--role side_table] [--limit 50] [--product <uuid>]
  *
  * For each product: classifies every photo (isolated / styled scene / several pieces / set), segments ONE
  * piece, scores confidence, stores the cut-out + metadata, and records the normalised placement size.
@@ -26,6 +26,8 @@ const add = (sql: string, v: unknown) => {
 if (arg("merchant")) add("o.slug = ?", arg("merchant"));
 if (arg("role")) add("p.design_role = ?", arg("role"));
 if (arg("product")) add("p.id = ?", arg("product"));
+// --csv: only the approved CSV price-list catalog (the products the app can show).
+if (process.argv.includes("--csv")) where.push("p.id in (select product_id from csv_price_ranges)");
 const limit = Math.max(1, Math.min(5000, Number(arg("limit") ?? 1000)));
 
 const products = await q<{ id: string; name_en: string; design_role: string | null; width_cm: number | null; height_cm: number | null; depth_cm: number | null; label: string | null }>(

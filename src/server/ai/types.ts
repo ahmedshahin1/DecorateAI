@@ -52,6 +52,8 @@ export type ImageRequest = {
   /** First image = the room photo (data URI). Following = product reference images (URLs). */
   roomImageDataUri?: string;
   referenceImageUrls?: string[];
+  /** Product reference photos as data URIs (for services that accept several input images). */
+  referenceImages?: string[];
   width: number;
   height: number;
   seed?: number;

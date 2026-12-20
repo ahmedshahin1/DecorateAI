@@ -1,4 +1,34 @@
-# Status — 2026-12-19 (update 14, version 0.3.0)
+# Status — 2026-12-20 (update 15, version 0.3.0)
+
+## Update 15 — core product simplified: "AI photo" is the default, the 3-D engine is optional
+**What changed.** The default render is now the lightweight **AI photo**: room photo + design brief + budget → real SFD
+products from the CSV (prices, quantities, budget unchanged) → a placement guide built from the room photo and the
+products' clean reference cut-outs → one online image-editing call that turns the guide into a furnished photo. No local
+models, no Python, no 7 GB download, no engine start. The 3-D render (TripoSR meshes) stays as **"3-D render
+(advanced)"**; the desktop app no longer opens the 3-D setup on first run, and models are never downloaded without the
+user starting the optional setup (`LOCAL_AI_ALLOW_MODEL_DOWNLOADS`).
+
+**Layers.** A app + catalog (CSV only) · B planning (rules or keyless text model) · C retrieval + budget (unchanged) ·
+D image provider interface (`server/ai/providers/image.ts`, chain in `registry.ts`: optional OpenAI-compatible
+`/images/edits` API with several reference images → FLUX.1 Kontext / Qwen-Image-Edit Hugging Face Spaces) · E optional
+3-D engine. A paid provider later = `IMAGE_API_BASE_URL/KEY/MODEL` or Settings → Online AI (owner only); no code change.
+
+**Product references** (`server/ai/product-refs.ts`): shipped catalog reference pack
+(`catalog-data/shaheen-farouk-designs/refs`, made once by the operator: `pnpm catalog:process-images --csv` then
+`pnpm catalog:export-refs`) → earlier engine cut-out → plain-background cut-out of the merchant photo (studio shots).
+Products with none of these are excluded with the reason (not invented). AI isolation of staged photos is OFF: in the
+test FLUX Kontext turned "Kanop Coffee Table (Seperated)" into a different, generic round table.
+
+**Measured (2026-12-20, this container, dev web app, empty data dir, no models installed):**
+| Check | Result |
+| --- | --- |
+| Sign-up → project → upload → brief → design | 17 s, 8 real CSV products in budget |
+| Online AI off (default) | `online_ai_off` panel with reason, "Allow online AI" and Settings buttons; no substitute picture |
+| Online AI allowed, no token | `ai_service_unavailable` in 44 s with the exact Spaces quota messages; per-product reasons listed |
+| Free providers | HF Spaces (Kontext, Qwen edit) online, single input image, anonymous ZeroGPU quota exhausted after 1 run here → a free HF read token is needed; Pollinations edits need an account key with balance; keyless Pollinations text works (1 reply / 45 s) |
+| Catalog photos | 62/391 CSV products have a plain-background studio photo; the rest are staged scenes → need the reference pack |
+| Final AI photo | **not yet produced** — blocked on a free HF token (Settings → Online AI). Not claimed. |
+
 
 ## Update 14 — P0 "The visualization failed" fixed (reproduced first, tested through the real UI)
 **Root cause (reproduced on a fresh dev install):** new design versions stored `image_meta` as JSON `null`; the render

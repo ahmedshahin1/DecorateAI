@@ -52,6 +52,61 @@ export class PollinationsEditProvider implements ImageProvider {
   }
 }
 
+/**
+ * Any OpenAI-compatible image-editing API (`POST {baseUrl}/images/edits`, multipart): the guide photo first, then the
+ * product reference photos. Pollinations (free account key) today; OpenAI, Together, Fal-style gateways or any other
+ * compatible paid service later — only the base URL, key and model change.
+ */
+export class OpenAIImageEditProvider implements ImageProvider {
+  info: ProviderInfo;
+  constructor(private cfg: { baseUrl: string; apiKey: string; model: string; maxRefs?: number; timeoutMs: number }) {
+    const host = new URL(cfg.baseUrl).hostname;
+    this.info = {
+      id: `api:${host}`,
+      label: `${host} (${cfg.model})`,
+      model: cfg.model,
+      isMock: false,
+      capabilities: { ...NO_CAPS, imageInput: true, multipleReferenceImages: cfg.maxRefs ?? 4, imageEditing: true, maxInputImagePx: 1536 },
+    };
+  }
+
+  async render(req: ImageRequest): Promise<ImageResult> {
+    if (!req.roomImageDataUri) throw new ProviderUnavailableError("needs a room photo", 0);
+    const host = new URL(this.cfg.baseUrl).hostname;
+    const refs = (req.referenceImages ?? []).slice(0, this.info.capabilities.multipleReferenceImages);
+    const field = host === "api.openai.com" ? "image[]" : "image";
+    const form = new FormData();
+    form.append("model", this.cfg.model);
+    form.append("prompt", req.prompt);
+    form.append("n", "1");
+    form.append("response_format", "b64_json");
+    form.append("size", `${req.width}x${req.height}`);
+    const blob = (uri: string) => new Blob([new Uint8Array(Buffer.from(uri.split(",")[1] ?? "", "base64"))], { type: uri.slice(5, uri.indexOf(";")) || "image/jpeg" });
+    form.append(field, blob(req.roomImageDataUri), "room.jpg");
+    refs.forEach((r, i) => form.append(field, blob(r), `product-${i + 1}.jpg`));
+    const res = await safeFetch(`${this.cfg.baseUrl.replace(/\/$/, "")}/images/edits`, {
+      allowedHosts: [host],
+      timeoutMs: this.cfg.timeoutMs,
+      init: { method: "POST", headers: { authorization: `Bearer ${this.cfg.apiKey}` }, body: form },
+    });
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 300);
+      // 401/402/403/429: key, balance or quota — skip this service for a while; anything else: short cooldown.
+      throw new ProviderUnavailableError(`${host} HTTP ${res.status}: ${body}`, [401, 402, 403, 429].includes(res.status) ? 30 * 60_000 : 2 * 60_000);
+    }
+    const data = (await res.json()) as { data?: { b64_json?: string; url?: string }[] };
+    let bytes: Buffer | null = data.data?.[0]?.b64_json ? Buffer.from(data.data[0].b64_json, "base64") : null;
+    const url = data.data?.[0]?.url;
+    if (!bytes && url) {
+      const img = await safeFetch(url, { allowedHosts: [new URL(url).hostname], timeoutMs: 60_000 });
+      if (img.ok) bytes = Buffer.from(await img.arrayBuffer());
+    }
+    if (!bytes) throw new ProviderUnavailableError(`${host}: no image returned`);
+    const jpg = await sharp(bytes).jpeg({ quality: 92 }).toBuffer(); // also proves it is a real image
+    return { bytes: jpg, mime: "image/jpeg", fidelity: "reference_edit", provider: this.info.id, model: this.cfg.model, referencesUsed: 1 + refs.length };
+  }
+}
+
 export class PollinationsAnonProvider implements ImageProvider {
   info: ProviderInfo = {
     id: "pollinations-anon",

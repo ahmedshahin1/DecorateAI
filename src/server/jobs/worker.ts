@@ -20,7 +20,8 @@ async function execute(job: JobRow) {
     const versionId = String((job.payload as { versionId?: string }).versionId ?? job.design_version_id ?? "");
     if (!versionId) throw new Error("render job without version");
     const style = "products" as const; // catalog-only: the former "concept" style is disabled
-    const mode = (job.payload as { mode?: string }).mode === "2d_preview" ? "2d_preview" : "3d";
+    const m = (job.payload as { mode?: string }).mode;
+    const mode = m === "2d_preview" || m === "3d" ? m : "ai_photo"; // default: the lightweight AI photo
     return renderVersion(job, versionId, style, mode);
   }
   if (job.kind === "prepare_mesh") {

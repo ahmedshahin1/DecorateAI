@@ -31,6 +31,10 @@ const schema = z.object({
   RENDER_3D: z.enum(["auto", "off"]).default("auto"),
   LOCAL_AI_REFINE_TIMEOUT_MS: z.coerce.number().int().default(900000),
   POLLINATIONS_API_KEY: z.string().optional().default(""),
+  /** Any OpenAI-compatible images/edits API (e.g. https://gen.pollinations.ai/v1, or a paid provider later). */
+  IMAGE_API_BASE_URL: z.string().optional().default(""),
+  IMAGE_API_KEY: z.string().optional().default(""),
+  IMAGE_API_MODEL: z.string().optional().default(""),
   POLLINATIONS_IMAGE_MODEL: z.string().default("black-forest-labs/flux.2-klein-4b"),
   GENERATION_CREDIT_COST: z.coerce.number().int().min(0).default(1),
   FREE_PLAN_MONTHLY_CREDITS: z.coerce.number().int().min(0).default(30),

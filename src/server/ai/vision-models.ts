@@ -20,8 +20,9 @@ export const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || join(p
 export async function tf(): Promise<any> {
   const t = await import("@huggingface/transformers");
   t.env.cacheDir = join(modelsDir(), "transformers");
-  // Desktop: the setup wizard installs these models (verified); they are never downloaded behind the user's back.
-  t.env.allowRemoteModels = process.env.LOCAL_AI_OFFLINE !== "1";
+  // Models are installed only by the optional 3-D engine setup (verified downloads, the owner's choice); they are never
+  // downloaded behind the user's back. Without them the room analysis uses its built-in heuristics.
+  t.env.allowRemoteModels = process.env.LOCAL_AI_ALLOW_MODEL_DOWNLOADS === "1";
   return t;
 }
 

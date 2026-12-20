@@ -135,12 +135,12 @@ try {
   const info = await step("desktop bridge present (version, packaged)", () => page.evaluate(() => window.decorateDesktop?.info()));
   writeFileSync(join(out, "app-info.json"), JSON.stringify(info, null, 2));
 
-  await step("setup wizard shown on first run with hardware check and sizes", async () => {
-    if (!/\/setup/.test(page.url())) {
-      const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
-      if (st.installed) return { alreadyInstalled: true };
-      throw new Error(`first run did not open the setup page (${page.url()})`);
-    }
+  await step("optional 3-D engine setup page (hardware check and sizes)", async () => {
+    // The app opens directly (the 3-D engine is optional); the test then opens its setup page like a user would.
+    if (/\/setup/.test(page.url())) throw new Error("first run must open the app, not the optional 3-D setup");
+    const st = await page.evaluate(() => window.decorateDesktop.aiStatus());
+    if (st.installed) return { alreadyInstalled: true };
+    await page.goto(new URL("/en/setup", page.url()).toString());
     await page.getByTestId("download-size").waitFor({ timeout: 60_000 });
     await shot("01-setup");
     return { size: await page.getByTestId("download-size").textContent() };
@@ -253,12 +253,22 @@ try {
     return { url: page.url(), items: await page.getByTestId("product-item").count() };
   });
 
-  await step("3-D render of the room (real result or explicitly reported failure — never a silent 2-D picture)", async () => {
+  await step("default AI photo with online AI off → explicit reason and recovery, no substitute picture", async () => {
+    await page.waitForFunction(() => !document.querySelector('[data-testid="job-status"]'), null, { timeout: 30 * 60_000 });
+    const kind = await page.getByTestId("render-error").getAttribute("data-kind").catch(() => null);
+    const fid = await page.getByTestId("fidelity").textContent().catch(() => null);
+    if (fid) return { fidelity: fid }; // online AI allowed on this machine: a real AI photo
+    if (kind !== "online_ai_off") throw new Error(`expected the online-AI-off reason, got ${kind ?? "nothing"}`);
+    await page.getByTestId("allow-online-ai").waitFor({ timeout: 10_000 });
+    return { kind };
+  });
+
+  await step("optional 3-D render of the room (real result or explicitly reported failure — never a silent 2-D picture)", async () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid="job-status"]'), null, { timeout: 90 * 60_000 });
     let fid = await page.getByTestId("fidelity").textContent().catch(() => null);
     if (!fid?.includes("3-D render")) {
-      const failed = await page.getByTestId("render-error").textContent().catch(() => null);
-      if (!failed) {
+      const failedKind = await page.getByTestId("render-error").getAttribute("data-kind").catch(() => null);
+      if (!failedKind || ["online_ai_off", "ai_service_unavailable"].includes(failedKind)) {
         await reveal('[data-testid="render-products-btn"]');
         await page.getByTestId("render-products-btn").click();
         await page.getByTestId("job-status").waitFor({ state: "attached", timeout: 30_000 }).catch(() => {});

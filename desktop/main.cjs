@@ -227,7 +227,7 @@ function buildMenu() {
       label: "AI engine",
       submenu: [
         { label: "Engine status and settings", click: () => go("/en/settings") },
-        { label: "Setup / repair local AI…", click: () => go("/en/setup") },
+        { label: "Optional 3-D engine: set up / repair…", click: () => go("/en/setup") },
         { label: "Open data folder", click: () => shell.openPath(DATA_DIR) },
         { label: "Open log file", click: () => shell.openPath(LOG_FILE) },
       ],
@@ -268,7 +268,8 @@ if (!app.requestSingleInstanceLock()) {
         cb({ redirectURL: runtime.url + d.url.slice(`http://localhost:${port}`.length) }),
       );
       // No local AI yet (first launch, or removed/damaged): the setup wizard, not a silent 2-D app.
-      mainWindow.loadURL(`${runtime.url}${runtime.ai.installed() ? "/" : "/en/setup?first=1"}`);
+      // The app opens directly: the local 3-D engine is optional (Settings → Local AI engine → Open setup).
+      mainWindow.loadURL(`${runtime.url}/`);
     } catch (e) {
       log(`[desktop] startup failed: ${e && e.stack ? e.stack : e}`);
       dialog.showErrorBox("Decorate AI could not start", `${e && e.message ? e.message : e}\n\nLog: ${LOG_FILE}`);

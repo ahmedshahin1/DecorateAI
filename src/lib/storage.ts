@@ -16,7 +16,7 @@ function safePath(rel: string): string {
   return full;
 }
 
-export async function putFile(folder: "rooms" | "renders", bytes: Buffer, ext: string): Promise<string> {
+export async function putFile(folder: "rooms" | "renders" | "product-refs", bytes: Buffer, ext: string): Promise<string> {
   const rel = join(folder, `${randomUUID()}.${ext.replace(/[^a-z0-9]/gi, "")}`).replace(/\\/g, "/");
   const full = safePath(rel);
   await mkdir(dirname(full), { recursive: true });

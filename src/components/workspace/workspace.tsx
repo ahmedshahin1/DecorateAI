@@ -270,14 +270,14 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   );
 }
 
-function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onExport }: { state: RoomState; t: T; locale: Locale; busy: boolean; onRender: (mode: "3d" | "2d_preview") => void; onReplace: (itemId: string) => void; onSaveScene: (pieces: EditorPiece[]) => Promise<void>; onExport: (fmt: "png" | "jpeg" | "before_after" | "csv" | "quote") => void }) {
+function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onExport }: { state: RoomState; t: T; locale: Locale; busy: boolean; onRender: (mode: "ai_photo" | "3d" | "2d_preview") => void; onReplace: (itemId: string) => void; onSaveScene: (pieces: EditorPiece[]) => Promise<void>; onExport: (fmt: "png" | "jpeg" | "before_after" | "csv" | "quote") => void }) {
   const cur = state.current;
   const [compare, setCompare] = useState(false);
   const [editing, setEditing] = useState(false);
   const editorInput = useMemo(() => (cur ? editorInputFrom(cur) : null), [cur]);
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
-  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number } | null;
+  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number; render_quality?: string; render_diagnostics?: { mode?: string } } | null;
   const isProducts = meta?.fidelity === "render_3d" || meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
@@ -315,7 +315,7 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
       )}
       <div className="space-y-2 p-3 text-xs">
         {cur?.image_status === "stale" && <Banner tone="warn">{t.staleImage}</Banner>}
-        {cur && <RenderStatus meta={cur.image_meta} failed={cur.image_status === "failed"} locale={locale} busy={busy || !!job} onRetry={() => onRender("3d")} onReplace={onReplace} />}
+        {cur && <RenderStatus meta={cur.image_meta} failed={cur.image_status === "failed"} locale={locale} busy={busy || !!job} onRetry={() => onRender(meta?.render_diagnostics?.mode === "3d" ? "3d" : "ai_photo")} onReplace={onReplace} />}
         {cur?.image_status === "generating" && !job && <Banner tone="warn">{t.generatingImage}</Banner>}
         {meta?.fidelity === "text_only_concept" && after && <Banner tone="warn">{t.textOnly}</Banner>}
         {meta?.fidelity === "demo_composite" && <Banner tone="danger">{t.demo}</Banner>}
@@ -325,17 +325,21 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
             {meta?.fidelity === "render_3d" ? ` · ${t.render3d}` : meta?.fidelity === "scene_refined" ? ` · ${t.sceneRefined}` : ` · ${t.basicPreview}${meta?.fidelity === "product_composite_raw" ? "" : meta?.exact_products === false ? ` (${t.redrawnBy} ${meta?.model})` : ` (${t.blendedBy} ${meta?.model})`}`}
           </p>
         )}
-        {after && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
+        {after && meta?.render_quality === "ai_photo" && (
+          <p className="font-medium text-sage" data-testid="fidelity">{t.realProducts} · {t.aiPhoto} ({meta.model})</p>
+        )}
+        {after && meta?.render_quality === "ai_photo" && <p className="text-muted" data-testid="fidelity-note">{t.aiPhotoNote}</p>}
+        {after && meta?.render_quality !== "ai_photo" && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
         {after && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
         {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
-            <button className="btn btn-primary btn-sm" onClick={() => onRender("3d")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
+            <button className="btn btn-primary btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
           )}
           {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
             <>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("3d")} disabled={busy} data-testid="render-products-btn">{t.render3dBtn}</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("2d_preview")} disabled={busy} title={t.preview2dTitle} data-testid="render-2d-btn">{t.preview2d}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-ai-btn">{t.aiPhotoBtn}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("3d")} disabled={busy} title={t.render3dTitle} data-testid="render-products-btn">{t.render3dBtn}</button>
             </>
           )}
           {cur && !job && (

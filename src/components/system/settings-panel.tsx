@@ -11,7 +11,10 @@ import { useEngineApi, type EngineApi } from "@/lib/engine-api";
 const T = {
   en: {
     title: "Settings", language: "Language", appearance: "Appearance", light: "Light", dark: "Dark", system: "System",
-    online: "Online AI (optional)", onlineOn: "Allow free online AI services", onlineNote: "Off (default): everything stays on this computer — the design planner uses built-in rules and pictures are made by the local engine. On: your design brief and chat messages are sent to Pollinations (text.pollinations.ai) for better plans, and in 2D Preview the room picture may be sent to free Hugging Face Spaces (FLUX Kontext / Qwen Image Edit) for light blending. Free, no account; the 3-D render always stays on this computer.",
+    online: "Online AI (needed for the AI photo)", onlineOn: "Allow online AI services", onlineNote: "The AI photo of your furnished room is made by an online image model: when you create one, your room photo (with the selected products' merchant photos placed in it) is sent to the image service below, and your design brief and chat messages to Pollinations (text.pollinations.ai) for planning. Off: nothing leaves this computer — plans use built-in rules and the AI photo is unavailable (the optional 3-D render works offline). Nothing here costs money.",
+    svcTitle: "Image service", hfToken: "Free Hugging Face access token", hfHelp: "Free account at huggingface.co → Settings → Access tokens → New token (type “Read”). It raises the free daily GPU quota of the public FLUX Kontext / Qwen Image Edit services; without a token the anonymous quota is tiny and often used up. No payment details are needed.",
+    apiTitle: "Image API (optional, OpenAI-compatible)", apiHelp: "Any service with an OpenAI-compatible images/edits endpoint. Example: Pollinations — base URL https://gen.pollinations.ai/v1, a free account key, model black-forest-labs/flux.2-klein-4b. A paid provider later is the same three fields.",
+    baseUrl: "Base URL", apiKey: "API key", model: "Model", saveSvc: "Save", testSvc: "Check credentials", set: "set", notSet: "not set", chain: "Order tried", keyKept: "leave empty to keep the saved key",
     quality: "Render quality", fast: "Fast", balanced: "Balanced", high: "High", qualityNote: "Fast: shadow map 1024 px, up to 3 reconstruction attempts per product. Balanced: 2048 px, up to 6. High: 4096 px, up to 6.",
     engine: "Local AI engine", state: "State", start: "Start", stop: "Stop", restart: "Restart", verify: "Verify files", repair: "Repair", setup: "Open setup", device: "Device", memory: "Memory", cpu: "CPU",
     models: "Models", installed: "Installed", notInstalled: "Not installed", hardware: "This computer", disk: "Disk use", clean: "Remove outdated 3-D builds", cleanNote: "builds from older reconstruction versions (kept if a saved design shows them)",
@@ -21,7 +24,10 @@ const T = {
   },
   ar: {
     title: "الإعدادات", language: "اللغة", appearance: "المظهر", light: "فاتح", dark: "داكن", system: "حسب النظام",
-    online: "الذكاء الاصطناعي عبر الإنترنت (اختياري)", onlineOn: "اسمح بخدمات الذكاء الاصطناعي المجانية عبر الإنترنت", onlineNote: "مغلق (الافتراضي): كل شيء يبقى على هذا الكمبيوتر — مخطط التصميم يستخدم قواعد مدمجة والصور يصنعها المحرك المحلي. مفتوح: وصف التصميم ورسائل المحادثة تُرسل إلى Pollinations (text.pollinations.ai) لخطط أفضل، وفي المعاينة ثنائية الأبعاد قد تُرسل صورة الغرفة إلى مساحات Hugging Face المجانية (FLUX Kontext / Qwen Image Edit) لدمج الإضاءة. مجاني بدون حساب؛ العرض ثلاثي الأبعاد يبقى دائمًا على هذا الكمبيوتر.",
+    online: "الذكاء الاصطناعي عبر الإنترنت (مطلوب لصورة الذكاء الاصطناعي)", onlineOn: "اسمح بخدمات الذكاء الاصطناعي عبر الإنترنت", onlineNote: "صورة غرفتك المفروشة يصنعها نموذج صور عبر الإنترنت: عند إنشائها تُرسل صورة غرفتك (وفيها صور منتجات التاجر المختارة) إلى خدمة الصور أدناه، ووصف التصميم ورسائل المحادثة إلى Pollinations للتخطيط. مغلق: لا يخرج شيء من هذا الكمبيوتر — التخطيط بالقواعد المدمجة وصورة الذكاء الاصطناعي غير متاحة (العرض ثلاثي الأبعاد الاختياري يعمل بدون إنترنت). لا شيء هنا بمقابل مادي.",
+    svcTitle: "خدمة الصور", hfToken: "رمز وصول Hugging Face المجاني", hfHelp: "حساب مجاني على huggingface.co ← Settings ← Access tokens ← New token (نوع Read). يزيد الحصة اليومية المجانية لخدمات FLUX Kontext / Qwen Image Edit العامة؛ بدون رمز تكون الحصة صغيرة جدًا وغالبًا مستهلكة. لا حاجة لبيانات دفع.",
+    apiTitle: "واجهة صور (اختياري، متوافقة مع OpenAI)", apiHelp: "أي خدمة بها images/edits متوافقة مع OpenAI. مثال: Pollinations — الرابط https://gen.pollinations.ai/v1 ومفتاح حساب مجاني والنموذج black-forest-labs/flux.2-klein-4b. مزوّد مدفوع لاحقًا = نفس الحقول الثلاثة.",
+    baseUrl: "الرابط الأساسي", apiKey: "المفتاح", model: "النموذج", saveSvc: "حفظ", testSvc: "فحص البيانات", set: "محفوظ", notSet: "غير محفوظ", chain: "ترتيب المحاولة", keyKept: "اتركه فارغًا للإبقاء على المفتاح المحفوظ",
     quality: "جودة التصميم", fast: "سريع", balanced: "متوازن", high: "عالي", qualityNote: "سريع: ظلال 1024 بكسل وحتى 3 محاولات بناء لكل منتج. متوازن: 2048 وحتى 6. عالي: 4096 وحتى 6.",
     engine: "محرك الذكاء الاصطناعي المحلي", state: "الحالة", start: "تشغيل", stop: "إيقاف", restart: "إعادة تشغيل", verify: "فحص الملفات", repair: "إصلاح", setup: "فتح التجهيز", device: "الجهاز", memory: "الذاكرة", cpu: "المعالج",
     models: "النماذج", installed: "مثبّت", notInstalled: "غير مثبّت", hardware: "هذا الكمبيوتر", disk: "المساحة المستخدمة", clean: "احذف نسخ النماذج القديمة", cleanNote: "نماذج من إصدارات بناء أقدم (تُترك لو ظهرت في تصميم محفوظ)",
@@ -30,7 +36,8 @@ const T = {
     states: { not_installed: "غير مثبّت", stopped: "متوقف", starting: "جارٍ التشغيل…", running: "يعمل", crashed: "توقف فجأة", stopping: "جارٍ الإيقاف…" } as Record<string, string>,
   },
 };
-type Srv = { onlineAI?: boolean; quality: string; catalog: string; storage: { root: string; folders: { name: string; bytes: number }[] }; outdatedBuilds: number; version: string | null };
+type Svc = { online: boolean; hfToken: "set" | "none"; imageApi: { baseUrl: string; model: string; key: string } | null; chain: string[] };
+type Srv = { aiServices?: Svc; onlineAI?: boolean; quality: string; catalog: string; storage: { root: string; folders: { name: string; bytes: number }[] }; outdatedBuilds: number; version: string | null };
 type Metrics = Awaited<ReturnType<EngineApi["metrics"]>>;
 type Info = Awaited<ReturnType<EngineApi["info"]>>;
 
@@ -117,13 +124,14 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
         <p className="text-xs text-muted sm:col-span-3">{t.qualityNote}</p>
       </section>
 
-      <section className="panel space-y-2 p-4" data-testid="online-ai">
+      <section className="panel space-y-2 p-4" id="online-ai" data-testid="online-ai">
         <h2 className="text-lg">{t.online}</h2>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={!!srv?.onlineAI} disabled={!isOwner || busy || !srv} onChange={(e) => void post({ action: "online_ai", allowed: e.target.checked })} data-testid="set-online-ai" />
           {t.onlineOn}
         </label>
         <p className="text-xs text-muted">{t.onlineNote}</p>
+        {srv?.aiServices && <AiServicesForm t={t} svc={srv.aiServices} disabled={!isOwner || busy} onSaved={() => void loadSrv()} />}
       </section>
 
       <section className="panel p-4" data-testid="engine-panel">
@@ -189,6 +197,81 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
         <Row k={t.catalog} v={srv?.catalog === "sfd_csv" ? t.csv : t.allCat} />
         {info && <Row k="Data" v={<code className="text-xs">{info.dataDir}</code>} />}
       </section>
+    </div>
+  );
+}
+
+function AiServicesForm({ t, svc, disabled, onSaved }: { t: (typeof T)["en"]; svc: Svc; disabled: boolean; onSaved: () => void }) {
+  const [hf, setHf] = useState("");
+  const [base, setBase] = useState(svc.imageApi?.baseUrl ?? "");
+  const [key, setKey] = useState("");
+  const [model, setModel] = useState(svc.imageApi?.model ?? "");
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const call = async (body: unknown) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      return j;
+    } catch (e) {
+      setNote((e as Error).message);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-3 border-t border-line pt-3 text-sm">
+      <h3 className="font-medium">{t.svcTitle}</h3>
+      <label className="block space-y-1">
+        <span>{t.hfToken} — <em data-testid="hf-token-state">{svc.hfToken === "set" ? t.set : t.notSet}</em></span>
+        <input className="input w-full" type="password" autoComplete="off" placeholder="hf_…" value={hf} onChange={(e) => setHf(e.target.value)} disabled={disabled} data-testid="hf-token" />
+        <span className="block text-xs text-muted">{t.hfHelp}</span>
+      </label>
+      <details className="space-y-2">
+        <summary className="cursor-pointer">{t.apiTitle}</summary>
+        <p className="text-xs text-muted">{t.apiHelp}</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <input className="input" placeholder={t.baseUrl} value={base} onChange={(e) => setBase(e.target.value)} disabled={disabled} data-testid="img-api-base" />
+          <input className="input" type="password" autoComplete="off" placeholder={svc.imageApi ? t.keyKept : t.apiKey} value={key} onChange={(e) => setKey(e.target.value)} disabled={disabled} data-testid="img-api-key" />
+          <input className="input" placeholder={t.model} value={model} onChange={(e) => setModel(e.target.value)} disabled={disabled} data-testid="img-api-model" />
+        </div>
+      </details>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="btn btn-primary btn-sm"
+          disabled={disabled || busy}
+          data-testid="save-ai-services"
+          onClick={async () => {
+            const body: Record<string, unknown> = { action: "ai_services" };
+            if (hf.trim()) body.hfToken = hf.trim();
+            if (base.trim() || svc.imageApi) body.imageApi = { baseUrl: base.trim(), apiKey: key.trim() || undefined, model: model.trim() };
+            if (await call(body)) {
+              setHf("");
+              setKey("");
+              onSaved();
+            }
+          }}
+        >
+          {t.saveSvc}
+        </button>
+        <button
+          className="btn btn-ghost btn-sm"
+          disabled={disabled || busy}
+          data-testid="test-ai-services"
+          onClick={async () => {
+            const j = (await call({ action: "test_ai_services" })) as { results?: { service: string; ok: boolean; detail: string }[] } | null;
+            if (j?.results) setNote(j.results.map((r) => `${r.ok ? "✔" : "✖"} ${r.service}: ${r.detail}`).join("\n"));
+          }}
+        >
+          {t.testSvc}
+        </button>
+      </div>
+      {note && <p className="whitespace-pre-line text-xs" data-testid="ai-services-note">{note}</p>}
+      <p className="text-xs text-muted">{t.chain}: {svc.chain.join(" → ")}</p>
     </div>
   );
 }

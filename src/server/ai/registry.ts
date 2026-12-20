@@ -14,7 +14,7 @@
  */
 import { env } from "@/config/env";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
-import { DemoCompositeProvider, PollinationsAnonProvider, PollinationsEditProvider } from "./providers/image";
+import { DemoCompositeProvider, OpenAIImageEditProvider, PollinationsAnonProvider, PollinationsEditProvider } from "./providers/image";
 import { FailoverImageProvider, HfSpaceEditProvider, KNOWN_SPACES, LocalDiffusionProvider } from "./providers/free-image";
 import type { ImageProvider, TextAIProvider } from "./types";
 
@@ -29,12 +29,57 @@ const operatorOn = () => process.env.ONLINE_AI === "on" && process.env.DECORATE_
 export function onlineAIAllowed(): boolean {
   return operatorOn() || onlineConsent;
 }
-/** Reads the owner's choice (app_settings "online_ai"); call before choosing providers in a request or job. */
+/**
+ * Online image service credentials entered by the owner in Settings (server-side only; never sent to the browser).
+ * - hfToken: a FREE Hugging Face access token — raises the daily free GPU quota of the public editing Spaces.
+ * - imageApi: any OpenAI-compatible `/v1/images/edits` service (Pollinations with a free account key today; a paid
+ *   provider later — a configuration change, not a code change).
+ */
+export type AiServices = { hfToken?: string; imageApi?: { baseUrl: string; apiKey: string; model: string; maxRefs?: number } };
+let services: AiServices = {};
+/** Reads the owner's choices (app_settings "online_ai" and "ai_services"); call before choosing providers in a request or job. */
 export async function syncOnlineConsent(): Promise<boolean> {
-  if (operatorOn()) return true;
   const { getSetting } = await import("@/server/services/app-settings");
+  services = await getSetting<AiServices>("ai_services", {}).catch(() => ({}));
+  if (operatorOn()) return true;
   onlineConsent = (await getSetting<{ allowed?: boolean }>("online_ai", {})).allowed === true;
   return onlineConsent;
+}
+const hfToken = () => services.hfToken || env().HF_TOKEN || undefined;
+function imageApi(): AiServices["imageApi"] | null {
+  const e = env();
+  if (services.imageApi?.baseUrl && services.imageApi.apiKey && services.imageApi.model) return services.imageApi;
+  if (e.IMAGE_API_BASE_URL && e.IMAGE_API_KEY && e.IMAGE_API_MODEL) return { baseUrl: e.IMAGE_API_BASE_URL, apiKey: e.IMAGE_API_KEY, model: e.IMAGE_API_MODEL };
+  if (e.POLLINATIONS_API_KEY) return { baseUrl: "https://gen.pollinations.ai/v1", apiKey: e.POLLINATIONS_API_KEY, model: e.POLLINATIONS_IMAGE_MODEL };
+  return null;
+}
+
+/**
+ * The image-editing service for the AI photo render (the default visualization): it receives the room photo with the
+ * real product photos placed in it (and, when supported, each product photo as a separate reference) and returns a
+ * realistic photo. Order: the configured images/edits API → free Hugging Face Spaces (token if given). Null when the
+ * owner has not allowed online services — the app then says so; it never substitutes another kind of picture.
+ */
+export function getPhotoEditProvider(): ImageProvider | null {
+  const e = env();
+  if (e.AI_MODE === "mock" || e.IMAGE_PROVIDER === "mock") return new DemoCompositeProvider();
+  if (!onlineAIAllowed()) return null;
+  const chain: ImageProvider[] = [];
+  const api = imageApi();
+  if (api) chain.push(new OpenAIImageEditProvider({ ...api, timeoutMs: e.AI_TIMEOUT_MS }));
+  for (const spec of KNOWN_SPACES) chain.push(new HfSpaceEditProvider(spec, { token: hfToken(), timeoutMs: e.AI_TIMEOUT_MS }));
+  return new FailoverImageProvider(chain);
+}
+
+/** Non-secret summary of the configured online services (Settings, diagnostics). */
+export function describeServices() {
+  const api = imageApi();
+  return {
+    online: onlineAIAllowed(),
+    hfToken: hfToken() ? "set" : "none",
+    imageApi: api ? { baseUrl: api.baseUrl, model: api.model, key: "set" } : null,
+    chain: [...(api ? [`${new URL(api.baseUrl).hostname} · ${api.model}`] : []), ...KNOWN_SPACES.map((s) => `${s.label}${hfToken() ? " (token)" : " (no token)"}`)],
+  };
 }
 const isLoopbackUrl = (u: string) => {
   try {
@@ -54,7 +99,7 @@ export function getTextProvider(): TextAIProvider | null {
   return new OpenAICompatibleProvider({
     baseUrl: "https://text.pollinations.ai/openai",
     apiKey: "",
-    model: "openai-fast",
+    model: "openai", // the keyless Classic tier's free model (1 reply / 45 s per network)
     vision: false,
     timeoutMs: 90_000,
     maxInputChars: 15_000,
@@ -66,7 +111,7 @@ function freeChain(): ImageProvider[] {
   const e = env();
   const chain: ImageProvider[] = [];
   if (e.POLLINATIONS_API_KEY) chain.push(new PollinationsEditProvider({ apiKey: e.POLLINATIONS_API_KEY, model: e.POLLINATIONS_IMAGE_MODEL, timeoutMs: e.AI_TIMEOUT_MS }));
-  for (const spec of KNOWN_SPACES) chain.push(new HfSpaceEditProvider(spec, { token: e.HF_TOKEN || undefined, timeoutMs: e.AI_TIMEOUT_MS }));
+  for (const spec of KNOWN_SPACES) chain.push(new HfSpaceEditProvider(spec, { token: hfToken(), timeoutMs: e.AI_TIMEOUT_MS }));
   chain.push(new LocalDiffusionProvider({ url: e.LOCAL_AI_URL, timeoutMs: e.AI_TIMEOUT_MS }));
   chain.push(new PollinationsAnonProvider({ timeoutMs: e.AI_TIMEOUT_MS }));
   return chain;

@@ -51,7 +51,7 @@ export function chooseEdgeModel(opts: { quality?: string; free: number; has: (fi
 }
 let chosen: EdgeModel | null = null;
 const MODEL = () =>
-  chosen ?? (chosen = chooseEdgeModel({ quality: process.env.LOCAL_AI_QUALITY, free: freeMemory(), has: (f) => existsSync(join(modelsDir(), f)), canDownload: process.env.LOCAL_AI_OFFLINE !== "1" }));
+  chosen ?? (chosen = chooseEdgeModel({ quality: process.env.LOCAL_AI_QUALITY, free: freeMemory(), has: (f) => existsSync(join(modelsDir(), f)), canDownload: process.env.LOCAL_AI_ALLOW_MODEL_DOWNLOADS === "1" }));
 const HF_HOSTS = ["huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs-us-1.hf.co", "us.aws.cdn.hf.co", "eu.aws.cdn.hf.co", "us.gcp.cdn.hf.co", "cdn.hf.co", "cas-bridge.xethub.hf.co", "transfer.xethub.hf.co"];
 const SIZE = 1024;
 const MEAN = [0.485, 0.456, 0.406];
@@ -71,7 +71,7 @@ async function ensureModel(): Promise<string> {
   const { file: name, url, sha256 } = MODEL();
   const file = join(dir, name);
   if (existsSync(file)) return file;
-  if (process.env.LOCAL_AI_OFFLINE === "1") throw new Error("the product cut-out model is not installed — open Settings → Local AI engine → Repair");
+  if (process.env.LOCAL_AI_ALLOW_MODEL_DOWNLOADS !== "1") throw new Error("the product cut-out model is not installed — open Settings → Local AI engine → Repair");
   const res = await safeFetch(url, { allowedHosts: HF_HOSTS, timeoutMs: 30 * 60_000 });
   if (!res.ok || !res.body) throw new Error(`Cut-out model download failed (HTTP ${res.status})`);
   const tmp = `${file}.part`;

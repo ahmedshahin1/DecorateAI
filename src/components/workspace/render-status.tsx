@@ -25,6 +25,8 @@ const EN = {
     empty_scene: "No product could be placed in the picture.",
     persist_failed: "The picture was rendered but could not be saved.",
     "3d_unavailable": "3-D render not available.",
+    online_ai_off: "The AI photo needs an online AI service, and online AI is turned off.",
+    ai_service_unavailable: "The online AI image service could not make the photo right now.",
   } as Record<string, string>,
   generic: "The render did not complete.",
   why: "Reason:",
@@ -36,6 +38,8 @@ const EN = {
   retry: "Retry render",
   replace: "Choose an alternative",
   settings: "Settings",
+  allowOnline: "Allow online AI and create the photo",
+  allowNote: "Your room photo and the selected products' photos will be sent to the online image service set in Settings.",
   working: "Working…",
   engineOk: "Engine command sent. When it is ready, press Retry render.",
   partialTitle: "Partial render — not every selected product is in the picture.",
@@ -61,6 +65,8 @@ const AR: typeof EN = {
     empty_scene: "تعذّر وضع أي منتج في الصورة.",
     persist_failed: "تم إنشاء الصورة لكن تعذّر حفظها.",
     "3d_unavailable": "العرض ثلاثي الأبعاد غير متاح.",
+    online_ai_off: "صورة الذكاء الاصطناعي تحتاج خدمة ذكاء اصطناعي عبر الإنترنت، وهي مغلقة حاليًا.",
+    ai_service_unavailable: "خدمة الصور بالذكاء الاصطناعي عبر الإنترنت لم تستطع إنشاء الصورة الآن.",
   },
   generic: "لم يكتمل العرض.",
   why: "السبب:",
@@ -72,6 +78,8 @@ const AR: typeof EN = {
   retry: "إعادة العرض",
   replace: "اختيار بديل",
   settings: "الإعدادات",
+  allowOnline: "اسمح بالذكاء الاصطناعي عبر الإنترنت وأنشئ الصورة",
+  allowNote: "ستُرسل صورة غرفتك وصور المنتجات المختارة إلى خدمة الصور المحددة في الإعدادات.",
   working: "جارٍ التنفيذ…",
   engineOk: "تم إرسال الأمر إلى المحرك. عندما يجهز اضغط «إعادة العرض».",
   partialTitle: "عرض جزئي — ليست كل المنتجات المختارة ظاهرة في الصورة.",
@@ -132,8 +140,31 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
                 <a className="btn btn-ghost btn-sm" href={`/${locale}/setup`}>{t.setup}</a>
               </>
             )}
+            {kind === "online_ai_off" && (
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={busy || !!pending}
+                title={t.allowNote}
+                data-testid="allow-online-ai"
+                onClick={async () => {
+                  setPending("allow");
+                  try {
+                    const r = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "online_ai", allowed: true }) });
+                    const j = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+                    onRetry();
+                  } catch (e) {
+                    setNote((e as Error).message);
+                  } finally {
+                    setPending(null);
+                  }
+                }}
+              >
+                {pending === "allow" ? t.working : t.allowOnline}
+              </button>
+            )}
             <button className="btn btn-ghost btn-sm" disabled={busy} onClick={onRetry} data-testid="render-retry">{t.retry}</button>
-            <a className="btn btn-ghost btn-sm" href={`/${locale}/settings`}>{t.settings}</a>
+            <a className={`btn btn-sm ${["online_ai_off", "ai_service_unavailable"].includes(kind) ? "btn-primary" : "btn-ghost"}`} href={`/${locale}/settings#online-ai`} data-testid="open-settings">{t.settings}</a>
           </div>
           {note && <p className="text-ink" data-testid="engine-note">{note}</p>}
         </div>

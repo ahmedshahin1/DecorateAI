@@ -2,6 +2,14 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Done in update 15 (2026-12-20): simplified core.** Default render = online "AI photo" (`renderAiPhoto` in
+`server/ai/orchestration/pipeline.ts`, refs in `server/ai/product-refs.ts`, providers in `server/ai/registry.ts`,
+Settings → Online AI form for a free HF token / optional image API). 3-D render is the optional advanced button.
+**Next:** (1) founder enters a free Hugging Face read token in Settings → Online AI, then run the UI flow (generate,
+inspect, replace a product, budget, regenerate) and record times; (2) finish the catalog reference pack
+(`pnpm catalog:process-images --csv` ≈ 90 s/product on CPU, then `pnpm catalog:export-refs`, commit the refs folder);
+(3) test a multi-reference provider (e.g. Pollinations flux.2-klein with an account key) for better fidelity.
+
 **Done in update 14 (2026-12-19): P0 render failure.** See STATUS update 14 (root cause, fixes, tests 1–9 measured).
 Key files: `server/ai/orchestration/pipeline.ts` (preflight, `RenderFailure`, outcomes, diagnostics),
 `components/workspace/render-status.tsx`, `server/system/engine-manager.ts` + `app/api/system/engine/route.ts` +

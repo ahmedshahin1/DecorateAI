@@ -183,7 +183,7 @@ export async function saveSceneEdits(user: CurrentUser, versionId: string, piece
   return deriveVersion(parent, user.id, next, `Arranged in 3-D${changes.length ? ` (${changes.join(", ")})` : ""}`, [], undefined, edits);
 }
 
-export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string, style: "products" = "products", mode: "3d" | "2d_preview" = "3d") {
+export async function requestRender(user: CurrentUser, versionId: string, idempotencyKey: string, style: "products" = "products", mode: "ai_photo" | "3d" | "2d_preview" = "ai_photo") {
   const access = await assertVersionAccess(user, versionId);
   return enqueueJob({ kind: "render", userId: user.id, roomId: access.room_id, versionId, payload: { versionId, style, mode }, idempotencyKey: `render:${style}:${mode}:${versionId}:${idempotencyKey}` });
 }

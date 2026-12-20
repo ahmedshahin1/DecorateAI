@@ -10,6 +10,8 @@ import { api } from "@/server/page-helpers";
 import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
 import { catalogStrict } from "@/server/services/catalog";
 import { QUALITY, getSetting, qualityPreset, setSetting } from "@/server/services/app-settings";
+import { describeServices, syncOnlineConsent, type AiServices } from "@/server/ai/registry";
+import { safeFetch } from "@/lib/safe-fetch";
 
 function du(dir: string, depth = 0): number {
   let n = 0;
@@ -42,6 +44,8 @@ export const GET = api(async () => {
     quality: await qualityPreset(), presets: QUALITY, catalog: catalogStrict() ? "sfd_csv" : "all", storage: { root, folders }, outdatedBuilds: outdated[0]?.n ?? 0,
     version: process.env.DECORATE_VERSION || appVersion(),
     onlineAI: (await getSetting<{ allowed?: boolean }>("online_ai", {})).allowed === true,
+    // Never the keys themselves: only whether they are set.
+    aiServices: (await syncOnlineConsent(), describeServices()),
   };
 });
 
@@ -51,6 +55,13 @@ const Body = z.discriminatedUnion("action", [
   // The owner's explicit choice to let free online AI services receive the design brief / chat text and, in 2D
   // Preview, the room picture. Off by default.
   z.object({ action: z.literal("online_ai"), allowed: z.boolean() }),
+  // Online image services for the AI photo. An empty string clears a value; an omitted field keeps it.
+  z.object({
+    action: z.literal("ai_services"),
+    hfToken: z.string().trim().max(200).optional(),
+    imageApi: z.object({ baseUrl: z.string().trim().url().max(300).or(z.literal("")), apiKey: z.string().trim().max(400).optional(), model: z.string().trim().max(200) }).optional(),
+  }),
+  z.object({ action: z.literal("test_ai_services") }),
 ]);
 
 export const POST = api(async (req, user) => {
@@ -63,6 +74,36 @@ export const POST = api(async (req, user) => {
   if (b.action === "online_ai") {
     await setSetting("online_ai", { allowed: b.allowed, at: new Date().toISOString(), by: user.id });
     return { ok: true };
+  }
+  if (b.action === "ai_services") {
+    const cur = await getSetting<AiServices>("ai_services", {});
+    const next: AiServices = { ...cur };
+    if (b.hfToken !== undefined) next.hfToken = b.hfToken || undefined;
+    if (b.imageApi) {
+      next.imageApi = b.imageApi.baseUrl
+        ? { baseUrl: b.imageApi.baseUrl.replace(/\/$/, ""), apiKey: b.imageApi.apiKey || cur.imageApi?.apiKey || "", model: b.imageApi.model }
+        : undefined;
+    }
+    await setSetting("ai_services", next);
+    await syncOnlineConsent();
+    return { ok: true, aiServices: describeServices() };
+  }
+  if (b.action === "test_ai_services") {
+    // A real, read-only check of each configured credential (no image is generated, no quota is used).
+    const cur = await getSetting<AiServices>("ai_services", {});
+    const results: { service: string; ok: boolean; detail: string }[] = [];
+    if (cur.hfToken) {
+      const r = await safeFetch("https://huggingface.co/api/whoami-v2", { allowedHosts: ["huggingface.co"], timeoutMs: 20_000, init: { headers: { authorization: `Bearer ${cur.hfToken}` } } }).catch((e: Error) => ({ ok: false, status: 0, json: async () => ({ error: e.message }) }));
+      const j = (await r.json().catch(() => ({}))) as { name?: string; error?: string };
+      results.push({ service: "Hugging Face token", ok: r.ok, detail: r.ok ? `valid (account ${j.name ?? "?"})` : `rejected (HTTP ${r.status}${j.error ? `: ${j.error}` : ""})` });
+    }
+    if (cur.imageApi?.baseUrl) {
+      const host = new URL(cur.imageApi.baseUrl).hostname;
+      const r = await safeFetch(`${cur.imageApi.baseUrl}/models`, { allowedHosts: [host], timeoutMs: 20_000, init: { headers: { authorization: `Bearer ${cur.imageApi.apiKey}` } } }).catch(() => null);
+      results.push({ service: `${host} (${cur.imageApi.model})`, ok: !!r?.ok, detail: r ? (r.ok ? "reachable, key accepted" : `HTTP ${r.status}`) : "not reachable" });
+    }
+    if (!results.length) results.push({ service: "Hugging Face Spaces (no token)", ok: true, detail: "no credentials set: the free anonymous quota is used, which is very small and often used up" });
+    return { ok: true, results };
   }
   // Removes 3-D builds made by older reconstruction pipelines that no saved design refers to (renders always use the
   // current pipeline; a build still shown in a saved design's 3-D preview is kept).

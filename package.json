@@ -30,6 +30,7 @@
     "catalog:import:prices": "tsx scripts/import-price-list.ts",
     "catalog:import:sfd-egp": "tsx scripts/import-price-list.ts catalog-data/shaheen-farouk-designs/price-list-egp.csv --currency EGP",
     "catalog:process-images": "tsx scripts/process-product-images.ts",
+    "catalog:export-refs": "tsx scripts/export-catalog-refs.ts",
     "catalog:reconstruct-3d": "tsx scripts/reconstruct-3d.ts",
     "eval:room-3d": "tsx scripts/eval-room-3d.ts",
     "eval:placement": "tsx scripts/eval-placement.ts"
