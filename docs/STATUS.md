@@ -1,5 +1,15 @@
 # Status — 2026-12-20 (update 16, version 0.3.0)
 
+## Update 17 — visual quality PoC (blocked, not approved)
+- Founder: the composite result is not approved; prove a model can render real SFD products realistically first.
+- Free Spaces running on 2026-12-21: FLUX.2-klein-9B, FLUX.2-klein-4B, FLUX.2-dev, Qwen-Image-Edit-2511 (+ fast LoRA
+  Space), DreamOmni2-Edit. Paused or broken: Qwen multi-image AoTI, Kontext multi-image, Insert-Anything, OmniGen2,
+  Step1X-Edit.
+- Free limits (HF docs): ZeroGPU anonymous 2 min/day, free account 5 min/day, PRO 40 min/day. HF Inference
+  Providers: no free credits.
+- Result: 0 images generated (anonymous quota exhausted: "exceeded your ZeroGPU runs limit"). No visual claim made.
+- Harness: `scripts/poc/`. Paid options listed in the session report, not activated.
+
 ## Update 16 — fidelity first (founder review of update 15: AI added furniture, removed the door, dropped products, changed designs)
 **Result is now always exact:** the user's own photo, unchanged, with the merchant's real product cut-outs at catalog
 size and quantity, local contact shadows and colour matching (`renderPlan`). An online "light pass" (free FLUX Kontext

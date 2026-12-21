@@ -2,6 +2,13 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Update 17 (2026-12-21): visual quality PoC — NOT done, blocked.** The founder rejected the collage approach
+(cut-outs + shadows). No free model output was produced: the anonymous ZeroGPU quota on this container's shared IP
+was exhausted on the first call, and no HF token reached the session. The 391-product batch was stopped (~18 done).
+Harness ready in `scripts/poc/` (models FLUX.2-klein-9B/4B, FLUX.2-dev, Qwen-Image-Edit-2511, DreamOmni2; 5 SFD
+products; designs A/B/C). **Next:** a session with a free HF Read token as `HF_TOKEN` runs `scripts/poc/run.py` for
+each model, builds the A/B/C/D sheet, and the founder judges it. No app work, no installer, until approved.
+
 **Done in update 16 (2026-12-20): fidelity first.** See STATUS update 16. The AI photo is the exact placement image;
 the online light pass is band-limited and gated (`mergeLightPass`). Retrieval offers only renderable products.
 **Next:** (1) owner adds GitHub secret `HF_TOKEN` (write) → website workflow deploys the Space with the token as a Space

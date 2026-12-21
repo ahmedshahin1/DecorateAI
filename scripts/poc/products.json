@@ -1,0 +1,10 @@
+{
+  "source": "catalog-data/shaheen-farouk-designs/price-list-egp.csv",
+  "products": [
+    {"slot": 2, "role": "side table", "name": "Nero Side Table", "id": "TB 410019", "size": "D 55cm H 70cm", "price_egp": 8199, "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb4100020.jpg"},
+    {"slot": 3, "role": "planter", "name": "Orvix Planter Pot", "id": "P1332", "size": "W 50cm H 60cm", "price_egp": 8492, "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1332.jpg"},
+    {"slot": 4, "role": "floor lamp", "name": "Torché Lamp", "id": "La71010", "size": "H 110cm", "price_egp": 12804, "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp.jpg", "note": "photo shows two lamps; render exactly one"},
+    {"slot": 5, "role": "pendant", "name": "Seashell Pendant", "id": "P410039", "size": "H 17cm D 35cm", "price_egp": 3064, "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410039.jpg"},
+    {"slot": 6, "role": "product in a staged photo", "name": "Kanop Coffee Table (Seperated)", "id": "TB410048", "size": "D 55cm H 60cm", "price_egp": 9518, "photo": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410048.jpg", "note": "photo also has a sofa, vase and tray; take only the table"}
+  ]
+}
