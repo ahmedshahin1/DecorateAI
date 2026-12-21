@@ -7,7 +7,12 @@
   Step1X-Edit.
 - Free limits (HF docs): ZeroGPU anonymous 2 min/day, free account 5 min/day, PRO 40 min/day. HF Inference
   Providers: no free credits.
-- Result: 0 images generated (anonymous quota exhausted: "exceeded your ZeroGPU runs limit"). No visual claim made.
+- First attempt: anonymous quota exhausted. Then the founder supplied a free token (used in-session only, not stored).
+- Results (sheet: `docs/poc-visual-comparison.jpg`): FLUX.2-klein-4B design A = all 5 products, room kept, nothing
+  added (15.5 s). klein-9B A = all 5, one vase added (20.3 s); retry added a plant and changed the planter.
+  klein-4B B = planter missing; C = coffee table missing, lamp merged with pendant. Qwen-2511 fast Space: room lost.
+  Qwen-2511 full and FLUX.2-dev: refused (need > free max GPU time). 1 clean result out of 7. Free quota (5 min/day)
+  ran out after 7 calls. Awaiting founder visual review; not approved.
 - Harness: `scripts/poc/`. Paid options listed in the session report, not activated.
 
 ## Update 16 — fidelity first (founder review of update 15: AI added furniture, removed the door, dropped products, changed designs)

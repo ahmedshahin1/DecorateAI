@@ -21,7 +21,7 @@ SPACES = {
 }
 t0 = time.time()
 try:
-    c = Client(SPACES[model], hf_token=token, verbose=False)
+    c = Client(SPACES[model], token=token, verbose=False)
     refs = [{"image": handle_file(p), "caption": None} for p in imgs]
     if model == "flux2dev":
         r = c.predict(prompt, refs, 7, False, 1024, 768, 28, 4, False, api_name="/infer")
