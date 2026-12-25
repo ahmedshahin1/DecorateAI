@@ -18,3 +18,4 @@ desktop/release/
 data/
 desktop/shell-stage/
 __pycache__/
+dist-zip/

@@ -429,3 +429,16 @@ ControlNet engine; Hugging Face FLUX Kontext / Qwen-Image-Edit Spaces first when
   (materials/colours), not copied from product photos. Unlisted items (e.g. a sofa) may appear and are labelled.
 - Code is pushed to branch `claude/happy-shannon-qkd6l6` on GitHub (not merged to main yet).
 - Supabase RLS policies written but untested on Supabase. Prices are USD as published (no conversion).
+
+## Update 19 (2026-12-25): simple demo zip
+
+Founder direction: keep it simple. The app UI plus the free AI photo with a few real SFD products; full app with
+paid AI only after this demo is accepted.
+- The AI photo is now the result. On AI failure the app shows a clear error with "Try again", never a flat collage.
+- First render asks once: "Allow online AI and create the photo" (one click, owner consent saved).
+- Up to 5 products per photo (main pieces first); the rest stay in the list, marked "not in this photo".
+- "Try another look" re-renders with a new arrangement and seed.
+- One-click start: `Start Decorate AI.cmd` (Windows) / `start.sh` (macOS/Linux). Needs Node.js 22 LTS.
+- Tested here (Linux, from a clean unzip, no token): sign-up → upload → chat → consent → render in 16 s;
+  "Try another look" 12 s. Both renders had all 5 products, nothing added, room kept
+  (docs/poc/zip-demo-2026-12-25.jpg). Not yet tested on Windows.

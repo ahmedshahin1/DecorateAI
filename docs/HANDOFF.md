@@ -155,3 +155,8 @@ catalog import and merchant product editing. Founder: run `pnpm ai:setup` once o
 fidelity in renders (needs an image model that takes product references — Pollinations key or IP-Adapter locally),
 pgvector semantic ranking (full-text ranking used today), Arabic product names (not provided by the store or price list),
 payments (post-MVP, needs approval). Price-list rows with price 0 need the merchant to supply prices.
+
+## Update 19 (2026-12-25)
+
+Simple demo zip delivered (see STATUS update 19). **Next:** founder tries the zip on Windows and reviews the photos.
+Then: paid model for reliability (founder decision) and the full app.
