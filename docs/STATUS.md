@@ -1,5 +1,20 @@
 # Status — 2026-12-20 (update 16, version 0.3.0)
 
+## Update 18 — approved approach built into the app; reliability not yet acceptable (2026-12-25)
+- Founder approved D1 (FLUX.2-klein-4B, room photo + authentic product photos) as the direction.
+- Built in: `server/ai/reference-render.ts` (prompt, role-based layout, room check), `Flux2KleinReferenceProvider`
+  (`providers/free-image.ts`), `getReferenceRenderProvider` (registry), default step of `renderAiPhoto`. Token stays
+  server-side (HF_TOKEN / owner setting). Products with only staged photos are now usable (the model takes the product
+  from the scene). If the AI fails or changes the room (upper-photo difference > 30; good 6–12, broken 57), the exact
+  preview is shown with a clear warning. UI label: "realistic AI render (model)".
+- Measured through the real UI: 4 renders, 14–19 s each, room kept every time (difference 6–11).
+- Reliability (sheet `docs/poc/reliability-2026-12-25.jpg`): 0 of 4 app renders and 0 of 3 controlled re-runs had
+  every product right and nothing added. Errors: product dropped (planter 5×), product duplicated or replaced by
+  another catalog-looking piece, props copied from staged photos. Only D1 (hand-written prompt) was fully right:
+  1 clean of 11 klein-4B outputs. Not acceptable for users yet.
+- Free quota measured: ~7 images per day per free account (both days).
+- Tests 142/142 (6 new), tsc clean, lint 0 errors.
+
 ## Update 17 — visual quality PoC (blocked, not approved)
 - Founder: the composite result is not approved; prove a model can render real SFD products realistically first.
 - Free Spaces running on 2026-12-21: FLUX.2-klein-9B, FLUX.2-klein-4B, FLUX.2-dev, Qwen-Image-Edit-2511 (+ fast LoRA
@@ -8,7 +23,7 @@
 - Free limits (HF docs): ZeroGPU anonymous 2 min/day, free account 5 min/day, PRO 40 min/day. HF Inference
   Providers: no free credits.
 - First attempt: anonymous quota exhausted. Then the founder supplied a free token (used in-session only, not stored).
-- Results (sheet: `docs/poc-visual-comparison.jpg`): FLUX.2-klein-4B design A = all 5 products, room kept, nothing
+- Results (sheet: `docs/poc/visual-comparison-2026-12-21.jpg`): FLUX.2-klein-4B design A = all 5 products, room kept, nothing
   added (15.5 s). klein-9B A = all 5, one vase added (20.3 s); retry added a plant and changed the planter.
   klein-4B B = planter missing; C = coffee table missing, lamp merged with pendant. Qwen-2511 fast Space: room lost.
   Qwen-2511 full and FLUX.2-dev: refused (need > free max GPU time). 1 clean result out of 7. Free quota (5 min/day)

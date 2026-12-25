@@ -2,6 +2,12 @@
 
 **Current milestone:** standalone desktop prototype 0.3.0. Branch `claude/happy-shannon-qkd6l6`.
 
+**Update 18 (2026-12-25): D1 approved and built in; NOT reliable yet.** See STATUS update 18. The realistic render works
+end to end through the UI (15 s), but the free FLUX.2-klein-4B gets every product right in about 1 of 11 tries.
+**Next (founder decision):** test reliability on a stronger model with the same harness (`scripts/poc/run.py`):
+HF PRO ($9/month: FLUX.2-dev / Qwen-Image-Edit-2511 full) or a paid API (FLUX.2 [pro] ≈ $0.03/MP, Gemini 3 Pro Image
+≈ $0.13/image). No spending without approval. No installer until reliability passes.
+
 **Update 17 (2026-12-21): visual quality PoC — NOT done, blocked.** The founder rejected the collage approach
 (cut-outs + shadows). No free model output was produced: the anonymous ZeroGPU quota on this container's shared IP
 was exhausted on the first call, and no HF token reached the session. The 391-product batch was stopped (~18 done).

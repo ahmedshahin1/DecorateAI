@@ -19,17 +19,18 @@ SPACES = {
     "qwen2511": "Qwen/Qwen-Image-Edit-2511",
     "dreamomni2": "wcy1122/DreamOmni2-Edit",
 }
+seed = int(os.environ.get("SEED", "7"))
 t0 = time.time()
 try:
     c = Client(SPACES[model], token=token, verbose=False)
     refs = [{"image": handle_file(p), "caption": None} for p in imgs]
     if model == "flux2dev":
-        r = c.predict(prompt, refs, 7, False, 1024, 768, 28, 4, False, api_name="/infer")
+        r = c.predict(prompt, refs, seed, False, 1024, 768, 28, 4, False, api_name="/infer")
     elif model in ("klein9", "klein4"):
-        r = c.predict(prompt, refs, "Distilled (4 steps)", 7, False, 1024, 768, 4, 1.0, False,
+        r = c.predict(prompt, refs, "Distilled (4 steps)", seed, False, 1024, 768, 4, 1.0, False,
                       api_name="/generate" if model == "klein9" else "/infer")
     elif model == "qwen2511":
-        r = c.predict(refs, prompt, 7, False, 4.0, 20, 768, 1024, False, api_name="/infer")
+        r = c.predict(refs, prompt, seed, False, 4.0, 20, 768, 1024, False, api_name="/infer")
     else:  # dreamomni2 takes only two images
         r = c.predict(handle_file(imgs[0]), handle_file(imgs[1]), prompt, api_name="/process_request")
     res = r[0] if isinstance(r, (list, tuple)) else r

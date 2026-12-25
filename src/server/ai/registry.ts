@@ -15,7 +15,7 @@
 import { env } from "@/config/env";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { DemoCompositeProvider, OpenAIImageEditProvider, PollinationsAnonProvider, PollinationsEditProvider } from "./providers/image";
-import { FailoverImageProvider, HfSpaceEditProvider, KNOWN_SPACES, LocalDiffusionProvider } from "./providers/free-image";
+import { FailoverImageProvider, Flux2KleinReferenceProvider, HfSpaceEditProvider, KNOWN_SPACES, LocalDiffusionProvider } from "./providers/free-image";
 import type { ImageProvider, TextAIProvider } from "./types";
 
 /*
@@ -71,6 +71,17 @@ export function getPhotoEditProvider(): ImageProvider | null {
   return new FailoverImageProvider(chain);
 }
 
+/**
+ * The multi-reference photo renderer (default AI photo): room photo + authentic product photos → FLUX.2-klein-4B on
+ * the free Hugging Face Space, with the owner's server-side token. Null when online services are off or in tests.
+ */
+export function getReferenceRenderProvider(): ImageProvider | null {
+  const e = env();
+  if (e.AI_MODE === "mock" || e.IMAGE_PROVIDER === "mock" || process.env.REFERENCE_RENDER === "off") return null;
+  if (!onlineAIAllowed()) return null;
+  return new Flux2KleinReferenceProvider({ token: hfToken(), timeoutMs: e.AI_TIMEOUT_MS });
+}
+
 /** Non-secret summary of the configured online services (Settings, diagnostics). */
 export function describeServices() {
   const api = imageApi();
@@ -78,6 +89,7 @@ export function describeServices() {
     online: onlineAIAllowed(),
     hfToken: hfToken() ? "set" : "none",
     imageApi: api ? { baseUrl: api.baseUrl, model: api.model, key: "set" } : null,
+    reference: `FLUX.2-klein-4B (Hugging Face free GPU)${hfToken() ? " (token)" : " (no token)"}`,
     chain: [...(api ? [`${new URL(api.baseUrl).hostname} · ${api.model}`] : []), ...KNOWN_SPACES.map((s) => `${s.label}${hfToken() ? " (token)" : " (no token)"}`)],
   };
 }

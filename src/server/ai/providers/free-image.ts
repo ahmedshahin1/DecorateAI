@@ -214,3 +214,96 @@ export class FailoverImageProvider implements ImageProvider {
     throw new Error(`All free image providers failed — ${errors.join(" | ")}`);
   }
 }
+
+/**
+ * Multi-reference photo render (founder-approved PoC, 2026-12-21): FLUX.2-klein-4B on its official free Hugging Face
+ * Space. Image 1 = the client's room photo, images 2… = the merchant's authentic product photos. The model redraws
+ * each product in 3-D with the room's perspective, light and shadows. Uses the owner's server-side HF token (never sent
+ * to the browser). Free account quota ≈ 5 GPU-minutes a day (≈ 15 s per image).
+ */
+export const KLEIN_SPACE = { id: "hf-flux2-klein-4b", host: "black-forest-labs-flux-2-klein-4b.hf.space", model: "black-forest-labs/FLUX.2-klein-4B" };
+export const KLEIN_MAX_REFS = 5;
+
+export class Flux2KleinReferenceProvider implements ImageProvider {
+  info: ProviderInfo;
+  constructor(private cfg: { token?: string; timeoutMs: number; host?: string }) {
+    this.info = {
+      id: KLEIN_SPACE.id, label: "FLUX.2-klein-4B (Hugging Face free GPU)", model: KLEIN_SPACE.model, isMock: false,
+      capabilities: { ...EDIT_CAPS, multipleReferenceImages: KLEIN_MAX_REFS },
+    };
+  }
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    return { ...(this.cfg.token ? { authorization: `Bearer ${this.cfg.token}` } : {}), ...extra };
+  }
+
+  async render(req: ImageRequest): Promise<ImageResult> {
+    if (!req.roomImageDataUri) throw new ProviderUnavailableError("needs a room photo", 0);
+    const refs = req.referenceImages ?? [];
+    if (refs.length > KLEIN_MAX_REFS) throw new ProviderUnavailableError(`at most ${KLEIN_MAX_REFS} product photos per call`, 0);
+    const host = this.cfg.host ?? KLEIN_SPACE.host;
+    const base = `https://${host}`;
+    const allowed = [host];
+    const form = new FormData();
+    [req.roomImageDataUri, ...refs].forEach((uri, i) => {
+      const bytes = Buffer.from(uri.split(",")[1] ?? "", "base64");
+      form.append("files", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), `img${i}.jpg`);
+    });
+    const up = await safeFetch(`${base}/gradio_api/upload`, { allowedHosts: allowed, timeoutMs: 60_000, init: { method: "POST", body: form, headers: this.headers() } });
+    if (!up.ok) throw new ProviderUnavailableError(`upload HTTP ${up.status}`);
+    const paths = (await up.json()) as string[];
+    if (paths.length !== refs.length + 1) throw new ProviderUnavailableError("upload returned the wrong number of files");
+    const gallery = paths.map((path, i) => ({ image: { path, meta: { _type: "gradio.FileData" }, orig_name: `img${i}.jpg`, mime_type: "image/jpeg" }, caption: null }));
+
+    const cfgRes = await safeFetch(`${base}/config`, { allowedHosts: allowed, timeoutMs: 30_000, init: { headers: this.headers() } });
+    if (!cfgRes.ok) throw new ProviderUnavailableError(`config HTTP ${cfgRes.status}`);
+    const config = (await cfgRes.json()) as { dependencies: { id: number; api_name?: string }[] };
+    const fn = config.dependencies.find((d) => d.api_name === "infer")?.id;
+    if (fn === undefined) throw new ProviderUnavailableError("Space API changed (no /infer)", 60 * 60_000);
+    // Output size: the room's aspect ratio, longest side 1024, multiples of 16.
+    const s = 1024 / Math.max(req.width, req.height);
+    const width = Math.round((req.width * s) / 16) * 16;
+    const height = Math.round((req.height * s) / 16) * 16;
+    const session = `dec${Math.random().toString(36).slice(2, 12)}`;
+    const data = [req.prompt, gallery, "Distilled (4 steps)", req.seed ?? 7, false, width, height, 4, 1.0, false];
+    const join = await safeFetch(`${base}/gradio_api/queue/join`, {
+      allowedHosts: allowed, timeoutMs: 30_000,
+      init: { method: "POST", headers: this.headers({ "content-type": "application/json" }), body: JSON.stringify({ data, fn_index: fn, session_hash: session, event_data: null, trigger_id: null }) },
+    });
+    if (!join.ok) throw new ProviderUnavailableError(`queue HTTP ${join.status}`);
+    const stream = await safeFetch(`${base}/gradio_api/queue/data?session_hash=${session}`, { allowedHosts: allowed, timeoutMs: this.cfg.timeoutMs, init: { headers: this.headers({ accept: "text/event-stream" }) } });
+    if (!stream.ok || !stream.body) throw new ProviderUnavailableError(`stream HTTP ${stream.status}`);
+    const out = parseGradioResult(await stream.text(), KLEIN_SPACE.id);
+    const url = out.url ?? (out.path ? `${base}/gradio_api/file=${out.path}` : null);
+    if (!url) throw new ProviderUnavailableError(`${KLEIN_SPACE.id}: no image url`);
+    const img = await safeFetch(url, { allowedHosts: allowed, timeoutMs: 60_000, init: { headers: this.headers() } });
+    if (!img.ok) throw new ProviderUnavailableError(`download HTTP ${img.status}`);
+    const buf = Buffer.from(await img.arrayBuffer());
+    if (!(await sharp(buf).metadata()).format) throw new ProviderUnavailableError("invalid image returned");
+    const jpg = await sharp(buf).jpeg({ quality: 90 }).toBuffer();
+    return { bytes: jpg, mime: "image/jpeg", fidelity: "reference_edit", provider: KLEIN_SPACE.id, model: KLEIN_SPACE.model, referencesUsed: refs.length };
+  }
+}
+
+/** Reads a Gradio SSE transcript; returns the first output image (plain image, gallery or tuple). Exported for tests. */
+export function parseGradioResult(text: string, id: string): { url?: string; path?: string } {
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("data:")) continue;
+    let msg: { msg?: string; success?: boolean; output?: { error?: string; data?: unknown[] }; title?: string };
+    try {
+      msg = JSON.parse(line.slice(5));
+    } catch {
+      continue;
+    }
+    if (msg.msg !== "process_completed") continue;
+    if (!msg.success) {
+      const err = msg.output?.error ?? msg.title ?? "failed";
+      const quota = /quota|limit/i.test(err);
+      throw new ProviderUnavailableError(`${id}: ${quota ? "free GPU quota used up — " : ""}${err}`.slice(0, 240), quota ? 30 * 60_000 : 5 * 60_000);
+    }
+    let v: unknown = msg.output?.data?.[0];
+    while (Array.isArray(v)) v = v[0];
+    if (v && typeof v === "object" && "image" in v) v = (v as { image: unknown }).image;
+    if (v && typeof v === "object") return v as { url?: string; path?: string };
+  }
+  throw new ProviderUnavailableError(`${id}: no result`);
+}
