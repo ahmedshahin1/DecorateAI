@@ -4,7 +4,9 @@
 
 **Update 18 (2026-12-25): D1 approved and built in; NOT reliable yet.** See STATUS update 18. The realistic render works
 end to end through the UI (15 s), but the free FLUX.2-klein-4B gets every product right in about 1 of 11 tries.
-**Next (founder decision):** test reliability on a stronger model with the same harness (`scripts/poc/run.py`):
+**2026-12-25: the founder cancelled the paid test** (Vercel AI Gateway needed a card on the account). Nothing was
+spent. **Next:** stays free-only; any stronger-model test needs a new founder decision. Option kept on file: test
+reliability on a stronger model with the same harness (`scripts/poc/run.py`):
 HF PRO ($9/month: FLUX.2-dev / Qwen-Image-Edit-2511 full) or a paid API (FLUX.2 [pro] ≈ $0.03/MP, Gemini 3 Pro Image
 ≈ $0.13/image). No spending without approval. No installer until reliability passes.
 

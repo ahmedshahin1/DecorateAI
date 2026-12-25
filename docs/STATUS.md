@@ -13,6 +13,8 @@
   another catalog-looking piece, props copied from staged photos. Only D1 (hand-written prompt) was fully right:
   1 clean of 11 klein-4B outputs. Not acceptable for users yet.
 - Free quota measured: ~7 images per day per free account (both days).
+- Paid reliability test (Vercel AI Gateway, $5-capped key): blocked by Vercel ("add a credit card"), then cancelled by
+  the founder. $0 spent; no paid service active.
 - Tests 142/142 (6 new), tsc clean, lint 0 errors.
 
 ## Update 17 — visual quality PoC (blocked, not approved)
