@@ -341,7 +341,7 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
           )}
           {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
             <>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-ai-btn">{t.aiPhotoBtn}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-ai-btn">{meta?.fidelity === "reference_edit" ? t.tryAnother : t.aiPhotoBtn}</button>
               <button className="btn btn-ghost btn-sm" onClick={() => onRender("3d")} disabled={busy} title={t.render3dTitle} data-testid="render-products-btn">{t.render3dBtn}</button>
             </>
           )}

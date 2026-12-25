@@ -31,7 +31,7 @@ import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
-import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, getTextProvider, syncOnlineConsent } from "../registry";
+import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
 import { promptLayout, referenceRender, RoomNotPreservedError, type RefProduct } from "../reference-render";
 import { KLEIN_MAX_REFS } from "../providers/free-image";
 import { getProductRef, refOnWhite, type ProductRef } from "../product-refs";
@@ -887,6 +887,8 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     diag.stage = "preflight";
     const editor = getPhotoEditProvider();
     const refEditor = getReferenceRenderProvider();
+    if (!refEditor && !getImageProvider()?.info.isMock && !onlineAIAllowed())
+      throw new RenderFailure("online_ai_off", "the AI photo uses a free online AI service, and online AI is turned off", "preflight", "Allow online AI, then create the photo.");
     const svc = describeServices();
     diag.renderer = { ok: !!(refEditor || editor), backend: refEditor ? "online multi-reference photo render" : "online image editing", detail: (refEditor ? svc.reference : svc.chain.join(" → ")) || null };
     const brief = (version.brief ?? {}) as { styles?: string[]; room_type?: string };
@@ -900,7 +902,6 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     const refs = new Map<string, ProductRef>();
     const cutouts = new Map<string, Buffer>();
     const photoUrls = new Map<string, string>(); // item id → authentic catalog photo (sent to the reference render)
-    const aiOnly = new Set<string>(); // products with only staged photos: drawn by the reference render, not in the preview
     let lastServiceError: string | null = null;
     let done = 0;
     for (const it of items) {
@@ -930,7 +931,6 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
         const dims0 = dimsFor(sem.role, it.variant_label_snapshot, prod0);
         const aspect = dims0.widthCm && dims0.heightCm ? dims0.heightCm / dims0.widthCm : 1;
         photoUrls.set(it.id, urls[0]!);
-        aiOnly.add(it.id);
         inputs.push({ key: it.id, productId: it.product_id, name: it.name_snapshot, role: sem.role, quantity: it.quantity, dims: dims0,
           asset: { aspect, widthPx: 512, heightPx: Math.round(512 * aspect), classification: "isolated", status: "ready", confidence: 0.5 } });
         outcome(it, { status: "rendered", stage: "product photo" });
@@ -1006,14 +1006,19 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       await reportProgress(job.id, 86, "Rendering a realistic photo with your real products (online AI)");
       const t0 = Date.now();
       try {
-        const layout = promptLayout(placedItems.map((p) => ({ key: p.key, role: p.role, mount: p.instances[0]!.mount })), version.version_number - 1);
-        const rp: RefProduct[] = placedItems.map((p) => {
+        const inPhoto = [...placedItems].sort((a, b) => photoPriority(a.role) - photoPriority(b.role)).slice(0, KLEIN_MAX_REFS);
+        for (const p of placedItems.filter((x) => !inPhoto.includes(x))) {
+          const o = outcomes.find((x) => x.item_id === p.key);
+          if (o) Object.assign(o, { status: "excluded", stage: "AI photo", placed: 0, reason: `not in this photo — the free AI photo shows up to ${KLEIN_MAX_REFS} products; it stays in your list` });
+        }
+        const layout = promptLayout(inPhoto.map((p) => ({ key: p.key, role: p.role, mount: p.instances[0]!.mount })), Math.floor(Math.random() * 8)); // a new arrangement on every render ("Try another look")
+        const rp: RefProduct[] = inPhoto.map((p) => {
           const a = attrs.find((x) => x.id === p.productId);
           return { key: p.key, name: p.name, role: p.role, quantity: p.quantityPlaced, dims: inputs.find((x) => x.key === p.key)!.dims,
             look: [...(a?.colors ?? []), ...(a?.materials ?? [])].slice(0, 3).join(", "),
             where: layout.get(p.key)!, photoUrl: photoUrls.get(p.key)! };
         });
-        const r = await referenceRender(refEditor, room, rp, { roomType, width: size.width, height: size.height, seed: version.version_number * 7, maxRefs: KLEIN_MAX_REFS });
+        const r = await referenceRender(refEditor, room, rp, { roomType, width: size.width, height: size.height, seed: Math.floor(Math.random() * 1_000_000), maxRefs: KLEIN_MAX_REFS });
         finalImage = r.image;
         reference = { status: "applied", reason: "rendered from the room photo and the authentic product photos", provider: r.provider, model: r.model, ms: Date.now() - t0, passes: r.passes };
       } catch (e) {
@@ -1022,13 +1027,9 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
           reason: e instanceof RoomNotPreservedError ? "the AI changed your room, so its picture was not used" : /quota|limit|429|402/i.test(msg) ? "the free AI photo service has reached today's usage limit" : "the AI photo service did not answer" };
         if (diag.renderer) diag.renderer.reason = msg.slice(0, 300);
       }
-      if (reference.status === "failed") {
-        if (!guide.drawn) throw new RenderFailure("ai_service_unavailable", `the AI photo could not be made (${reference.reason})`, "lighting", "Try again later.", outcomes);
-        for (const k of aiOnly) {
-          const o = outcomes.find((x) => x.item_id === k);
-          if (o) Object.assign(o, { status: "excluded", stage: "AI photo", reason: "its catalog photo is a staged scene, so it can only be shown in the AI photo", placed: 0 });
-        }
-      }
+      if (reference.status === "failed")
+        throw new RenderFailure("ai_service_unavailable", `the AI photo could not be made: ${reference.reason}`, "AI photo",
+          /limit/.test(reference.reason) ? "Try again later (the free quota refills within a day), or add a free Hugging Face token in Settings for more photos." : "Press “Try again”.", outcomes);
     }
     let light: { status: "applied" | "rejected" | "unavailable" | "off"; reason: string; provider?: string; model?: string; drift?: number; room_change?: number; ms?: number } =
       { status: "off", reason: "online AI is off — the picture uses local shading only" };
@@ -1083,6 +1084,10 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     return saveRenderFailure(versionId, diag, e);
   }
 }
+
+/** Which products go into the AI photo first when more are selected than it can show (main pieces first). */
+const PHOTO_ORDER = ["coffee_table", "dining_table", "seating", "console", "side_table", "floor_lamp", "planter", "pendant_light", "lighting", "wall_light", "mirror", "wall_art", "fountain", "fireplace", "table_lamp", "decor"];
+const photoPriority = (role: string) => { const i = PHOTO_ORDER.indexOf(role); return i < 0 ? PHOTO_ORDER.length : i; };
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
