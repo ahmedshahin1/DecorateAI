@@ -1,0 +1,68 @@
+[
+ {
+  "slug": "nero-side-table",
+  "sku": "TB410019",
+  "name": "Nero Side Table",
+  "role": "side_table",
+  "size_cm": {
+   "w": 38,
+   "d": 38,
+   "h": 40
+  },
+  "variant": "Size: W 38cm H 40cm",
+  "url": "https://shaheenfaroukdesigns.com/shop/nero-side-table/",
+  "model": "models/nero-side-table.glb",
+  "bytes": 1211932,
+  "sha256": "942b970f8b9f4c5a8ddcac4bb0616ca23209a681104a7aad91951338f544c406",
+  "outline_match": 0.964,
+  "size_correction": [
+   1.01,
+   1,
+   1.01
+  ]
+ },
+ {
+  "slug": "pilon-coffee-table",
+  "sku": "TB410065",
+  "name": "Pilon Coffee Table",
+  "role": "coffee_table",
+  "size_cm": {
+   "w": 90,
+   "d": 90,
+   "h": 45
+  },
+  "variant": "Size: D 90cm H 45cm",
+  "url": "https://shaheenfaroukdesigns.com/shop/pilon-coffee-table/",
+  "model": "models/pilon-coffee-table.glb",
+  "bytes": 399984,
+  "sha256": "50ebbe7b3c894dd93f494b3dddc4f0e576c49240aabdf6ba8ee2fe726934e8b0",
+  "outline_match": 0.962,
+  "size_correction": [
+   0.997,
+   1,
+   0.997
+  ]
+ },
+ {
+  "slug": "capri-botanical-pot",
+  "sku": null,
+  "name": "Capri Botanical Pot",
+  "role": "planter",
+  "size_cm": {
+   "w": 40,
+   "d": 40,
+   "h": 60
+  },
+  "variant": "Size: D 40cm H 60cm",
+  "url": "https://shaheenfaroukdesigns.com/shop/capri-botanical-pot/",
+  "model": "models/capri-botanical-pot.glb",
+  "bytes": 1397416,
+  "sha256": "7369aaf1b90c61451ce94a777404fbcd7294bd48ec7ebf1784e49a35707580f7",
+  "outline_match": 0.984,
+  "size_correction": [
+   0.934,
+   1,
+   0.934
+  ]
+ }
+]

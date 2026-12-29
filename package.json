@@ -32,6 +32,7 @@
     "catalog:process-images": "tsx scripts/process-product-images.ts",
     "catalog:export-refs": "tsx scripts/export-catalog-refs.ts",
     "catalog:reconstruct-3d": "tsx scripts/reconstruct-3d.ts",
+    "ar:build": "tsx scripts/ar/build.ts",
     "eval:room-3d": "tsx scripts/eval-room-3d.ts",
     "eval:placement": "tsx scripts/eval-placement.ts"
   },
