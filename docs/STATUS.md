@@ -17,7 +17,8 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 | Doors, windows, plain wall kept clear, no extra model | VERIFIED WORKING on 5 rooms | overlays checked by eye |
 | Optional room measurements | IMPLEMENTED BUT UNVERIFIED on a really measured room | unit tests + saved in the app |
 | 3-D / AR page with 3 products at exact size | IMPLEMENTED BUT UNVERIFIED on real phones | simulated Android/iPhone in the browser |
-| AR for all products, AR from a design, QR | NOT IMPLEMENTED | Phase 4 |
+| 3-D/AR button in the catalog and in a design, only for a product and size with a checked model (3 today) | VERIFIED WORKING in the browser | unit tests + live run |
+| AR for all products, several products at once, QR | NOT IMPLEMENTED | Phase 4 |
 | Optional 3-D render with local models | PARTIALLY WORKING (about half of the products pass the 3-D checks) | archive, update 13 |
 | Windows installer 0.3.0 | Older build: does not contain the work above; unsigned | archive, update 11 |
 | Demo zip (Node.js needed) | see `HANDOFF.md` for the date of the last build | |

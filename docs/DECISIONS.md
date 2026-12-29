@@ -132,3 +132,7 @@
 50. **A lamp's cord must reach a free ceiling** (2026-12-29): in room E the pendant was planned right under the ceiling fan and
     looked as if it hung from it. The planner now moves it beside the fan.
 51. **Arabic requests are read in any spelling** (2026-12-29): أ/إ/ا, ة/ه, ترابيزة/طرابيزة, prefixes and the forms for two.
+52. **Each colour of a product has its own photo** (2026-12-29): the Noura planter is sold in blue and red, but only the blue
+    photo was in the pack, so a red one would have been drawn blue. Both are in now; a test guards it.
+53. **On phones the app leads to the next step** (2026-12-29): after the room photo it opens the Assistant, after the products
+    it opens the design with the question about the picture. The menu has its own row, nothing is cut off.

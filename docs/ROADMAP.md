@@ -19,7 +19,8 @@ Order is binding: finish the current phase's milestone before unrelated features
 - [x] 3 products (side table, coffee table, planter) at exact size, page in EN/AR, simulated phone checks
 - [ ] Test on a real Android phone and a real iPhone (needs a public https address: founder decision)
 ## Phase 4 — One asset library
-- [ ] Studio, 3-D planner and AR share products, variants, assets; "View in your space" from a design; QR handoff
+- [x] 3-D/AR button in a design and in the catalog, only when the chosen size has a checked model
+- [ ] Studio, 3-D planner and AR share products, variants, assets; QR handoff
 ## Phase 5 — Competition-ready prototype
 - [ ] Workspace polish, saved demo project, exports, quotation; hosted web version; evidence pack for grants
 

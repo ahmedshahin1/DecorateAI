@@ -19,8 +19,8 @@ Chat commands: `services/editing.ts` + `ai/rules.ts`. Workspace: `components/wor
   piece alone), `pnpm catalog:picked-refs --only <page name>`, look at the cut-out, commit `refs/`. Doubtful ones stay out.
 
 ## Next task
-1. Phase 4: open the 3-D/AR page from a design ("View in your space") for products that have a checked model, and add
-   more checked models (look at each from all sides; the automatic check misses holes).
+1. Phase 4: more products with a checked 3-D model (look at each from all sides; the automatic check misses holes), one asset
+   list for Studio, 3-D planner and AR, then the QR code. The 3-D/AR button in a design exists (`lib/view3d.ts`).
 2. More rooms and products in the benchmark; a second seed per case.
 3. New Windows installer with this work, tested on Windows, next to 0.3.0 (keep the old one).
 
