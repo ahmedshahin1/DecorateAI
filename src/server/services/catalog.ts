@@ -80,10 +80,10 @@ export function toTsQuery(words: string[]): string | null {
 }
 
 /**
- * Catalog source policy. "sfd_csv" (the desktop app's default): only products priced in the merchant's approved CSV
+ * Catalog source policy. "sfd_csv" (the default): only products priced in the merchant's approved CSV
  * price list, at the CSV prices — the store's own catalog/prices are never merged in. "all": every approved product.
  */
-export const catalogStrict = () => (process.env.CATALOG_SOURCE ?? "all") === "sfd_csv";
+export const catalogStrict = () => (process.env.CATALOG_SOURCE ?? "sfd_csv") !== "all";
 export const priceView = () => (catalogStrict() ? "csv_price_ranges" : "product_price_ranges");
 const priceSource = () => (catalogStrict() ? "and pp.source = 'merchant_price_list_csv'" : "");
 

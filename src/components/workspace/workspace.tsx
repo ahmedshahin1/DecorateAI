@@ -16,6 +16,7 @@ import type { Dict, Locale } from "@/lib/i18n";
 import { MeshViewer } from "./mesh-viewer";
 import { RoomEditor3d, editorInputFrom, type EditorPiece } from "./room-editor-3d";
 import { saveBytes, saveExport, savePdf } from "@/lib/desktop";
+import { progressText } from "@/lib/progress-text";
 import { view3dUrl } from "@/lib/view3d";
 
 type T = Dict["ws"];
@@ -318,7 +319,7 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
         )}
         {job && (
           <div className="absolute inset-x-0 bottom-0 bg-ink/85 px-4 py-3 text-sm text-paper" role="status" data-testid="job-status">
-            <div className="flex items-center gap-2"><Loader2 className="animate-spin" size={16} aria-hidden /> {job.progress_message ?? t.job} · {job.progress}%</div>
+            <div className="flex items-center gap-2"><Loader2 className="animate-spin" size={16} aria-hidden /> {progressText(job.progress_message, locale) ?? t.job} · {job.progress}%</div>
             <div className="mt-2 h-1 rounded bg-paper/20"><div className="h-1 rounded bg-clay transition-all" style={{ width: `${job.progress}%` }} /></div>
           </div>
         )}

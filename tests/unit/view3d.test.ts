@@ -1,3 +1,4 @@
+import { progressText } from "@/lib/progress-text";
 import { view3dUrl } from "@/lib/view3d";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -40,6 +41,18 @@ describe("link from a design", () => {
     expect(view3dUrl(url, "en", "Size: W 60cm H 40cm")).toBeNull();
     expect(view3dUrl("https://shaheenfaroukdesigns.com/shop/caldera-coffee-table/", "en")).toBeNull();
     expect(view3dUrl(null, "en")).toBeNull();
+  });
+});
+
+describe("progress texts", () => {
+  it("has Arabic for every message the jobs write", () => {
+    const src = ["src/server/ai/orchestration/pipeline.ts", "src/server/ai/guided-render.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+    const said = [...src.matchAll(/reportProgress\(job\.id, [^,]+, ["`]([^"`$]+)/g)].map((m) => m[1]!).concat(["Changing only this part of the picture: Nero", "Correcting Nero", "Trying again for a better picture", "Rendering a realistic photo with your real products (online AI)", "Checking the picture against the plan"]);
+    expect(said.length).toBeGreaterThan(12);
+    // The optional 3-D engine and the old light pass keep English texts.
+    expect(said.filter((m) => !/3-D|light/.test(m) && progressText(m, "ar") === m)).toEqual([]);
+    expect(progressText("Correcting Nero Side Table", "ar")).toBe("جاري تصحيح Nero Side Table");
+    expect(progressText("Reading your room", "en")).toBe("Reading your room");
   });
 });
 

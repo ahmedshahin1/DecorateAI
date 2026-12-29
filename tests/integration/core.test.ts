@@ -27,6 +27,7 @@ beforeAll(async () => {
   db = await PGlite.create();
   server = new PGLiteSocketServer({ db, port: PORT, host: "127.0.0.1", maxConnections: 16 });
   await server.start();
+  process.env.CATALOG_SOURCE = "all"; // test products are not in the approved price list
   process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`;
   process.env.FREE_PLAN_MONTHLY_CREDITS = "2";
   process.env.GENERATION_CREDIT_COST = "1";

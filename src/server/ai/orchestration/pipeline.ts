@@ -1005,7 +1005,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     //    only if it kept the products and the room in place (mergeLightPass). In the first real test a free editing
     //    model redrew the products, removed the door and added a sofa set — such output is never shown.
     diag.stage = "lighting";
-    await reportProgress(job.id, 88, editor ? "Adding realistic light and shadows (online AI)" : "Finishing the picture");
+    if (!refEditor) await reportProgress(job.id, 88, editor ? "Adding realistic light and shadows (online AI)" : "Finishing the picture");
     const placedItems = plan.items.filter((p) => p.quantityPlaced > 0);
     const attrs = await q<{ id: string; materials: string[]; colors: string[] }>("select id, materials, colors from products where id = any($1::uuid[])", [placedItems.map((p) => p.productId)]);
     const lines = placedItems.map((p) => {

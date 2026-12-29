@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The developer badge covered the "Try another look" button.
+  devIndicators: false,
   // Self-contained server build used by the desktop app and the website container.
   output: "standalone",
   // sharp and pg are native/server-only: keep them out of the bundle.
