@@ -1,0 +1,7 @@
+# Not needed in the demo zip (pnpm zip:demo)
+/docs/acceptance export-ignore
+/docs/poc export-ignore
+/docs/archive export-ignore
+/.github export-ignore
+/deploy export-ignore
+/scripts/poc export-ignore

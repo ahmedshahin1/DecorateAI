@@ -15,12 +15,18 @@ Shaheen Farouk Designs.
 3. The browser opens http://localhost:3000. Sign up (the first account is the owner), create a project, upload a
    room photo and describe what you want.
 4. The first time, press **Allow online AI and create the photo**: the room photo and the products' catalog photos
-   are sent to a free AI (FLUX.2-klein on Hugging Face) that renders up to 5 real SFD products into your room.
-   **Try another look** makes a new variation.
+   are sent to a free AI (FLUX.2-klein on Hugging Face) that renders the real SFD products into your room at their real
+   size. The app checks every picture against the plan and corrects the wrong part only. **Try another look** makes a
+   new variation.
+5. Then just write what to change: "replace the side table", "remove the lamp", "move the planter next to the window",
+   "use two side tables" (English or Arabic). Only that part of the picture is redrawn.
+
+Update: unzip the new version into a new folder (or over the old one; your projects are kept in its `.data` and `storage`
+folders).
 
 Free limits: without a token, a few photos a day per internet connection. For more (about 7 a day per free
-account), the owner adds a free Hugging Face **Read** token once in **Settings → Online AI**. The AI redraws each
-product from its photo; it can still drop, repeat or alter a product, so check the picture against the list.
+account), the owner adds a free Hugging Face **Read** token once in **Settings → Online AI**. Measured quality and known
+limits: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Get the app
 
