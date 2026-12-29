@@ -142,7 +142,7 @@ export async function planWithLLM(
   // Fit the provider's request limit (free keyless tiers ≈16k chars): shorten lines, then drop the lowest-ranked.
   const max = (llm.info.maxInputChars ?? Infinity) - 2500;
   const userText = (ls: string[]) =>
-    `Design brief: ${JSON.stringify({ ...brief, notes: brief.notes.slice(0, 200) })}\nRoom analysis: ${analysis ? JSON.stringify(analysis).slice(0, 1500) : "not available"}\nBudget: ${budgetMinor === null ? "not specified" : `${budgetMinor / 100} ${currency}`} (prices below are in ${currency})\nCandidates:\n${ls.join("\n")}`;
+    `Design brief: ${JSON.stringify({ ...brief, notes: brief.notes.slice(0, 500) })}\nRoom analysis: ${analysis ? JSON.stringify(analysis).slice(0, 1500) : "not available"}\nBudget: ${budgetMinor === null ? "not specified" : `${budgetMinor / 100} ${currency}`} (prices below are in ${currency})\nCandidates:\n${ls.join("\n")}`;
   let shown = lines.map((l) => (Number.isFinite(max) ? l.slice(0, 420) : l));
   while (userText(shown).length > max && shown.length > 6) shown = shown.slice(0, -1);
   const out = await llm.generateJSON({

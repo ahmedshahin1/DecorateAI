@@ -173,7 +173,7 @@ export async function guidedRender(
   editor: ImageProvider,
   o: { room: Buffer; guide: Buffer; instances: VerifyInstance[]; products: GuidedProduct[]; width: number; height: number; seed: number; maxGenerations: number; onProgress?: (message: string) => Promise<void> | void;
     /** An edit of a picture that was already checked: only the areas of the changed pieces are made again. */
-    start?: { image: Buffer; /** "key#index" of pieces that are new or moved */ fresh: Set<string>; /** where removed pieces stood in that picture */ gone: Rect[] } },
+    start?: { image: Buffer; /** "key#index" of pieces that are new or moved */ fresh: Set<string>; /** where removed pieces stood in that picture; `floor`: their reflection on a shiny floor goes too */ gone: { rect: Rect; floor: boolean }[] } },
 ): Promise<GuidedResult> {
   const { width: W, height: H } = o;
   const maxRefs = Math.max(0, editor.info.capabilities.multipleReferenceImages);
@@ -202,8 +202,8 @@ export async function guidedRender(
     const base = await sharp(o.start.image).resize(W, H, { fit: "fill" }).jpeg({ quality: 97 }).toBuffer();
     const { fresh, gone } = o.start, id = (i: VerifyInstance) => `${i.key}#${i.index}`;
     // New pieces, plus finished pieces that a removed one was partly hiding, are drawn from the plan.
-    const redraw = o.instances.filter((i) => fresh.has(id(i)) || gone.some((g) => hits(g, i.rect)));
-    const changes: EditArea[] = [...gone.map((rect) => ({ rect, grow: 0.3, old: rect })), ...redraw.map((i) => ({ rect: i.rect, grow: 0.3, hanging: i.role === "pendant_light" }))];
+    const redraw = o.instances.filter((i) => fresh.has(id(i)) || gone.some((g) => hits(g.rect, i.rect)));
+    const changes: EditArea[] = [...gone.map(({ rect, floor }) => ({ rect: floor ? { ...rect, h: Math.min(H - rect.y, Math.round(rect.h * 1.6)) } : rect, grow: 0.3, old: rect })), ...redraw.map((i) => ({ rect: i.rect, grow: 0.3, hanging: i.role === "pendant_light" }))];
     const keep = await keepMask(o.instances, new Set(redraw.map(id)), W, H);
     if (redraw.length) change = { ...(await localEdit(base, o.guide, changes, W, H, keep)), keys: [...new Set(redraw.map((i) => i.key))], instances: redraw };
     else {

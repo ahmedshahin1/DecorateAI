@@ -165,7 +165,7 @@ describe("editing a finished picture", () => {
   it("removes a product by putting the client's room back, without calling the AI", async () => {
     const s = await scene(), lamp = s.instances[0]!, table = s.instances[1]!;
     const e = editor([new Error("must not be called")]);
-    const r = await guidedRender(e, { ...base, room: s.room, guide: await s.draw([lamp]), instances: [lamp], products: s.products.slice(0, 1), start: { image: s.guide, fresh: new Set(), gone: [table.rect] } });
+    const r = await guidedRender(e, { ...base, room: s.room, guide: await s.draw([lamp]), instances: [lamp], products: s.products.slice(0, 1), start: { image: s.guide, fresh: new Set(), gone: [{ rect: table.rect, floor: true }] } });
     expect(e.calls).toHaveLength(0);
     expect(r.generations).toBe(0);
     expect(r.attempts.map((a) => a.step)).toEqual(["remove"]);

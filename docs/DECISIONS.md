@@ -78,3 +78,29 @@
     not photographed) is rendered with a visible "Approximate 3-D" note; any failed check (size off beyond the class
     tolerance, silhouette, hidden share) is `needs_review` and not rendered. Tolerances are never loosened to let a
     product through (the Alabaster H50 photo/catalog conflict stays `needs_review`).
+30. **The picture is guided by a drawn plan, not by a sentence** (2026-12-28): the planner's exact positions and sizes are
+    drawn into the client's room photo with the real product photos; the image model turns that drawing into a
+    realistic photo. This fixes position, size and quantity, and removes the five-product limit (every product is
+    in the drawing even when the service takes fewer reference photos). The drawing itself is never shown as a result.
+31. **Every picture is checked against the plan before it is shown** (2026-12-28): a 51 MB vision model (DINOv2-small,
+    shipped with the app, runs on any CPU) compares each planned place with the empty room and the drawing. Missing,
+    swapped, wrongly sized or added objects are corrected at most `AI_MAX_GENERATIONS` − 1 times. Limits are never
+    loosened to raise the score. Hanging lamps are measured from their outline.
+32. **Corrections and edits touch only their own area** (2026-12-29): the part around the wrong or changed piece is
+    zoomed, drawn from the plan, finished by the model and put back; finished neighbours keep their pixels. After an
+    edit, unchanged products keep their exact place. Removing a product puts the client's own room back, without AI.
+33. **Small hanging lamps get their size in words** (2026-12-29): the model drew lamps of about 3 % of the picture
+    width up to 1.9× too wide. Stating the share fixed it in the first test; dropping the product photo lost the design,
+    and a strong zoom made the model invent another room.
+34. **Windows, doors and plain wall are read from the photo** (2026-12-29): colour and edges per 16-px cell, no extra
+    model, so it works for every user. The optional detector still adds what it finds.
+35. **Budget: exact search, not greedy** (2026-12-28): integer optimisation over variants and quantities. Three or more
+    named products are the client's own list: nothing is added to it. When the list cannot fit the budget the app
+    says what it costs and what it left out.
+36. **The free text model is used at most once per design, never for a named list** (2026-12-29): it answers once per
+    45 s, which added about 50 s, and the optimiser decides the selection anyway.
+37. **Benchmark on our own CPU** (2026-12-28): the same open model (FLUX.2-klein-4B) runs in this development container
+    (3–5 min per picture), so quality is measured without the free online quota (about 7 pictures a day).
+38. **AR page is a static page with model-viewer** (2026-12-29): `public/view3d`, no app install, no paid SDK, size
+    locked. Only products that a person looked at from all sides are published: two meshes that passed the automatic
+    check had holes. Round pieces of one material are rebuilt from their outline with a clean surface sample.

@@ -101,6 +101,9 @@ const isLoopbackUrl = (u: string) => {
   }
 };
 
+/** The keyless free text service answers once per 45 s per network: use it at most once per design, and only where it adds something. */
+export const freeTextTier = () => !(env().LLM_BASE_URL && env().LLM_MODEL);
+
 export function getTextProvider(): TextAIProvider | null {
   const e = env();
   if (e.AI_MODE === "mock" || e.LLM_MODE === "rules") return null; // tests: deterministic rules engine

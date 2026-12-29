@@ -31,7 +31,7 @@ import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow, type VersionRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
-import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
+import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, freeTextTier, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
 import { guidedRender, photoPriority, type GuidedProduct, type GuidedResult } from "../guided-render";
 import type { VerifyInstance } from "../verify-render";
 import { fetchReferencePhoto, getProductRef, refOnWhite, type ProductRef } from "../product-refs";
@@ -146,7 +146,7 @@ async function extractBrief(prompt: string, room: RoomCtx, analysis: RoomAnalysi
   let brief = rules;
   let source = "rules";
   await syncOnlineConsent();
-  const llm = getTextProvider();
+  const llm = freeTextTier() ? null : getTextProvider(); // the free service's one reply is kept for the design itself
   if (llm) {
     try {
       brief = await llm.generateJSON({
@@ -163,6 +163,7 @@ async function extractBrief(prompt: string, room: RoomCtx, analysis: RoomAnalysi
       /* fall back to rules */
     }
   }
+  if (!brief.notes) brief.notes = prompt.slice(0, 500); // the designer model reads the client's own words
   // Remembered preferences fill gaps (conversation continuity).
   if (!brief.styles.length && prefs.styles?.length) brief.styles = prefs.styles;
   if (!brief.colors.length && prefs.colors?.length) brief.colors = prefs.colors;
@@ -222,7 +223,8 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
     await reportProgress(job.id, 60, "Planning the design");
     let plan: PlanResult;
     await syncOnlineConsent();
-    const llm = getTextProvider();
+    // The client's own list needs no language model: the exact optimiser picks variants and quantities within the budget.
+    const llm = onlyNamed && freeTextTier() ? null : getTextProvider();
     if (llm && candidates.length) {
       try {
         const seen = new Map<string, number>();
@@ -1162,7 +1164,7 @@ async function editOfPicture(version: VersionRow, roomImageId: string, g: RoomGe
     return {
       image, pinned: p.pinned, prefer: p.prefer, versionNumber: from.version_number,
       kept: new Set([...p.pinned].flatMap(([key, l]) => l.map((_, i) => `${key}#${i}`))),
-      gone: p.removed.map(({ item, inst }) => union(inst.rect, drawn(item.key, inst.index))),
+      gone: p.removed.map(({ item, inst }) => ({ rect: union(inst.rect, drawn(item.key, inst.index)), floor: inst.mount === "floor" })),
       changed: inputs.filter((i) => (p.pinned.get(i.key)?.length ?? 0) < i.quantity).map((i) => name(i.key)), removed: p.removed.length,
     };
   }

@@ -3,16 +3,21 @@
 Order is binding: finish the current phase's milestone before unrelated features. $0 spend throughout.
 
 ## Phase 1 — AI visualisation accuracy and reliability (current)
-- [ ] Reproducible benchmark (`scripts/bench/`, results in `BENCHMARKS.md`)
-- [ ] Layout-guided generation (position, size, quantity come from the plan, not from the prompt)
-- [ ] No fixed product limit; provider-aware strategy
-- [ ] Verification engine, bounded corrections, honest item states
+- [x] Reproducible benchmark (`scripts/bench/`, results in `BENCHMARKS.md`)
+- [x] Layout-guided generation (position, size, quantity come from the plan, not from the prompt)
+- [x] No fixed product limit
+- [x] Verification, bounded corrections, honest item states
+- [ ] Targets reached on a larger set (today: 5 rooms, 1–2 pictures per case)
 ## Phase 2 — Spatial intelligence and budget
-- [ ] Room analysis without setup (small bundled depth model); optional user measurements
-- [ ] Functional grouping and balance; targeted edits (move / swap one item without redrawing the rest)
+- [x] Exact budget optimisation; quantities in English and Arabic
+- [x] Windows, doors and plain wall kept clear without extra models
+- [x] Targeted edits: replace, add, remove, quantity without redrawing the rest
+- [ ] "Move the planter to the window" as a chat command
+- [ ] Optional room measurements from the client
 - [ ] Budget alternatives: best value / balanced / premium within budget
 ## Phase 3 — AR proof of concept
-- [ ] 3 validated products (side table, coffee table, planter), true scale, model-viewer, GLB; device tests pending hardware
+- [x] 3 products (side table, coffee table, planter) at exact size, page in EN/AR, simulated phone checks
+- [ ] Test on a real Android phone and a real iPhone (needs a public https address: founder decision)
 ## Phase 4 — One asset library
 - [ ] Studio, 3-D planner and AR share products, variants, assets; "View in your space" from a design; QR handoff
 ## Phase 5 — Competition-ready prototype
