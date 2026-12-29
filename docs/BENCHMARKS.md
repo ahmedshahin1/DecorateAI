@@ -26,12 +26,12 @@ IN PROGRESS: the pictures are being made; this section is filled from the raw fi
   This is one reviewer, and not a person: the founder's own judgement still decides.
 
 ## Is the automatic check itself reliable?
-Thirteen pictures with a known answer, checked with the final limits:
+Fourteen pictures with a known answer, checked with the final limits:
 
 | Pictures | Expected | Result |
 | --- | --- | --- |
 | 10 made wrong on purpose (missing piece, empty room, wrong product, two swapped, wrong size, wrong colour, added or double piece) | fail | 10/10 fail, with the right reason |
-| 3 good ones (one lighter, one darker, one repaired) | pass | 3/3 pass |
+| 4 good ones (untouched, lighter, darker, repaired) | pass | 4/4 pass |
 
 Limits: a lit lamp changes colour, so a slightly wrong lampshade colour can pass; a small added object right beside a
 product can be missed; it does not judge beauty. The limits were set on rooms A and C, so those two rooms are not an

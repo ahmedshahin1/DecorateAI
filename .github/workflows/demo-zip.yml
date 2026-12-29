@@ -1,0 +1,55 @@
+name: Demo zip on Windows
+# Builds the demo zip, unzips it on a clean Windows machine and starts it with "Start Decorate AI.cmd", like a double-click.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**", "main"]
+    paths: ["Start Decorate AI.cmd", "package.json", "pnpm-lock.yaml", "next.config.ts", "scripts/demo-zip-test.mjs", ".github/workflows/demo-zip.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: demo-zip-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the zip and unzip it into a folder with a space in its name
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=DecorateAI/ -o "$env:RUNNER_TEMP\demo.zip" HEAD
+          Expand-Archive "$env:RUNNER_TEMP\demo.zip" "$env:RUNNER_TEMP\my demo"
+      - name: Start it with the .cmd file and wait for the first page
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\my demo\DecorateAI"
+          $t = Get-Date
+          Start-Process cmd.exe -ArgumentList '/c', '"Start Decorate AI.cmd"' -WorkingDirectory $dir -RedirectStandardOutput "$env:RUNNER_TEMP\app.log" -RedirectStandardError "$env:RUNNER_TEMP\app-err.log"
+          $ok = $false
+          for ($i = 0; $i -lt 300; $i++) {
+            try { if ((Invoke-WebRequest http://127.0.0.1:3000/en -UseBasicParsing -TimeoutSec 60).StatusCode -eq 200) { $ok = $true; break } } catch { Start-Sleep 3 }
+          }
+          "Ready after {0:n0} s: {1}" -f ((Get-Date) - $t).TotalSeconds, $ok
+          if (-not $ok) { throw "the app did not start" }
+      - name: Use it like a client
+        shell: pwsh
+        working-directory: ${{ runner.temp }}\my demo\DecorateAI
+        run: node scripts/demo-zip-test.mjs http://127.0.0.1:3000 tests/e2e/fixtures/room.jpg "$env:RUNNER_TEMP\shots"
+        env:
+          BROWSER_CHANNEL: msedge
+      - name: App log
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Content "$env:RUNNER_TEMP\app.log" -Tail 80 -ErrorAction SilentlyContinue
+          Get-Content "$env:RUNNER_TEMP\app-err.log" -Tail 40 -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-zip-windows
+          path: ${{ runner.temp }}/shots
