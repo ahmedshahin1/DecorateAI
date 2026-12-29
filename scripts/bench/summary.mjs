@@ -10,7 +10,7 @@ const labels = existsSync(labelFile) ? JSON.parse(readFileSync(labelFile, "utf8"
 const secs = {};
 if (log) for (const m of readFileSync(log, "utf8").matchAll(/^done (\S+) (\d+)s/gm)) secs[m[1]] = Number(m[2]);
 const set = (c) => c.split("-")[1];
-const order = ["P1", "P3", "P5", "P5Q", "P8"];
+const order = ["P1", "P3", "P5", "P5Q", "P8", "F3"];
 auto.sort((a, b) => order.indexOf(set(a.case)) - order.indexOf(set(b.case)) || a.case.localeCompare(b.case) || a.file.localeCompare(b.file));
 console.log("| Scene | Pieces | Automatic check | By eye: right / wrong / missing / double / added | Room kept (eye) | Seconds (CPU) | Note |\n| --- | --- | --- | --- | --- | --- | --- |");
 const sum = {};
@@ -26,4 +26,5 @@ for (const r of auto) {
 }
 console.log("\n| Set | Scenes passed (automatic) | Scenes right (eye) | Pieces right (automatic) | Pieces right (eye) | Added or doubled (automatic / eye) |\n| --- | --- | --- | --- | --- | --- |");
 for (const k of [...order, "all"]) if (sum[k]) { const s = sum[k]; console.log(`| ${k} | ${s.autoPass}/${s.scenes} | ${s.eyePass}/${s.eyeScenes} | ${s.autoOk}/${s.pieces} | ${s.eyeOk}/${s.eyePieces} | ${s.extraAuto} / ${s.extraEye} |`); }
-const t = Object.entries(secs).map(([, v]) => v).sort((a, b) => a - b); if (t.length) console.log(`\nSeconds per picture on this CPU: median ${t[t.length >> 1]}, range ${t[0]}–${t.at(-1)}`);
+const ids = new Set(auto.map((r) => `${r.case}-${r.file.replace(/^out-|\.jpg$/g, "")}`));
+const t = Object.entries(secs).filter(([k]) => ids.has(k)).map(([, v]) => v).sort((a, b) => a - b); if (t.length) console.log(`\nSeconds per picture on this CPU: median ${t[t.length >> 1]}, range ${t[0]}–${t.at(-1)}`);
