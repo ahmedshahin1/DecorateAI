@@ -33,9 +33,14 @@ Fourteen pictures with a known answer, checked with the final limits:
 | 10 made wrong on purpose (missing piece, empty room, wrong product, two swapped, wrong size, wrong colour, added or double piece) | fail | 10/10 fail, with the right reason |
 | 4 good ones (untouched, lighter, darker, repaired) | pass | 4/4 pass |
 
-Limits: a lit lamp changes colour, so a slightly wrong lampshade colour can pass; a small added object right beside a
-product can be missed; it does not judge beauty. The limits were set on rooms A and C, so those two rooms are not an
-independent test of the check.
+Found by eye in the final run, then added to the check: a lampshade in another colour (right lamps turn the hue by 0–5°, wrong
+ones by 15–49°, limit 10°), one wrong part of a product (right products differ on at most 3 % of their area, a black table
+with a white top on 21 %, limit 10 %). A lamp's width was once measured as 2.0× instead of 1.2×, because the window frame behind it
+had moved by a pixel; that is corrected. Error of the width now: up to about 0.1 against five lamps measured by hand.
+
+Limits: a small added object right beside a product can be missed; a faint smudge on a wall is not reported; parts of lamps and
+mirrors are not compared; it does not judge beauty. The limits were set on these same rooms and products, so this is not an
+independent test of the check: other rooms may show new kinds of mistakes.
 
 ## Live runs in the app (free online model, room A and C)
 

@@ -126,3 +126,9 @@
     pale yellow). It now rejects them, and the correction redraws only the lamp, zoomed in. Telling the model "switched
     off" or "keep the colour" in the first picture did not help; recolouring the pixels looked dull and was dropped.
 48. **Hanging lamps are sized by their width** (2026-12-29): the catalog height often includes the neck or cord.
+49. **The check also looks at the parts of a product** (2026-12-29): a black table drawn with a white top passed, because its
+    average colour was right. One connected part that differs on more than 10 % of the product now fails it (right products: at
+    most 3 % in about 200 checks; the white top: 21 %). Lamps and mirrors are left out: they shine and reflect.
+50. **A lamp's cord must reach a free ceiling** (2026-12-29): in room E the pendant was planned right under the ceiling fan and
+    looked as if it hung from it. The planner now moves it beside the fan.
+51. **Arabic requests are read in any spelling** (2026-12-29): أ/إ/ا, ة/ه, ترابيزة/طرابيزة, prefixes and the forms for two.

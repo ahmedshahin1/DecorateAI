@@ -11,6 +11,8 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 | Check of every picture against the plan, bounded corrections, item states | VERIFIED WORKING, with the limits listed in `BENCHMARKS.md` | labelled good and bad pictures |
 | More than five products, quantities above one | VERIFIED WORKING up to 8 products | `BENCHMARKS.md` |
 | Edit one product (replace, add, remove, quantity, colour, move) without redrawing the rest | VERIFIED WORKING in the running app (replace, remove, move); the others share the same code and have unit tests | live run 2026-12-29 |
+| Products offered in designs: those with a clean cut-out photo | 112 of 391 (no dining tables or consoles yet); the catalog page shows all | `catalog-data/…/refs`, looked at by eye |
+| Requests in English and Arabic, no paid language model | VERIFIED WORKING for the tested sentences | unit tests + live run |
 | Budget: exact selection, honest "does not fit", best value / premium | VERIFIED WORKING | unit tests + live run |
 | Doors, windows, plain wall kept clear, no extra model | VERIFIED WORKING on 5 rooms | overlays checked by eye |
 | Optional room measurements | IMPLEMENTED BUT UNVERIFIED on a really measured room | unit tests + saved in the app |
@@ -25,5 +27,6 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 - **Free quota:** the free online model makes about 7 pictures a day per Hugging Face account. A design needs 1–2, an edit
   1 (removing a product: 0). Enough for a demo, not for customers. Paid AI is planned by the founder after the prototype.
 - **Scale from one photo is an estimate** unless the client types a measurement.
-- Small lamps are the hardest piece (size and lit colour). Mirrors show a plausible, not a computed, reflection.
+- Lamps are the hardest piece: the free model often changes size or shade colour in the first picture; the check finds it and the
+  second picture corrects it. Mirrors show a plausible, not a computed, reflection.
 - The five benchmark room photos have no licence for publishing: development only, never in Git or marketing.

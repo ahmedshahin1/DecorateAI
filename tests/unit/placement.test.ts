@@ -348,6 +348,16 @@ describe("windows and doors read from the photo (no model)", () => {
     const after = rect({ ...plain, wallDetail: busy });
     expect(Math.abs(after.x - before.x)).toBeGreaterThan(before.w * 0.8);
   });
+  it("does not hang a lamp from a ceiling fan that is above it", async () => {
+    const g = await make(), all = [item("table", "coffee_table", 120, 70, 40), item("lamp", "pendant_light", 30, 30, 30)];
+    const plain = { ...g, windows: [], openings: [], wallDetail: new Uint8Array(g.wallDetail.length) }, cols = Math.ceil(W / 16);
+    const rect = (geo: typeof plain) => planPlacement(geo, all).items.find((i) => i.key === "lamp")!.instances[0]!.rect;
+    // The fan ends above the lamp: only the cord would meet it.
+    const before = rect(plain), fan = { x: before.x - 20, y: 0, w: before.w + 40, h: Math.max(20, before.y - before.h) };
+    const busy = plain.wallDetail.map((_, i) => (meet({ x: (i % cols) * 16, y: Math.floor(i / cols) * 16, w: 16, h: 16 }, fan) ? 100 : 0));
+    const after = rect({ ...plain, wallDetail: busy }), mid = after.x + after.w / 2;
+    expect(mid < fan.x || mid > fan.x + fan.w).toBe(true);
+  });
   it("leaves pinned pieces where they are and puts a replacement in the old spot", async () => {
     const g = await make();
     const first = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("side", "side_table", 40, 40, 45), item("pot", "planter", 50, 50, 60)]);

@@ -327,6 +327,11 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
         }
         // In front of plain wall, ceiling or a window a lamp reads well; in front of a fan, a fixture or a picture it gets lost.
         if (inst.mount === "ceiling" && !(g.windows ?? []).some((o) => { const mid = inst.rect.x + inst.rect.w / 2; return mid > o.x && mid < o.x + o.w; })) pen += 40 * wallDetailShare(g, grown(inst.rect, 0.15));
+        // Its cord goes straight up to the ceiling: a ceiling fan or a fixture there would carry the lamp in the picture.
+        if (inst.mount === "ceiling") {
+          const top = Math.max(0, pointAt(g, inst.X, inst.Z, g.ceilingHeightCm).y), half = Math.max(inst.rect.w * 0.35, g.W * 0.012);
+          if (inst.rect.y > top) pen += 60 * wallDetailShare(g, { x: inst.rect.x + inst.rect.w / 2 - half, y: top, w: 2 * half, h: inst.rect.y - top });
+        }
         if (inst.mount === "ceiling" && placed.some((p) => p.inst.mount === "ceiling" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 40;
         // Out of frame: a selected product must be fully in the picture (a few % of slack for wide pieces).
         if (inst.rect.y < -g.H * 0.02 || inst.rect.x < -inst.rect.w * 0.04 || inst.rect.x + inst.rect.w > g.W + inst.rect.w * 0.04 || inst.rect.y + inst.rect.h > g.H + 2) pen += 120;

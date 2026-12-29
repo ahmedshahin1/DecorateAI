@@ -14,6 +14,9 @@ Chat commands: `services/editing.ts` + `ai/rules.ts`. Workspace: `components/wor
 - Tests: `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint`.
 - Picture quality without quota: `scripts/bench/` (how-to in `BENCHMARKS.md`).
 - 3-D/AR page: `node scripts/ar/check-page.mjs`.
+- Demo zip: `pnpm zip:demo` (from the last commit), try it with `node scripts/demo-zip-test.mjs <address> <room.jpg> <folder>`.
+- More products in designs: add a line to `catalog-data/shaheen-farouk-designs/refs-picked.json` (a merchant photo that shows one
+  piece alone), `pnpm catalog:picked-refs --only <page name>`, look at the cut-out, commit `refs/`. Doubtful ones stay out.
 
 ## Next task
 1. Phase 4: open the 3-D/AR page from a design ("View in your space") for products that have a checked model, and add
