@@ -295,7 +295,7 @@ describe("the client's own room measurements", () => {
     expect(wide.backWallWidthCm).toBeCloseTo(g.backWallWidthCm * 1.5, -1);
     expect((at(wide).x - 512) / (at(g).x - 512)).toBeCloseTo(1 / 1.5, 2); // one metre on the back wall
     expect(wide.floorY).toBe(g.floorY);
-    expect(wide.cameraSource).toBe("measured");
+    expect(wide.cameraSource).toBe("confirmed");
   });
   it("uses the ceiling height when only that is known, and refuses numbers that cannot fit the photo", () => {
     const seen = { ...g, ceilingY: 100 }, est = (500 - 100) / ((500 - 300) / 140);

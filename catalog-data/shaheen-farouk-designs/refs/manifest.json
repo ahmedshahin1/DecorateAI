@@ -94,6 +94,33 @@
    "slug": "bar-stool"
   },
   {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Basino-bathroom-set-2.jpg",
+   "variantKey": "single:mirror",
+   "file": "fc8c30f9752e91f1.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Basino bathroom set",
+   "slug": "basino-bathroom-set"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Basino-bathroom-set-2.png",
+   "variantKey": "single:shelf",
+   "file": "3150a4ac77e2ee46.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Basino bathroom set",
+   "slug": "basino-bathroom-set"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Basino-bathroom-set-1.png",
+   "variantKey": "single:sink",
+   "file": "f9c8907dfc726d0a.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Basino bathroom set",
+   "slug": "basino-bathroom-set"
+  },
+  {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Bolder-Pendant-Light-2.png",
    "variantKey": "",
    "file": "2a5be1a098d416cb.webp",
@@ -193,11 +220,29 @@
    "slug": "cascaro-sink"
   },
   {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Cavo-bathroom-set-1.jpg",
+   "variantKey": "single:mirror",
+   "file": "7e6a297c6ebe893b.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Cavo bathroom set",
+   "slug": "cavo-bathroom-set"
+  },
+  {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Cavo-bathroom-set-3.png",
-   "variantKey": "",
+   "variantKey": "single:shelf",
    "file": "ea993fab1077023d.webp",
-   "quality": "plain_background",
-   "method": "plain_background",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Cavo bathroom set",
+   "slug": "cavo-bathroom-set"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Cavo-bathroom-set-4-2.png",
+   "variantKey": "single:sink",
+   "file": "8ed4e7e4b8bf18e1.webp",
+   "quality": "ok",
+   "method": "picked_photo",
    "product": "Cavo bathroom set",
    "slug": "cavo-bathroom-set"
   },
@@ -535,11 +580,20 @@
    "slug": "nova-modern-lamp"
   },
   {
-   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Oliva-Limestone-Set.jpg",
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Oliva-Limestone-Set1.jpg",
    "variantKey": "single:wall_light",
-   "file": "dc05dc6b62d5209c.webp",
+   "file": "48e2fdbb0eee4b17.webp",
    "quality": "ok",
-   "method": "segmentation",
+   "method": "picked_photo",
+   "product": "Oliva Limestone Set",
+   "slug": "oliva-limestone-set"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Oliva-Limestone-Set1.jpg",
+   "variantKey": "single:wall_art",
+   "file": "6cec80dcbf56dccb.webp",
+   "quality": "ok",
+   "method": "picked_photo",
    "product": "Oliva Limestone Set",
    "slug": "oliva-limestone-set"
   },
@@ -841,11 +895,47 @@
    "slug": "tawlaa-pendant-light"
   },
   {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Terracotta-Whisper-3.jpg",
+   "variantKey": "single:wall_light",
+   "file": "f76276b6fb0c3287.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Terracotta Whisper",
+   "slug": "terracotta-whisper"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Terracotta-Whisper-2.jpg",
+   "variantKey": "single:wall_art",
+   "file": "81b5d45e91cb735e.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Terracotta Whisper",
+   "slug": "terracotta-whisper"
+  },
+  {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Terrava-Sink-2.png",
-   "variantKey": "",
-   "file": "44301c2ac8ab5c8b.webp",
-   "quality": "plain_background",
-   "method": "plain_background",
+   "variantKey": "single:mirror",
+   "file": "7ea94aee64895b89.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Terrava Sink",
+   "slug": "terrava-sink"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Terrava-Sink-1.png",
+   "variantKey": "single:sink",
+   "file": "7c673a9229a75208.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Terrava Sink",
+   "slug": "terrava-sink"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Terrava-Sink-3.png",
+   "variantKey": "single:shelf",
+   "file": "490fd56f753fb043.webp",
+   "quality": "ok",
+   "method": "picked_photo",
    "product": "Terrava Sink",
    "slug": "terrava-sink"
   },
@@ -1037,7 +1127,6 @@
   "Azure Coffee Table",
   "Azure Drift Table",
   "Azure Patina Vase",
-  "Basino bathroom set",
   "Basket Planter Pot",
   "Basmah Planter Pot",
   "Bayu Planter Pot",
@@ -1240,7 +1329,6 @@
   "Terra Planter Pot",
   "Terra Side Table",
   "Terracota Side Table",
-  "Terracotta Whisper",
   "Terrazo Short Pendant",
   "Terrazzo Samples",
   "Terrene planter Pot",
@@ -1296,7 +1384,6 @@
   "Terra Planter Pot": "photo shows several pots/sizes for one product",
   "Yavon Planter Pot": "photo shows several pots/sizes for one product",
   "Orkanza Planter Pot": "photo shows several planters for one product",
-  "Terracotta Whisper": "photo shows several pieces for one product",
   "Ora Regular Table": "photo shows two tables for one product",
   "Cava Side Table": "plant pot on top of the table",
   "Terra Ashtray": "photo is a top-down view (cannot stand upright in a room) and the catalog lists it as D 80 cm — to confirm with the merchant",

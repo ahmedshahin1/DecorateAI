@@ -20,13 +20,25 @@ Layout: `desktop/main.cjs` (Electron shell) + `resources/app-bundle` = `desktop/
 runtime bundle (`runtime.cjs`, `worker-entry.cjs`, `web-entry.cjs`) + PGlite/sharp/pg in `runtime/`, SQL, local-AI sources). User data: the OS app-data folder
 (`%APPDATA%/Decorate AI/data` on Windows). Local build: `pnpm desktop:dist`.
 
-## Website (Docker / Hugging Face Space)
-`Dockerfile` = app bundle + Python CPU engine + models (~6 GB image). Runs `runtime/server-entry.cjs` on port 7860.
-- Hugging Face Space (free CPU), automatic: add the GitHub repository secret `HF_TOKEN` (Hugging Face token with
-  "write" access). `.github/workflows/website.yml` then publishes on every push; the Space builds the Dockerfile.
-  Manual alternative: `HF_TOKEN=<write token> python deploy/hf-space/deploy.py [name]`.
-  Free Spaces have no persistent disk: data resets on restart (use a persistent volume or Supabase for production).
-- Any Docker host: `docker build -t decorate-ai . && docker run -p 7860:7860 -v decorate-data:/data decorate-ai`.
+## Phone test page (3-D / AR), free, no app code
+`pnpm ar:phone-page` makes `dist-zip/decorate-ai-phone-page.zip` (24 MB): the 3-D viewer and the approved product models, nothing else, with
+rules that keep search engines and outside scripts away. It is not published anywhere yet: the founder decides where.
+- **Cloudflare Pages** (free): dashboard → Workers & Pages → Create → Pages → upload the zip. For a private page switch on an Access policy
+  with the testers' e-mail addresses. No token, no GitHub access needed. Android's own AR viewer opens the model without the browser's login, so
+  with Access switched on only the in-browser AR can work there (to be tried on a real phone).
+- **Hugging Face static Space** (free, always public): create a Space of type "Static" and upload the files of the folder.
+Afterwards put the address into `public/view3d/config.json` (`phone_url`): the QR code in the app then opens the same product on the phone.
+Without hosting: a `.usdz` file sent to an iPhone (Files, mail, AirDrop) opens in AR at its real size.
+
+## Restricted online test of the whole app (Docker)
+`Dockerfile` = app bundle, `runtime/server-entry.cjs` on port 7860 (`--build-arg WITH_LOCAL_AI=1` adds the optional ~5 GB engine).
+`docker build -t decorate-ai . && docker run -p 7860:7860 -v decorate-data:/data -e INVITE_CODES=… -e HF_TOKEN=… decorate-ai`
+- `INVITE_CODES`: comma-separated, at least 8 characters each. Without it nobody can open an account. The first code is the owner's: only with it
+  can an address in `ADMIN_EMAILS` become an administrator.
+- `DAILY_JOBS_PER_USER` (10) and `DAILY_JOBS_TOTAL` (50): designs and pictures in 24 hours. The free AI quota (about 7 pictures a day) ends earlier.
+- `HF_TOKEN`: server-side only, "read" is enough. Projects, photos and accounts live in `/data`: a host without a permanent disk loses them.
+- Hosting: Hugging Face now needs a paid plan for Docker Spaces, Vercel's free plan forbids commercial use. No free host was found that fits, so
+  the full app is not online. See `STATUS.md`.
 
 ## Production later (requires founder approval)
 Vercel (web) + Supabase (Postgres/Auth/Storage) + an always-on worker host. Apply `supabase/migrations/*`, `seed.sql`,

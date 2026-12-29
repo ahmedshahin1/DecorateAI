@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { cutOff, LIMITS, objectInLight, outlineScale, patternLeft, wrongPart } from "@/server/ai/verify-render";
+import { cutOff, LIMITS, objectInLight, outlineScale, patternLeft, shapeVerdict, wrongPart } from "@/server/ai/verify-render";
 
 // A 100×100 picture of a product: a top (upper third), a dark body, and a lighter strip on its left side.
 const W = 100, H = 100, rect = { x: 0, y: 0, w: W, h: H };
@@ -104,4 +104,18 @@ describe("the surface pattern of a piece", () => {
     expect(patternLeft(speckled, paint((x, y) => ((x * 7 + y * 13) % 5 < 2 ? 120 : 65)), all, r, W, H)!).toBeGreaterThan(LIMITS.patternLeft);
     expect(patternLeft(paint(() => 200), paint(() => 90), all, r, W, H)).toBeNull();
   });
+});
+
+describe("shape seen from close up (values measured on real test pictures)", () => {
+  it("refuses a piece of another shape and a lamp with another foot", () => {
+    expect(shapeVerdict([0.61, 0.52, 0.44], 200)?.verdict).toBe("wrong_product");
+    expect(shapeVerdict([0.91, 0.87, 0.73], 200)?.verdict).toBe("wrong_product");
+    expect(shapeVerdict([0.55, 0.58, 0.6], 16)?.verdict).toBe("wrong_product");
+  });
+  it("accepts right pieces, also a pot whose opening is seen from above", () => {
+    expect(shapeVerdict([0.9, 0.93, 0.88], 200)).toBeNull();
+    expect(shapeVerdict([0.71, 0.8, 0.78], 120)).toBeNull();
+    expect(shapeVerdict([1, 0.92, 0.86], 120)).toBeNull(); // the upper third is hidden
+  });
+  it("does not call a very small piece right when it cannot be seen well enough", () => expect(shapeVerdict([0.66, 0.8, 0.7], 30)?.verdict).toBe("uncertain"));
 });

@@ -43,6 +43,12 @@ export async function enqueueJob(input: { kind: JobKind; userId: string; roomId:
       if (!prep) {
         const active = await c.query<{ n: number }>("select count(*)::int as n from generation_jobs where owner_user_id = $1 and kind <> 'prepare_mesh' and status in ('QUEUED','PROCESSING')", [input.userId]);
         if ((active.rows[0]?.n ?? 0) >= MAX_ACTIVE_PER_USER) throw new HttpError(429, "Please wait for your current generation to finish.");
+        const { DAILY_JOBS_PER_USER: mine, DAILY_JOBS_TOTAL: all } = env();
+        if (mine || all) {
+          const day = (await c.query<{ mine: number; everyone: number }>("select count(*) filter (where owner_user_id = $1)::int as mine, count(*)::int as everyone from generation_jobs where kind <> 'prepare_mesh' and created_at > now() - interval '1 day'", [input.userId])).rows[0]!;
+          if (mine && day.mine >= mine) throw new HttpError(429, `You have used today's ${mine} designs and pictures. Please come back tomorrow.`);
+          if (all && day.everyone >= all) throw new HttpError(429, "The free test has reached its limit for today. Please come back tomorrow.");
+        }
       }
       const id = randomUUID();
       const r = await c.query<JobRow>(

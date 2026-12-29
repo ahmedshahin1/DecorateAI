@@ -7,6 +7,8 @@
  * complete, and (optional) the part of the photo to look at: crop [left, top, right, bottom] as shares of the photo;
  * fill: true keeps what is inside the outline (the glass of a mirror). A product sold in several colours has one line per colour,
  * with that colour's own photo.
+ * flat: the crop is exactly a flat rectangular piece (a picture seen straight on): nothing has to be cut out.
+ * piece: the photo shows one piece of a set that is sold piece by piece (mirror, shelf, sink, wall_light …).
  * The object is cut out on this computer (BiRefNet, free, no upload). Every new cut-out must be looked at by a person before
  * it is committed; a bad one is removed from the list. Existing entries are kept; the script can be re-run.
  */
@@ -22,7 +24,7 @@ import { segment } from "@/server/ai/cutout";
 type Entry = { url: string; variantKey: string; file: string; quality: string; method: string; product: string; slug?: string };
 const dir = join("catalog-data", "shaheen-farouk-designs"), file = join(dir, "refs", "manifest.json");
 const manifest = JSON.parse(readFileSync(file, "utf8")) as { entries: Entry[]; missing: string[]; rejected: Record<string, string> };
-const picked = JSON.parse(readFileSync(join(dir, "refs-picked.json"), "utf8")) as { slug: string; url: string; crop?: [number, number, number, number]; fill?: boolean }[];
+const picked = JSON.parse(readFileSync(join(dir, "refs-picked.json"), "utf8")) as { slug: string; url: string; crop?: [number, number, number, number]; fill?: boolean; flat?: boolean; piece?: string }[];
 const products = await q<{ slug: string; name_en: string; url: string | null }>(
   `select p.slug, p.name_en, i.url from products p left join product_images i on i.product_id = p.id where p.id in (select product_id from csv_price_ranges)
    union select p.slug, p.name_en, v.image_url from products p join product_variants v on v.product_id = p.id where v.image_url is not null and p.id in (select product_id from csv_price_ranges)`,
@@ -55,21 +57,22 @@ const save = () => {
   return done.size;
 };
 let made = 0;
+const keyOf = (p: { piece?: string }) => (p.piece ? `single:${p.piece}` : "");
 for (const p of picked) {
   const name = products.find((x) => x.slug === p.slug && x.url === p.url)?.name_en;
   if (!name) throw new Error(`${p.slug}: not in the approved catalog, or the photo is not this product's own photo`);
-  const out = `${createHash("sha1").update(`${p.url}|${(p.crop ?? []).join(",")}${p.fill ? "|fill" : ""}`).digest("hex").slice(0, 16)}.webp`;
-  const have = manifest.entries.some((e) => e.slug === p.slug && e.file === out && e.method === "picked_photo") && existsSync(join(dir, "refs", out));
+  const out = `${createHash("sha1").update(`${p.url}|${(p.crop ?? []).join(",")}${p.fill ? "|fill" : ""}${p.flat ? "|flat" : ""}`).digest("hex").slice(0, 16)}.webp`;
+  const have = manifest.entries.some((e) => e.slug === p.slug && e.file === out && e.variantKey === keyOf(p) && e.method === "picked_photo") && existsSync(join(dir, "refs", out));
   if (have || (only && only !== p.slug)) continue;
   // White under see-through photos, like the shop's page.
   const { data, info } = await sharp(await fetchReferencePhoto(p.url)).rotate().flatten({ background: "#ffffff" }).resize(1280, 1280, { fit: "inside", withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
   const [l, t, r, b] = p.crop ?? [0, 0, 1, 1];
   const part = await sharp(data).extract({ left: Math.round(l * info.width), top: Math.round(t * info.height), width: Math.floor((r - l) * info.width), height: Math.floor((b - t) * info.height) }).png().toBuffer();
-  const cut = await segment(part, { crop: true }).catch((e: Error) => (console.log(`FAILED ${name}: ${e.message}`), null));
+  const cut = p.flat ? { png: part, width: Math.floor((r - l) * info.width), height: Math.floor((b - t) * info.height) } : await segment(part, { crop: true }).catch((e: Error) => (console.log(`FAILED ${name}: ${e.message}`), null));
   if (!cut) continue;
   const png = p.fill ? await fillInside(cut.png) : cut.png;
   writeFileSync(join(dir, "refs", out), await sharp(png).resize(640, 640, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toBuffer());
-  manifest.entries = [...manifest.entries.filter((e) => e.slug !== p.slug || (e.url !== p.url && picked.some((x) => x.slug === e.slug && x.url === e.url))), { url: p.url, variantKey: "", file: out, quality: "ok", method: "picked_photo", product: name, slug: p.slug }];
+  manifest.entries = [...manifest.entries.filter((e) => e.slug !== p.slug || e.variantKey !== keyOf(p) || (e.url !== p.url && picked.some((x) => x.slug === e.slug && x.url === e.url))), { url: p.url, variantKey: keyOf(p), file: out, quality: "ok", method: "picked_photo", product: name, slug: p.slug }];
   made++;
   save();
   console.log(`cut out ${name} (${cut.width} × ${cut.height})`);

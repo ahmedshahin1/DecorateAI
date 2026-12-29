@@ -8,7 +8,8 @@
  */
 import { q } from "@/server/db";
 import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
-import { packKeys } from "@/server/ai/product-refs";
+import { packHas, packKeys } from "@/server/ai/product-refs";
+import { pieceOf } from "@/server/catalog/product-semantics";
 
 export type CandidateVariant = {
   id: string;
@@ -119,9 +120,9 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   const REF_READY = refs.urls.length ? `(p.slug = any(${add(refs.slugs)}::text[]) or exists (select 1 from product_images i where i.product_id = p.id and i.url = any(${add(refs.urls)}::text[])))` : "false";
   if (refs.urls.length && !input.anyProduct && !input.productIds?.length && process.env.RENDERABLE_ONLY !== "0") where.push(`(${REF_READY} or ${MESH_READY})`);
 
-  const rows = await q<Omit<Candidate, "variants" | "score"> & { score: number; rn: number }>(
+  const rows = await q<Omit<Candidate, "variants" | "score"> & { score: number; rn: number; slug: string | null }>(
     `select * from (
-       select p.id, p.name_en as name, p.design_role as role, o.name as merchant_name, o.id as merchant_org_id,
+       select p.id, p.slug, p.name_en as name, p.design_role as role, o.name as merchant_name, o.id as merchant_org_id,
               pr.min_price_minor, pr.max_price_minor, pr.currency, p.availability, p.official_url,
               p.materials, p.colors, p.style_tags, p.width_cm, p.height_cm, p.depth_cm, left(p.description_en, 400) as description,
               (select url from product_images i where i.product_id = p.id order by position limit 1) as image_url,
@@ -153,8 +154,25 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
     list.push(rest);
     byProduct.set(product_id, list);
   }
+  const byRole = !input.productIds?.length, drawable = refs.urls.length > 0 && !input.anyProduct && process.env.RENDERABLE_ONLY !== "0";
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  return rows.map(({ rn: _rn, ...r }) => ({ ...r, score: Number(r.score), variants: byProduct.get(r.id) ?? [] }));
+  return rows.flatMap(({ rn: _rn, slug, ...r }) => {
+    const all = byProduct.get(r.id) ?? [], variants = byRole ? all.filter((v) => offered(v.label, r.role, slug, drawable)) : all;
+    if (all.length && !variants.length) return [];
+    const prices = variants.length < all.length ? variants.map((v) => v.price_minor ?? 0) : null;
+    return [{ ...r, ...(prices ? { min_price_minor: Math.min(...prices), max_price_minor: Math.max(...prices) } : {}), score: Number(r.score), variants }];
+  });
+}
+
+/**
+ * Products sold as a set and piece by piece: who looks for a basin gets the basin, not the cheaper mirror of the same product page;
+ * and when only drawable products are wanted, only a piece with its own clean photo. The client can still choose any option by hand.
+ */
+export function offered(label: string | null, role: string | null, slug: string | null, drawable: boolean): boolean {
+  const piece = pieceOf(label);
+  if (!piece) return true;
+  if (piece === "set") return !drawable;
+  return piece === role && (!drawable || packHas(slug, `single:${piece}`));
 }
 
 /** Cheapest purchasable option of a candidate: a variant if it has any, else the product itself. */

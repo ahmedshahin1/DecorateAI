@@ -21,6 +21,10 @@ export type ProductSemantics = {
   roomTypes: string[] | "any";
   outdoor: boolean;
   isSet: boolean;
+  /** Products sold as a whole set or piece by piece ("Mirror Only", "Sink Only", "all set"): what this option is; null = an ordinary product. */
+  piece: string | null;
+  /** How many of that piece one unit holds ("2 Wall Sconce" = 2). */
+  pieces: number;
   placeable: boolean; // false for material samples / test listings — never rendered into a room
   conflicts: string[];
   confidence: number; // 0..1, lowered by conflicts
@@ -76,6 +80,13 @@ const SIGNALS: [RegExp, string][] = [
 const FAMILY: Record<string, string> = { pendant_light: "ceiling_light", lighting: "ceiling_light", sink: "sink", bathroom: "sink", coffee_table: "table", side_table: "table", dining_table: "table" };
 const family = (r: string) => FAMILY[r] ?? r;
 
+/**
+ * Options of a product that is sold as a set and in pieces. The set's photo shows everything together, so a single piece needs its own
+ * photo: a customer who orders the basin must not see the mirror.
+ */
+const PIECES: [RegExp, string][] = [[/\ball\s*set\b|\bfull\s*set\b|\bcomplete\s*set\b/i, "set"], [/\bmirror\s*(?:only\b|:)/i, "mirror"], [/\bshelf\s*(?:only\b|:)/i, "shelf"], [/\b(?:sink|basin)\s*(?:only\b|:)/i, "sink"], [/\bconsole\s*(?:only\b|:)/i, "console"], [/\babagora\s*(?:only\b|:)/i, "floor_lamp"], [/\btableau\b/i, "wall_art"], [/\b\d+\s*wall\s*sconces?\b/i, "wall_light"]];
+export const pieceOf = (label: string | null | undefined): string | null => PIECES.find(([re]) => label && re.test(label))?.[1] ?? null;
+
 function signal(text: string | null | undefined): string | null {
   if (!text) return null;
   for (const [re, role] of SIGNALS) if (re.test(text)) return role;
@@ -85,7 +96,7 @@ function signal(text: string | null | undefined): string | null {
 export function productSemantics(p: { name: string; categoryRole: string | null; variantLabel?: string | null; description?: string | null; categorySlug?: string | null }): ProductSemantics {
   const conflicts: string[] = [];
   if (!p.categoryRole && /\bsamples?\b|\btest(?:ing)?\b/i.test(p.name)) {
-    return { role: "decor", categoryRole: null, function: "material sample / test listing", mount: "surface", roomTypes: [], outdoor: false, isSet: false, placeable: false, conflicts: ["not a furniture or decor product — never placed in a room"], confidence: 1 };
+    return { role: "decor", categoryRole: null, function: "material sample / test listing", mount: "surface", roomTypes: [], outdoor: false, isSet: false, piece: null, pieces: 1, placeable: false, conflicts: ["not a furniture or decor product — never placed in a room"], confidence: 1 };
   }
   const nameRole = signal(p.name);
   const variantRole = signal(p.variantLabel);
@@ -102,6 +113,8 @@ export function productSemantics(p: { name: string; categoryRole: string | null;
     const benign = (role === "fountain" && /basin|orbs?|pillar|stone/i.test(p.name)) || (role === "coffee_table" && nameRole === "side_table");
     if (!benign) conflicts.push(`name suggests ${PROFILES[nameRole]!.function}, catalog category says ${PROFILES[role]?.function ?? role} — category kept, check the product`);
   }
+  const piece = pieceOf(p.variantLabel);
+  if (piece && PROFILES[piece]) role = piece;
   const prof = PROFILES[role] ?? PROFILES.decor!;
   const text = `${p.name} ${p.variantLabel ?? ""} ${p.categorySlug ?? ""}`;
   const outdoor = /\boutdoor\b|\bgarden\b/i.test(text);
@@ -115,7 +128,9 @@ export function productSemantics(p: { name: string; categoryRole: string | null;
     mount: prof.mount,
     roomTypes: prof.rooms,
     outdoor,
-    isSet,
+    isSet: piece ? piece === "set" : isSet,
+    piece,
+    pieces: piece === "wall_light" ? Math.min(6, Number(p.variantLabel!.match(/(\d+)\s*wall\s*sconce/i)?.[1] ?? 1)) : 1,
     placeable: true,
     conflicts,
     confidence: conflicts.length ? 0.6 : 1,
@@ -136,6 +151,7 @@ export function fitsRoom(s: ProductSemantics, roomType: string | null | undefine
  * own reference with one piece cut out; every other variant shares the product's default reference.
  */
 export function assetVariant(sem: ProductSemantics, name: string): { variantKey: string; isSet: boolean } {
+  if (sem.piece) return sem.piece === "set" ? { variantKey: "set", isSet: true } : { variantKey: `single:${sem.piece}`, isSet: false };
   const nameIsSet = /\bset\b|\bpair\b/i.test(name);
   if (nameIsSet && !sem.isSet) return { variantKey: `single:${sem.role}`, isSet: false };
   return { variantKey: "", isSet: sem.isSet };

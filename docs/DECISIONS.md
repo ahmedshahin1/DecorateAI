@@ -190,3 +190,17 @@
     missing (no pale ghost, no lonely cord). The list says "Missing" and the picture agrees.
 70. **Colour step, second version** (2026-12-29): shade and foot of a lamp are judged apart; beside a white piece on a pale wall only pixels
     nearer to the piece's colour than to the wall's are changed (no halo).
+71. **Close look at every piece** (2026-12-29): planned and drawn piece are cut out, enlarged to the same size and compared part by part
+    (upper, middle, lower third). Another lamp foot or another wall light is now "wrong"; a piece too small to judge is "not sure",
+    never "right". Stricter than before; no older limit was loosened. About 4 seconds per picture, no AI call.
+72. **A piece of a set is its own product** (2026-12-29): options such as "Sink Only", "Mirror Only", "Tableau" or "2 Wall Sconce" get their
+    own clean photo from the shop, their own role and their own count. A search for a basin no longer returns the cheaper mirror of the
+    same page. A whole set is not offered for the picture (its pieces cannot be placed one by one yet) and says so.
+73. **Room sizes always say where they come from** (2026-12-29): estimated from the photo (can be off by a quarter), measured by the client,
+    or measured by a device. Fit advice (too wide, too high, passage, crowded floor) uses the same number and the same words.
+74. **An online copy is closed by default** (2026-12-29): a hosted server opens accounts only with an invitation code, only the first code can
+    make an administrator, and designs are limited per person and per day. The old workflow that would have uploaded the whole source to a
+    public Hugging Face Space as soon as a token was added is removed. For phones there is a small package with the viewer and the approved
+    models only (`pnpm ar:phone-page`).
+75. **3-D models are prepared once and checked, not made on the client's computer** (2026-12-29): GLB and USDZ in metres, every size checked against
+    the catalog, unseen sides named as such. Pieces for which no honest model can be made are listed in `AR.md` with the reason.

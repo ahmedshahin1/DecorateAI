@@ -3,23 +3,26 @@
  *   computer: every piece and size loads at its catalog size, no AR button, no outside requests, honest QR rules
  *   phone (simulated): AR button where AR is possible; Android gets a Scene Viewer link, iPhone our checked USDZ, both
  *   locked to real size; wall pieces ask for a wall; ceiling pieces offer no AR
+ *   PAGE=dist-zip/phone-page node scripts/ar/check-page.mjs   checks the packed phone page instead
  * This does NOT replace a test on real phones: the camera, floor detection and placing are done by the phone.
  */
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
-import { extname, join } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 let pw; try { pw = require("playwright"); } catch { pw = createRequire("/opt/node22/lib/node_modules/")("playwright"); }
-const root = fileURLToPath(new URL("../../public/view3d", import.meta.url)), shots = process.argv[2];
+// PAGE=dist-zip/phone-page checks the packed page with the security rules it is sent with (its _headers file).
+const root = process.env.PAGE ? resolve(process.env.PAGE) : fileURLToPath(new URL("../../public/view3d", import.meta.url)), shots = process.argv[2];
+const csp = existsSync(join(root, "_headers")) ? { "content-security-policy": readFileSync(join(root, "_headers"), "utf8").match(/Content-Security-Policy: (.*)/)[1] } : {};
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".glb": "model/gltf-binary", ".usdz": "model/vnd.usdz+zip", ".mjs": "text/javascript" };
 let phoneUrl = "";
 const server = http.createServer((req, res) => {
   if (req.url.endsWith("/config.json") && phoneUrl) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ phone_url: phoneUrl }));
   const f = join(root, new URL(req.url, "http://x").pathname.replace(/\/$/, "/index.html"));
   if (!f.startsWith(root) || !existsSync(f)) return res.writeHead(404).end();
-  res.writeHead(200, { "content-type": types[extname(f)] ?? "text/plain", "cache-control": "no-store" }).end(readFileSync(f));
+  res.writeHead(200, { "content-type": types[extname(f)] ?? "text/plain", "cache-control": "no-store", ...csp }).end(readFileSync(f));
 }).listen(0, "127.0.0.1");
 await new Promise((r) => server.once("listening", r));
 const base = `http://127.0.0.1:${server.address().port}`, products = JSON.parse(readFileSync(join(root, "products.json"), "utf8"));

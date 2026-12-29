@@ -161,6 +161,7 @@ export function packKeys(): { urls: string[]; slugs: string[] } {
   const e = [...loadPack().byKey.values()];
   return { urls: [...new Set(e.map((x) => x.url))], slugs: [...new Set(e.map((x) => x.slug).filter((x): x is string => !!x))] };
 }
+export const packHas = (slug: string | null, variantKey: string): boolean => !!slug && loadPack().bySlug.has(`${slug}|${variantKey}`);
 export async function packRef(urls: string[], variantKey: string, slug?: string | null): Promise<ProductRef | null> {
   const p = loadPack();
   for (const e of [...urls.map((u) => p.byKey.get(`${u}|${variantKey}`)), slug ? p.bySlug.get(`${slug}|${variantKey}`) : undefined]) {
@@ -213,6 +214,8 @@ export async function getProductRef(input: {
   if (shipped) return shipped;
   const cached = await engineCutout(input.productId, vk);
   if (cached) return cached;
+  // One piece of a set, or a whole set: the first photo shows something else than what is ordered. Only a photo picked for it counts.
+  if (vk) return null;
   const photos: { url: string; buf: Buffer }[] = [];
   for (const url of urls) {
     const key = cacheKey(url, vk);

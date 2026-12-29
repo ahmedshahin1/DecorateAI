@@ -18,6 +18,7 @@ import { RoomEditor3d, editorInputFrom, type EditorPiece } from "./room-editor-3
 import { saveBytes, saveExport, savePdf } from "@/lib/desktop";
 import { progressText } from "@/lib/progress-text";
 import { chatExamples, roleName, shownText } from "@/lib/shown-text";
+import type { FitAdvice, RoomSizes } from "@/lib/room-fit";
 import { view3dUrl } from "@/lib/view3d";
 
 type T = Dict["ws"];
@@ -233,6 +234,8 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
               locale={locale}
               value={((state.room?.preferences ?? {}) as { measurements?: Measurements }).measurements ?? null}
               busy={busy}
+              sizes={(metaObject(cur?.image_meta) as { room_sizes?: RoomSizes } | null)?.room_sizes ?? null}
+              advice={(metaObject(cur?.image_meta) as { fit?: FitAdvice[] } | null)?.fit ?? null}
               onSave={(m) => run(async () => { await callJson(`/api/rooms/${roomId}/size`, { method: "PUT", body: JSON.stringify(m) }); await refresh(versionId ?? undefined); setToast(t.sizeSaved); })}
             />
           )}
@@ -422,7 +425,7 @@ function PlacementDetails({ meta, versionId, t }: { meta: unknown; versionId: st
   if (!p) return null;
   const photo = (c?: string) => (c === "isolated" ? t.photoIsolated : c === "staged_scene" ? t.photoScene : c === "multiple_instances" ? t.photoMulti : c === "set" ? t.photoSet : t.photoUnverified);
   const cm = (v: number | null) => (v === null ? "?" : Math.round(v));
-  const cam = p.geometry.camera_source === "measured" ? t.cameraMeasured : p.geometry.camera_source === "reference" ? t.cameraReference : t.cameraAssumed;
+  const cam = p.geometry.camera_source === "confirmed" || p.geometry.camera_source === "device" ? t.cameraMeasured : p.geometry.camera_source === "depth_model" ? t.cameraDepth : p.geometry.camera_source === "reference" ? t.cameraReference : t.cameraAssumed;
   return (
     <details className="rounded border border-line bg-paper/60 p-2" data-testid="placement-details">
       <summary className="cursor-pointer font-medium">

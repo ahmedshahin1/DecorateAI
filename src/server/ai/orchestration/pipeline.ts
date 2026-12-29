@@ -14,7 +14,8 @@ import { mergeLightPass, productAlignmentError, reapplyProducts } from "../compo
 import { planPlacement, validatePlan, type Instance, type Place, type PlanInput, type Rect } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
-import { analyzeRoom as analyzeRoomGeometry, applyMeasurements, type RoomGeometry } from "../room-geometry";
+import { fitAdvice } from "@/lib/room-fit";
+import { analyzeRoom as analyzeRoomGeometry, applyMeasurements, roomSizes, type RoomGeometry } from "../room-geometry";
 import { releaseModel } from "../vision-models";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
@@ -480,7 +481,7 @@ async function renderWithRealProducts(
   const want3d = ctx.mode !== "2d_preview";
   const started = Date.now();
   const outcomes = diag.products;
-  const outcome = (it: ItemRow & { id: string }, o: Omit<ProductOutcome, "item_id" | "product_id" | "name" | "quantity" | "placed"> & { placed?: number }) => {
+  const outcome = (it: ItemRow & { id: string }, o: Omit<ProductOutcome, "item_id" | "product_id" | "name" | "quantity" | "placed"> & { placed?: number; quantity?: number }) => {
     const i = outcomes.findIndex((x) => x.item_id === it.id);
     const row = { item_id: it.id, product_id: it.product_id ?? null, name: it.name_snapshot, quantity: it.quantity, placed: 0, ...o };
     if (i >= 0) outcomes[i] = row;
@@ -885,7 +886,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
   const items = await getItems(versionId);
   const diag = newDiagnostics(job, versionId, "ai_photo", items.length);
   const outcomes = diag.products;
-  const outcome = (it: ItemRow & { id: string }, o: Omit<ProductOutcome, "item_id" | "product_id" | "name" | "quantity" | "placed"> & { placed?: number }) => {
+  const outcome = (it: ItemRow & { id: string }, o: Omit<ProductOutcome, "item_id" | "product_id" | "name" | "quantity" | "placed"> & { placed?: number; quantity?: number }) => {
     const i = outcomes.findIndex((x) => x.item_id === it.id);
     const row = { item_id: it.id, product_id: it.product_id ?? null, name: it.name_snapshot, quantity: it.quantity, placed: 0, ...o };
     if (i >= 0) outcomes[i] = row;
@@ -954,7 +955,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
         continue;
       }
       if (!ref) {
-        outcome(it, { status: "excluded", stage: "product photo", reason: lastServiceError ? `its photos are staged scenes and the online isolation failed (${lastServiceError.slice(0, 140)})` : "no clean cut-out of this product yet (its photos are staged room scenes and it is not in the catalog reference pack)" });
+        outcome(it, { status: "excluded", stage: "product photo", reason: lastServiceError ? `its photos are staged scenes and the online isolation failed (${lastServiceError.slice(0, 140)})` : sem.piece === "set" ? "sold as a whole set: its pieces cannot be placed one by one yet" : "no clean cut-out of this product yet (its photos are staged room scenes and it is not in the catalog reference pack)" });
         continue;
       }
       const prod = await q1<{ width_cm: number | null; height_cm: number | null; depth_cm: number | null }>("select width_cm::float, height_cm::float, depth_cm::float from products where id=$1", [it.product_id]);
@@ -963,9 +964,9 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       refs.set(it.id, ref);
       cutouts.set(it.id, prep.png);
       photoUrls.set(it.id, urls[0]!);
-      inputs.push({ key: it.id, productId: it.product_id, name: it.name_snapshot, role: sem.role, quantity: it.quantity, dims,
+      inputs.push({ key: it.id, productId: it.product_id, name: it.name_snapshot, role: sem.role, quantity: it.quantity * sem.pieces, dims,
         asset: { aspect: prep.height / prep.width, widthPx: prep.width, heightPx: prep.height, classification: "isolated", status: "ready", confidence: ref.method === "ai_isolated" ? 0.6 : 0.9 } });
-      outcome(it, { status: ref.method === "ai_isolated" ? "approximate" : "rendered", stage: "product photo", reason: ref.method === "ai_isolated" ? ref.note : undefined });
+      outcome(it, { quantity: it.quantity * sem.pieces, status: ref.method === "ai_isolated" ? "approximate" : "rendered", stage: "product photo", reason: ref.method === "ai_isolated" ? ref.note : undefined });
       done++;
       await reportProgress(job.id, 76 + Math.round((done / items.length) * 6), `Preparing the real product photos (${done}/${items.length})`);
     }
@@ -995,7 +996,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       if (!o) continue;
       o.placed = pi.quantityPlaced;
       if (!pi.quantityPlaced) Object.assign(o, { status: "excluded", stage: "placement", reason: "no free place in the room for it at its real size" });
-      else if (pi.quantityPlaced < it.quantity) o.reason = `${pi.quantityPlaced} of ${it.quantity} placed — no free space for more at the real size`;
+      else if (pi.quantityPlaced < pi.quantityRequested) o.reason = `${pi.quantityPlaced} of ${pi.quantityRequested} placed — no free space for more at the real size`;
     }
     const guide = await renderPlan(room, geometry, plan, cutouts, {});
     if (!guide.drawn && !refEditor) throw new RenderFailure("empty_scene", "no product could be placed in the room at its real size", "placement", "Choose fewer or smaller products, or a photo that shows more free floor, then render again.", outcomes);
@@ -1096,6 +1097,8 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       products_placed: verification ? verification.correct : guide.drawn, products_missing: outcomes.filter((o) => o.status === "missing" || o.status === "excluded").map((o) => o.name), ms: Date.now() - started, guide_path: guidePath,
       product_refs: [...refs.entries()].map(([k, r]) => ({ item_id: k, method: r.method, source: r.sourceUrl, note: r.note })),
       geometry: { method: geometry.method, confidence: geometry.confidence, floor_y: geometry.floorY },
+      room_sizes: roomSizes(geometry),
+      fit: fitAdvice(roomSizes(geometry), inputs.map((i) => ({ name: i.name, role: i.role, quantity: i.quantity, w: i.dims.widthCm, d: i.dims.depthCm, h: i.dims.heightCm }))),
       layout: { room_image_id: image.id, camera: cameraOf(geometry), items: plan.items.map((p) => ({ key: p.key, product_id: p.productId, variant_id: items.find((x) => x.id === p.key)?.variant_id ?? null, role: p.role, moved_at: moves.find((m) => m.product_id === p.productId)?.at ?? null, instances: p.instances })) } satisfies SavedLayout,
       edited_from: edit ? { version: edit.versionNumber, changed: edit.changed, removed: edit.removed } : null,
       placement: plan.items.map((p) => ({ name: p.name, role: p.role, rects: p.instances.map((i) => ({ ...i.rect, mount: i.mount, penalty: Math.round(i.penalty ?? 0) })) })),
@@ -1120,7 +1123,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
 }
 
 /** Optional measurements the client typed in (cm). */
-const measurementsOf = async (roomId: string) => (await q1<{ m: { wall_width_cm?: number | null; ceiling_height_cm?: number | null } | null }>("select preferences->'measurements' as m from rooms where id=$1", [roomId]))?.m;
+const measurementsOf = async (roomId: string) => (await q1<{ m: { wall_width_cm?: number | null; ceiling_height_cm?: number | null; source?: "confirmed" | "device" } | null }>("select preferences->'measurements' as m from rooms where id=$1", [roomId]))?.m;
 
 /** Where every piece stands in a picture, kept with the picture so that an edit can leave the rest alone. */
 export type SavedLayout = { room_image_id: string; camera: string; items: { key: string; product_id: string; variant_id: string | null; role: string; /** the client's wish this position already follows */ moved_at?: number | null; instances: Instance[] }[] };

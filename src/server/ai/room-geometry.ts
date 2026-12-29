@@ -21,6 +21,7 @@
  *      confirms the floor line and its height (~205 cm) gives scale when the ceiling is not visible.
  *   5. Sanity checks (back-wall width 1.8–11 m) adjust implausible scales and lower confidence.
  */
+import type { RoomSizes } from "@/lib/room-fit";
 import sharp from "sharp";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
@@ -42,7 +43,9 @@ export type RoomGeometry = {
   cameraHeightCm: number;
   ceilingHeightCm: number;
   focalPx: number;
-  cameraSource: "measured" | "reference" | "assumed"; // reference = scale from the wall height or a door
+  /** confirmed = the client measured a length, device = measured by a phone with AR or a depth sensor, depth_model = estimated from
+   *  the photo by the optional depth model, reference = estimated from the wall height or a door, assumed = typical camera height */
+  cameraSource: "confirmed" | "device" | "depth_model" | "reference" | "assumed";
   floorMask: Uint8Array; // 1 = visible, unoccupied floor
   floorRows: { y: number; xl: number; xr: number }[]; // free-floor extent per row (floorY..H-1)
   obstacles: RoomObstacle[];
@@ -280,7 +283,7 @@ export function takenShare(g: Pick<RoomGeometry, "W" | "H" | "taken" | "windows"
 }
 
 /** Bump when the analysis changes: cached results from an older analysis are then recomputed. */
-const GEOMETRY_VERSION = 4;
+const GEOMETRY_VERSION = 5;
 
 /**
  * Room analysis, cached per room photo + render size (storage/room-analysis). The same photo always gives the same
@@ -333,13 +336,18 @@ export function findOpenings(g: Pick<RoomGeometry, "W" | "floorY" | "horizonY" |
  * The client measured the room: the whole scene is rescaled to the real size (one photo fixes the shape of the room, a
  * single known length fixes its size). The wall width wins; the ceiling height alone also gives the scale.
  */
-export function applyMeasurements(g: RoomGeometry, m: { wall_width_cm?: number | null; ceiling_height_cm?: number | null } | null | undefined): RoomGeometry {
+export function applyMeasurements(g: RoomGeometry, m: { wall_width_cm?: number | null; ceiling_height_cm?: number | null; source?: "confirmed" | "device" } | null | undefined): RoomGeometry {
   if (!m?.wall_width_cm && !m?.ceiling_height_cm) return g;
   const seenHeight = g.ceilingY === null ? null : (g.floorY - g.ceilingY) / ppcAt(g, g.floorY);
   const k = m.wall_width_cm ? m.wall_width_cm / g.backWallWidthCm : seenHeight ? m.ceiling_height_cm! / seenHeight : 1;
   if (!(k > 0.4 && k < 2.5)) return { ...g, warnings: [...g.warnings, "Placement: the room size you entered does not fit this photo, so the estimate was kept — please check the numbers."] };
   return { ...g, cameraHeightCm: g.cameraHeightCm * k, nearZ: g.nearZ * k, wallZ: g.wallZ * k, backWallWidthCm: Math.round(g.backWallWidthCm * k), ceilingHeightCm: m.ceiling_height_cm ?? g.ceilingHeightCm * (seenHeight ? k : 1),
-    cameraSource: "measured", confidence: Math.max(g.confidence, 0.95), method: `${g.method}; the client's measurements`, warnings: g.warnings.filter((w) => !/scale|implausible/i.test(w)) };
+    cameraSource: m.source ?? "confirmed", confidence: Math.max(g.confidence, 0.95), method: `${g.method}; ${m.source === "device" ? "measured by the client's device" : "the client's measurements"}`, warnings: g.warnings.filter((w) => !/scale|implausible/i.test(w)) };
+}
+
+/** The room's size for people: where it comes from is always part of it. */
+export function roomSizes(g: RoomGeometry): RoomSizes {
+  return { source: g.cameraSource === "confirmed" || g.cameraSource === "device" ? g.cameraSource : "estimated", wall_width_cm: Math.round(g.backWallWidthCm), depth_cm: Math.round(g.wallZ - Math.min(g.nearZ, g.wallZ * 0.5)), ceiling_height_cm: Math.round(g.ceilingHeightCm) };
 }
 
 /** Windows: floor-length glass, or a large part of the wall between sill and lintel height that is not plain wall and not a door. */
@@ -526,7 +534,7 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
         cameraH = h;
         // The wall spans ceiling→floor = 270 cm, so the horizon sits h cm above the floor line on the wall.
         yh = (fy * (CEILING_CM - h) + cy * h) / CEILING_CM;
-        cameraSource = "measured";
+        cameraSource = "depth_model";
         methods.push("camera: depth slopes + ceiling");
       }
     }
@@ -672,7 +680,7 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
   geom.backWallWidthCm = Math.round(sane.widthCm);
   geom.nearZ = imageToFloor(geom, W / 2, H - 1).Z;
   geom.wallZ = imageToFloor(geom, W / 2, fy).Z;
-  geom.confidence = Number(((cameraSource === "measured" ? 0.85 : cameraSource === "reference" ? 0.75 : 0.55) * (depthOk ? 1 : 0.7) * (warnings.some((w) => w.includes("implausible")) ? 0.7 : 1) * (warnings.some((w) => w.includes("unusual")) ? 0.85 : 1)).toFixed(2));
+  geom.confidence = Number(((cameraSource === "depth_model" ? 0.85 : cameraSource === "reference" ? 0.75 : 0.55) * (depthOk ? 1 : 0.7) * (warnings.some((w) => w.includes("implausible")) ? 0.7 : 1) * (warnings.some((w) => w.includes("unusual")) ? 0.85 : 1)).toFixed(2));
   return geom;
 }
 

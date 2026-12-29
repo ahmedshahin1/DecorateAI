@@ -6,6 +6,7 @@ import { env } from "@/config/env";
 import { isLocale } from "@/lib/i18n";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { createSession, destroySession } from "@/server/auth/session";
+import { mayJoin } from "@/server/auth/sign-up-policy";
 import { q, q1, tx } from "@/server/db";
 import { headers } from "next/headers";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -19,7 +20,7 @@ async function limitAuth(): Promise<boolean> {
   }
 }
 
-export type AuthState = { error?: "invalid" | "exists" | "weak" } | undefined;
+export type AuthState = { error?: "invalid" | "exists" | "weak" | "invite" } | undefined;
 
 const SignUp = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
@@ -27,6 +28,7 @@ const SignUp = z.object({
   name: z.string().trim().max(120).optional(),
   user_type: z.enum(["customer", "designer", "merchant"]).default("customer"),
   locale: z.string(),
+  invite: z.string().max(200).default(""),
 });
 
 export async function signUpAction(_: AuthState, form: FormData): Promise<AuthState> {
@@ -35,6 +37,8 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
   if (!parsed.success) return { error: parsed.error.issues.some((i) => i.path[0] === "password") ? "weak" : "invalid" };
   const d = parsed.data;
   const locale = isLocale(d.locale) ? d.locale : "en";
+  const join = mayJoin(d.invite);
+  if (!join.ok) return { error: "invite" };
   if (await q1("select 1 from profiles where email=$1", [d.email])) return { error: "exists" };
   const admins = env().ADMIN_EMAILS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   // Desktop app: the first account created on this computer is its owner (manages the catalog's 3-D assets and the AI engine).
@@ -44,7 +48,7 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
   const userId = await tx(async (c) => {
     const u = await c.query<{ id: string }>(
       "insert into profiles(email, password_hash, display_name, user_type, locale, country, currency, is_platform_admin) values ($1,$2,$3,$4,$5,'EG','EGP',$6) returning id",
-      [d.email, hash, d.name || null, d.user_type, locale, admins.includes(d.email) || desktopOwner],
+      [d.email, hash, d.name || null, d.user_type, locale, (admins.includes(d.email) && join.owner) || desktopOwner],
     );
     const id = u.rows[0]!.id;
     if (d.user_type === "merchant" || d.user_type === "designer") {

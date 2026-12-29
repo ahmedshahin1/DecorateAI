@@ -6,7 +6,7 @@
  *   - the empty room  → where nothing is planned, the picture must still look like the room;
  *   - the guide       → where a product is planned, the picture must look like that product, not like the empty room.
  *
- * Checks per planned instance: present, same product (features + colour), drawn at about the planned size.
+ * Checks per planned instance: present, same product (features, colour, pattern, and part by part close up), drawn at about the planned size.
  * Checks for the scene: objects nobody planned (extra or duplicate), room kept.
  *
  * No language model and no self-reported confidence: every verdict comes from measured differences. The thresholds were
@@ -19,7 +19,7 @@ import type { Rect } from "./placement";
 
 export type VerifyInstance = { key: string; index: number; name: string; role: string; rect: Rect; /** product pixels as drawn in the guide; null = only a staged photo exists, so it could not be drawn */ layer: { input: Buffer; left: number; top: number } | null };
 export type InstanceVerdict = "ok" | "missing" | "wrong_product" | "wrong_size" | "uncertain";
-export type InstanceCheck = { key: string; index: number; name: string; verdict: InstanceVerdict; likeProduct: number; likeRoom: number; colourShift: number; /** drawn size ÷ planned size (width, height); ±0.2 because it is measured in 13 px patches */ size: [number, number] | null; /** where it was actually drawn, if that could be found */ drawn: Rect | null; /** how much of its surface pattern is left (1 = all), null = a plain piece */ pattern?: number | null; note: string };
+export type InstanceCheck = { key: string; index: number; name: string; verdict: InstanceVerdict; likeProduct: number; likeRoom: number; colourShift: number; /** drawn size ÷ planned size (width, height); ±0.2 because it is measured in 13 px patches */ size: [number, number] | null; /** where it was actually drawn, if that could be found */ drawn: Rect | null; /** how much of its surface pattern is left (1 = all), null = a plain piece */ pattern?: number | null; /** close-up likeness of its upper, middle and lower part */ parts?: number[] | null; note: string };
 export type ExtraObject = { rect: Rect; area: number; note: string; /** how the change looks: a cast shadow is a smooth, colourless darkening */ look?: { dL: number; dAb: number; edge: number } };
 export type RenderVerification = {
   available: boolean;
@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, patternPlan: 4.5, patternLeft: 0.3, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, patternPlan: 4.5, patternLeft: 0.3, shapeWrong: 0.7, shapeWrongSmall: 0.6, shapeSure: 0.76, shapePart: 0.12, shapeRest: 0.85, smallPiece: 45, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -125,6 +125,62 @@ function patchColour(rgb: Buffer, cov: Float32Array, min: number): [number, numb
   for (let i = 0; i < cov.length; i++) if (cov[i]! >= min) toLab(rgb[i * 3]!, rgb[i * 3 + 1]!, rgb[i * 3 + 2]!).forEach((v, k) => l[k]!.push(v));
   if (!l[0]!.length) return null;
   return l.map((a) => a.sort((p, q) => p - q)[a.length >> 1]!) as [number, number, number];
+}
+
+const full = new WeakMap<Buffer, Promise<Buffer>>();
+/** Raw pixels at the working size, decoded once per picture. */
+const fullSize = (b: Buffer, W: number, H: number) => { const had = full.get(b) ?? sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(); full.set(b, had); return had; };
+/**
+ * CLOSE LOOK at one piece: the planned and the drawn piece are cut out, enlarged to the same size and compared part by part. At full
+ * view a small piece is only a few patches wide, so a lamp foot of another shape or another wall light looked "similar enough".
+ * Returns the likeness (0–1) of its upper, middle and lower third (1 = too little to see there); null = too little of it is visible.
+ * The piece may stand a little beside its place: position and size have their own checks. `drawn` = where a hanging lamp really is:
+ * it is cut out there, so a lamp drawn a little larger is still compared part by part.
+ */
+export async function closeLook(plan: Buffer, got: Buffer, inst: VerifyInstance, front: VerifyInstance[], W: number, H: number, drawnAt?: Rect | null): Promise<[number, number, number] | null> {
+  if (!inst.layer) return null;
+  const N = 16, r = inst.rect;
+  const around = (q: Rect, size: number) => { const side = Math.round(Math.min(W, H, size * 1.3)), pos = (a: number, l: number, m: number) => Math.round(Math.min(Math.max(0, a + l / 2 - side / 2), m - side)); return { left: pos(q.x, q.w, W), top: pos(q.y, q.h, H), width: side, height: side }; };
+  const box = around(r, Math.max(r.w, r.h)), side = box.width;
+  // Same width as planned after enlarging; the lamp's lower edge is measured, its cord is not part of the lamp.
+  const f = drawnAt ? Math.min(1.6, Math.max(0.6, drawnAt.w / r.w)) : 1, there = drawnAt ? around({ x: drawnAt.x, w: drawnAt.w, y: drawnAt.y + drawnAt.h - r.h * f, h: r.h * f }, Math.max(r.w, r.h) * f) : box;
+  const crop = async (b: Buffer, box: { left: number; top: number; width: number; height: number }) => sharp(await fullSize(b, W, H), { raw: { width: W, height: H, channels: 3 } }).extract(box).resize(224, 224, { fit: "fill", kernel: "cubic" }).png({ compressionLevel: 1 }).toBuffer();
+  const cover = async (l: NonNullable<VerifyInstance["layer"]>) => sharp(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([l]).png({ compressionLevel: 1 }).toBuffer()).extractChannel(3).extract(box).resize(N, N, { fit: "fill", kernel: "cubic" }).raw().toBuffer();
+  const mask = await cover(inst.layer), hidden = await Promise.all(front.filter((f) => f.layer && f.rect.x < box.left + side && f.rect.x + f.rect.w > box.left && f.rect.y < box.top + side && f.rect.y + f.rect.h > box.top).map((f) => cover(f.layer!)));
+  const idx = [...mask.keys()].filter((i) => mask[i]! > 128 && !hidden.some((f) => f[i]! > 60));
+  if (idx.length < 8) return null;
+  const planned = await crop(plan, box), drawn = await denseFeatures(await crop(got, there), 1, 1), top = Math.min(...idx.map((i) => (i / N) | 0)), high = Math.max(...idx.map((i) => (i / N) | 0)) + 1 - top;
+  const compare = (want: DenseFeatures, own: number[]): [number, number, number] => {
+    let best = -1, at: number[] = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      // Every part may also lie one patch beside its place: the same piece seen from a slightly different angle.
+      const sim = own.map((i) => {
+        const x = (i % N) + dx, y = ((i / N) | 0) + dy;
+        let m = -1;
+        for (let v = Math.max(0, y - 1); v <= Math.min(N - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(N - 1, x + 1); u++) m = Math.max(m, patchCos(want, i, drawn, v * N + u));
+        return m;
+      });
+      const mean = sim.reduce((a, b) => a + b, 0) / sim.length;
+      if (mean > best) { best = mean; at = sim; }
+    }
+    return [0, 1, 2].map((b) => { const l = at.filter((_, k) => Math.min(2, Math.floor(((((own[k]! / N) | 0) - top + 0.5) / high) * 3)) === b); return l.length < 3 ? 1 : l.reduce((m, v) => m + v, 0) / l.length; }) as [number, number, number];
+  };
+  const straight = compare(await denseFeatures(planned, 1, 1), idx);
+  if (Math.min(...straight) >= LIMITS.shapeSure) return straight;
+  // The same piece turned the other way round is as good.
+  const turned = compare(await denseFeatures(await sharp(planned).flop().png({ compressionLevel: 1 }).toBuffer(), 1, 1), idx.map((i) => ((i / N) | 0) * N + (N - 1 - (i % N))));
+  return Math.min(...turned) > Math.min(...straight) ? turned : straight;
+}
+/**
+ * What the close look says about the shape; null = nothing against it. From 271 pieces of the old test pictures: lamps, wall lights and
+ * a chair of another shape had a worst part of 0.33–0.69, right pieces 0.71 and more, tiny right lamps 0.61. A lamp with a plain ball
+ * for a foot: 0.91 / 0.87 / 0.73.
+ */
+export function shapeVerdict(parts: [number, number, number], shortSide: number): { verdict: "wrong_product" | "uncertain"; note: string } | null {
+  const worst = Math.min(...parts), sure = Math.max(...parts.filter((v) => v < 1));
+  if (worst < (shortSide < LIMITS.smallPiece ? LIMITS.shapeWrongSmall : LIMITS.shapeWrong)) return { verdict: "wrong_product", note: "its shape is different from the product photo" };
+  if (worst < LIMITS.shapeSure && sure > LIMITS.shapeRest && sure - worst > LIMITS.shapePart) return { verdict: "wrong_product", note: "a part of it has another shape than in the product photo" };
+  return worst < LIMITS.shapeWrong ? { verdict: "uncertain", note: "too small to be sure that it is the same product" } : null;
 }
 
 const PART = 48; // samples along the longer side of the product
@@ -391,6 +447,10 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
   const sharpPx = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), [planSharp, gotSharp] = await Promise.all([sharpPx(o.guide), sharpPx(o.result)]);
   const patterns = o.instances.map((inst, k) => (masks[k] && inst.role !== "mirror" ? patternLeft(planSharp, gotSharp, visible(k), inst.rect, W, H) : null));
 
+  // One after the other: each look is a run of the same model.
+  const looks: ([number, number, number] | null)[] = [];
+  for (const [k, inst] of o.instances.entries()) looks.push(await closeLook(o.guide, o.result, inst, o.instances.slice(k + 1), W, H, HANGING.test(inst.role) ? sizes[k]?.drawn : null));
+
   const checks: InstanceCheck[] = o.instances.map((inst, k) => {
     const cov = covs[k]!.map((v, i) => (owner[i] === k ? v : 0));
     let w = 0, sg = 0, sr = 0;
@@ -401,7 +461,7 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     const a = patchColour(cg, cov, 0.8) ?? patchColour(cg, cov, 0.35)!, b = patchColour(cx, cov, 0.8) ?? patchColour(cx, cov, 0.35)!;
     // Lamps may be switched on and the room light changes brightness, so lightness counts a third of hue.
     const colourShift = Math.hypot((a[0] - b[0]) / 3, a[1] - b[1], a[2] - b[2]);
-    const r = { ...base, likeProduct: Math.round(sg * 100) / 100, likeRoom: Math.round(sr * 100) / 100, colourShift: Math.round(colourShift), size: sizes[k]?.size ?? null, drawn: sizes[k]?.drawn ?? null, pattern: patterns[k] === null ? null : Math.round(patterns[k]! * 100) / 100 };
+    const r = { ...base, likeProduct: Math.round(sg * 100) / 100, likeRoom: Math.round(sr * 100) / 100, colourShift: Math.round(colourShift), size: sizes[k]?.size ?? null, drawn: sizes[k]?.drawn ?? null, pattern: patterns[k] === null ? null : Math.round(patterns[k]! * 100) / 100, parts: looks[k]?.map((v) => Math.round(v * 100) / 100) ?? null };
     if (!inst.layer) // no clean product picture to compare with: presence only, the design is for a person to check
       return sr > LIMITS.emptyRoom ? { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" } : { ...r, verdict: "uncertain", note: "something stands there; this product has only a staged photo, so its design was not checked" };
     if (sg < sr + LIMITS.presentMargin) return { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" };
@@ -424,6 +484,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // Right pieces lack at most 8 % of their height (300 checked), a lamp drawn too short 22 %, a pendant without its upper part 31 %.
     if (missing[k] !== null && missing[k]! > LIMITS.cutOff) return { ...r, verdict: "wrong_size", note: `about ${Math.round(missing[k]! * 100)} % of its height is missing` };
     if (scale.some((x) => x < LIMITS.tooSmall)) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.min(...scale).toFixed(1)}× its real size` };
+    const shape = looks[k] ? shapeVerdict(looks[k]!, Math.min(inst.rect.w, inst.rect.h)) : null;
+    if (shape) return { ...r, ...shape };
     // Small wall lights of another shape reached 0.58, 0.63 and 0.64; right products 0.71 and more (one tiny pendant 0.66).
     if (sg < LIMITS.sameUnsure) return { ...r, verdict: "uncertain", note: "too small or too different to be sure that it is the same product" };
     if (colourShift > LIMITS.colourUnsure) return { ...r, verdict: "uncertain", note: "its colour may differ from the product photo" };

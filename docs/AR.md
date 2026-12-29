@@ -10,7 +10,7 @@ No model is made on request: every file is prepared by us, checked, and shipped 
 3. The model is brought to the exact catalog size in metres (`fitGlb`). A model that would need more than 12% stretching is **refused**, because then the photo does not show that size.
 4. An independent check photographs the model with a virtual camera and compares its silhouette with the photo (`scripts/ar/silhouette.ts`). Under 93% overlap: **refused**.
 5. A GLB (web, Android) and a USDZ (iPhone, iPad) are written. `scripts/ar/check-usdz.py` opens each USDZ with Pixar's own library, runs its validators and compares the size with the record.
-6. A person looks at six views next to the photo (`scripts/ar/sheet.mjs`) before the files are committed.
+6. Six views of the model are looked at next to the photo (`scripts/ar/sheet.mjs`) before the files are committed.
 
 One refused item stops the whole build, so nothing unapproved can slip into `products.json`.
 

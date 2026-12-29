@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { plainBackgroundCutout } from "@/server/ai/product-refs";
 
@@ -65,11 +66,19 @@ describe("catalog reference pack", () => {
     const { packKeys, packRef } = await import("@/server/ai/product-refs");
     const { urls, slugs } = packKeys();
     expect(urls.length).toBeGreaterThan(30);
-    expect(slugs.length).toBeGreaterThanOrEqual(urls.length - 1); // one product has two colours
+    const all = (JSON.parse(readFileSync("catalog-data/shaheen-farouk-designs/refs/manifest.json", "utf8")) as { entries: { slug?: string }[] }).entries;
+    expect(all.filter((e) => !e.slug)).toEqual([]); // every photo belongs to a product page
     const caldera = slugs.find((s) => s.includes("caldera"))!;
     const byName = await packRef(["https://shaheenfaroukdesigns.com/a-new-photo.jpg"], "", caldera);
     expect(byName?.sourceUrl).toMatch(/Caldera/);
     expect((await packRef([byName!.sourceUrl], ""))?.png.length).toBe(byName!.png.length);
     expect(await packRef([], "", "no-such-product")).toBeNull();
+  });
+  it("a piece of a set has its own photo; the whole product page never borrows it", async () => {
+    const { packHas, packRef } = await import("@/server/ai/product-refs");
+    const [mirror, sink, shelf] = await Promise.all(["mirror", "sink", "shelf"].map((p) => packRef([], `single:${p}`, "terrava-sink")));
+    expect(new Set([mirror!.sourceUrl, sink!.sourceUrl, shelf!.sourceUrl]).size).toBe(3);
+    expect(await packRef([mirror!.sourceUrl], "", "terrava-sink")).toBeNull();
+    expect([packHas("terrava-sink", "single:sink"), packHas("terrava-sink", "set"), packHas(null, "single:sink")]).toEqual([true, false, false]);
   });
 });

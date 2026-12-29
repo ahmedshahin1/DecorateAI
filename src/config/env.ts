@@ -42,6 +42,9 @@ const schema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().default(300000),
   /** AI pictures per render at most: the first one plus corrections (each uses the free daily quota). */
   AI_MAX_GENERATIONS: z.coerce.number().int().min(1).max(4).default(2),
+  /** Online test: at most this many designs + pictures in 24 hours, per person and for everybody together (0 = no limit). */
+  DAILY_JOBS_PER_USER: z.coerce.number().int().min(0).default(0),
+  DAILY_JOBS_TOTAL: z.coerce.number().int().min(0).default(0),
   /** Comma-separated emails that become platform admins when they sign up. */
   ADMIN_EMAILS: z.string().optional().default(""),
 });

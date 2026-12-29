@@ -9,7 +9,7 @@ import { q1 } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
 import { signOutAction } from "./(auth)/actions";
 
-export const metadata: Metadata = { title: BRAND_NAME, description: "AI interior design with real, shoppable products.", icons: { icon: "/icon-192.png", apple: "/icon-192.png" } };
+export const metadata: Metadata = { title: BRAND_NAME, description: "AI interior design with real, shoppable products.", icons: { icon: "/icon-192.png", apple: "/icon-192.png" }, robots: { index: false, follow: false } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f7f4ee" };
 export const dynamic = "force-dynamic";
 

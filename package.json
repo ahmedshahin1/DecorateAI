@@ -35,6 +35,7 @@
     "catalog:reconstruct-3d": "tsx scripts/reconstruct-3d.ts",
     "zip:demo": "mkdir -p dist-zip && git archive --format=zip --prefix=DecorateAI/ -o dist-zip/DecorateAI-demo.zip HEAD",
     "ar:build": "tsx scripts/ar/build.ts",
+    "ar:phone-page": "node scripts/ar/phone-page.mjs",
     "eval:room-3d": "tsx scripts/eval-room-3d.ts",
     "eval:placement": "tsx scripts/eval-placement.ts"
   },

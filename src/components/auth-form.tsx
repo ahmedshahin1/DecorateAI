@@ -4,15 +4,22 @@ import { useActionState } from "react";
 import type { AuthState } from "@/app/[locale]/(auth)/actions";
 import type { Dict, Locale } from "@/lib/i18n";
 
-export function AuthForm({ mode, locale, t, action }: { mode: "in" | "up"; locale: Locale; t: Dict["auth"]; action: (s: AuthState, f: FormData) => Promise<AuthState> }) {
+export function AuthForm({ mode, locale, t, action, signUp = "open" }: { mode: "in" | "up"; /** an online test asks for an invitation code */ signUp?: "open" | "invite" | "closed"; locale: Locale; t: Dict["auth"]; action: (s: AuthState, f: FormData) => Promise<AuthState> }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <h1 className="mb-8 text-3xl">{mode === "in" ? t.signInTitle : t.signUpTitle}</h1>
+      {mode === "up" && signUp !== "open" && <p className="mb-6 text-sm text-muted">{t.testOnly}</p>}
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="locale" value={locale} />
         {mode === "up" && (
           <>
+            {signUp !== "open" && (
+              <div>
+                <label className="label" htmlFor="invite">{t.inviteCode}</label>
+                <input className="input" id="invite" name="invite" required autoComplete="off" dir="ltr" />
+              </div>
+            )}
             <div>
               <label className="label" htmlFor="name">{t.name}</label>
               <input className="input" id="name" name="name" autoComplete="name" />

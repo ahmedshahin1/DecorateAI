@@ -4,7 +4,7 @@
  * user: no optional local vision models (LOCAL_AI_MODELS_DIR points to an empty folder).
  *
  *   pnpm db:start            (once, in another window)
- *   pnpm exec tsx scripts/bench/build.ts --out storage/bench/run1 [--rooms A,C] [--sets P1,P5]
+ *   pnpm exec tsx scripts/bench/build.ts --out storage/bench/run1 [--rooms A,C] [--sets P1,P5] [--rooms-dir folder] [--pairs G:J1,H:J2]
  */
 process.env.LOCAL_AI_MODELS_DIR ??= "/nonexistent-bench-models";
 import "@/config/load-env";
@@ -37,15 +37,23 @@ export const SETS: Record<string, [string, string, number][]> = {
   /** hold-out: offered products no rule or limit was ever tried on; per category the first ones with a catalog width in the order of sha256("holdout-1" + name) */
   H1: [["Greco Side Table", "", 1], ["Nova Modern Lamp", "", 1], ["Arvo Pendant", "", 1], ["Sultan Planter Pot", "", 1], ["Shella Wall Light", "", 1], ["Swirla fountain", "", 1]],
   H2: [["Kheos Side Table", "", 1], ["Torvia Table Lamp", "", 1], ["Metro Minimal Pendant", "", 1], ["Formix Planter Pot", "", 2], ["Sandora Wall Light", "", 1], ["Petra Artisan Basin", "", 1]],
+  /** second hold-out (salt "holdout-2", see draw.ts): 30 products that were in no test before, one set per new room; written down before the first picture was made */
+  J1: [["Axis Side Table", "", 1], ["Stoneza Lamp", "", 1], ["Tawlaa Pendant", "", 1], ["Toora Planter Pot", "", 1], ["Cactra Wall Light", "", 1]],
+  J2: [["Helia Side Table", "", 1], ["Rustica Lamp", "", 1], ["Umbra Pendant", "", 1], ["Verona Olive Planter", "", 2], ["Terracotta Whisper", "Tableau", 1]],
+  J3: [["Canara fountain", "", 1], ["Nordic Grain Pendant (1 Piece)", "", 1], ["Noura Planter Pot", "", 1], ["Coralia Wall Light", "", 1], ["Bar Stool (1 Piece)", "", 1]],
+  J4: [["Calma fountain", "", 1], ["Anthill Pendant", "", 1], ["Riviera Lemon Pot", "", 1], ["Terrazo Wall Light", "", 1], ["Cavo bathroom set", "Mirror Only", 1]],
+  J5: [["Cascaro Sink", "", 1], ["Terrava Sink", "Mirror Only", 1], ["Hedra Pendant", "", 1], ["Lirra Planter Pot", "", 1], ["Arvela Wall Light", "", 1]],
+  J6: [["Wildflower Sink", "", 1], ["Basino bathroom set", "Mirror Only", 1], ["Trio Pendant", "", 1], ["Torche’ Planter Pot", "", 1], ["Stellara Wall Light", "", 1]],
   P5Q: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 2], ["Orvix Planter Pot", "", 2], ["Weavora Pendant light", "", 1]],
   P8: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Tiba Side Table", "", 1], ["Torché Lamp", "", 1], ["Seashell Pendant", "", 1], ["Conno Planter Pot", "", 1], ["Hummingbird Planter Pot", "", 1], ["Arvella Mirror", "", 1]],
 };
 const out = resolve(arg("out", "storage/bench/run1"));
-const rooms = readdirSync("storage/bench/rooms").filter((f) => !arg("rooms") || arg("rooms").split(",").some((r) => f.startsWith(r)));
+const roomsDir = arg("rooms-dir", "storage/bench/rooms");
+const rooms = readdirSync(roomsDir).filter((f) => /\.jpg$/.test(f)).filter((f) => !arg("rooms") || arg("rooms").split(",").some((r) => f.startsWith(r)));
 const sets = Object.keys(SETS).filter((s) => !arg("sets") || arg("sets").split(",").includes(s));
 mkdirSync(out, { recursive: true });
 for (const rf of rooms) {
-  const raw = await sharp(readFileSync(join("storage/bench/rooms", rf))).rotate().jpeg({ quality: 95 }).toBuffer();
+  const raw = await sharp(readFileSync(join(roomsDir, rf))).rotate().jpeg({ quality: 95 }).toBuffer();
   const m = await sharp(raw).metadata();
   const s = 1024 / Math.max(m.width!, m.height!);
   const r16 = (x: number) => Math.max(512, Math.round((x * s) / 16) * 16);
@@ -53,6 +61,7 @@ for (const rf of rooms) {
   const g = await analyzeRoom(raw, size, { detectObjects: false });
   console.log(`${rf}: ${size.width}x${size.height} floorY ${Math.round(g.floorY)} horizon ${Math.round(g.horizonY)} cam ${Math.round(g.cameraHeightCm)}cm (${g.cameraSource}) wallZ ${Math.round(g.wallZ)} nearZ ${Math.round(g.nearZ)} width ${Math.round(g.backWallWidthCm)} conf ${g.confidence} ${g.method}`);
   for (const sn of sets) {
+    if (arg("pairs") && !arg("pairs").split(",").includes(`${rf[0]}:${sn}`)) continue;
     const id = `${rf[0]}-${sn}`;
     const dir = join(out, id);
     mkdirSync(dir, { recursive: true });

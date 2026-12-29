@@ -154,6 +154,18 @@ describe("jobs and credits", () => {
     expect((await m.usage.usageSummary(A)).used).toBe(1); // released
     expect((await m.dbm.q1<{ status: string }>("select status from generation_jobs where id=$1", [j2.id]))!.status).toBe("FAILED");
   });
+  it("an online test has a daily limit per person and for everybody together", async () => {
+    const e = (await import("@/config/env")).env();
+    const ask = (userId: string, k: string) => m.queue.enqueueJob({ kind: "design", userId, roomId: roomA, payload: {}, idempotencyKey: k });
+    try {
+      e.DAILY_JOBS_PER_USER = 2; // A made two today
+      await expect(ask(A, "d1")).rejects.toMatchObject({ status: 429, message: expect.stringContaining("today's 2") });
+      Object.assign(e, { DAILY_JOBS_PER_USER: 0, DAILY_JOBS_TOTAL: 2 });
+      await expect(ask(B, "d2")).rejects.toMatchObject({ status: 429, message: expect.stringContaining("limit for today") });
+    } finally {
+      Object.assign(e, { DAILY_JOBS_PER_USER: 0, DAILY_JOBS_TOTAL: 0 });
+    }
+  });
 });
 
 describe("design versions", () => {
