@@ -7,8 +7,8 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| AI photo of the client's room with the real products (free online model) | VERIFIED WORKING on the benchmark rooms | `BENCHMARKS.md` |
-| Check of every picture against the plan, bounded corrections, item states | VERIFIED WORKING, with the limits listed in `BENCHMARKS.md` | labelled good and bad pictures |
+| AI photo of the client's room with the real products (free online model) | PARTIALLY WORKING: 25/26 known scenes right after one correction, but with products it had never seen 23/32 pieces and 0/5 scenes (29/32 and 3/5 after fixing what that test showed) | `BENCHMARKS.md` |
+| Check of every picture against the plan, bounded corrections, item states | PARTIALLY WORKING: finds missing, wrong, wrongly sized, added pieces; missed fine faults (tone, lamp foot) in 7 of 32 unknown pieces | labelled good and bad pictures |
 | More than five products, quantities above one | VERIFIED WORKING up to 8 products | `BENCHMARKS.md` |
 | Edit one product (replace, add, remove, quantity, colour, move) without redrawing the rest | VERIFIED WORKING in the running app (replace, remove, move); the others share the same code and have unit tests | live run 2026-12-29 |
 | Products offered in designs: those with a clean cut-out photo | 111 of 391 (no dining tables or consoles yet); the catalog page shows all | `catalog-data/…/refs`, looked at by eye |

@@ -19,9 +19,12 @@ Chat commands: `services/editing.ts` + `ai/rules.ts`. Workspace: `components/wor
   piece alone), `pnpm catalog:picked-refs --only <page name>`, look at the cut-out, commit `refs/`. Doubtful ones stay out.
 
 ## Next task
-1. Phase 4: more products with a checked 3-D model (look at each from all sides; the automatic check misses holes), one asset
+1. **Finish Phase 1 on unknown products.** (a) A lamp foot of another shape passes the check: compare shade and foot apart, like the
+   colour step does (`true-colours.ts`, `twoParts`). (b) Very small wall lights: zoom further in (`tilesFor`) or plan them nearer.
+   (c) Then a **fresh** hold-out: new salt in the rule of `scripts/bench/build.ts` (H1/H2 used "holdout-1"), products not used before,
+   code frozen before the first picture, labels by eye with enlarged pieces. Report it as it is.
+2. Phase 4: more products with a checked 3-D model (look at each from all sides; the automatic check misses holes), one asset
    list for Studio, 3-D planner and AR, then the QR code. The 3-D/AR button in a design exists (`lib/view3d.ts`).
-2. More rooms and products in the benchmark; a second seed per case.
 3. New Windows installer with this work, tested on Windows, next to 0.3.0 (keep the old one).
 
 ## Waiting for the founder

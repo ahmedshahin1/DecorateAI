@@ -184,3 +184,9 @@
     back pure white; they are now "cream", "beige" or "taupe"; (b) the colour step could not give a tone back to a piece drawn
     colourless; now it can; (c) a speckled lamp drawn smooth passed the check; a new rule finds a lost surface pattern (right pieces keep
     45 % or more, that lamp 13 %, limit 30 %).
+68. **Filling a cleared place** (2026-12-29): the light is measured per surface (wall from wall, not from the sunny floor below) and what
+    is left of the difference is spread smoothly from the border inwards, so no patch can be seen.
+69. **A missing piece leaves nothing behind** (2026-12-29): after the last correction the client's room is put back where a piece is still
+    missing (no pale ghost, no lonely cord). The list says "Missing" and the picture agrees.
+70. **Colour step, second version** (2026-12-29): shade and foot of a lamp are judged apart; beside a white piece on a pale wall only pixels
+    nearer to the piece's colour than to the wall's are changed (no halo).

@@ -471,6 +471,18 @@ export async function withoutExtras(image: Buffer, room: Buffer, v: RenderVerifi
   return free.length ? sharp(await emptied(image, room, free, W, H, await solidMask(instances, W, H), { pieces: drawnPieces(v, W, H), cleared: free })).jpeg({ quality: 96 }).toBuffer() : null;
 }
 
+/**
+ * A piece that is still missing after the last correction leaves nothing behind: what stands at its place is not the product (a pale
+ * ghost of a lamp, a lonely cord), so the client's room is put back there. The item stays "Missing" in the list.
+ */
+export async function withoutRemains(image: Buffer, room: Buffer, v: RenderVerification, instances: VerifyInstance[], W: number, H: number): Promise<Buffer | null> {
+  const lost = v.instances.filter((i) => i.verdict === "missing").flatMap((i) => instances.filter((q) => q.key === i.key && q.index === i.index));
+  const places = lost.map((i) => { const p = grow(i.rect, 0.5, W, H); return i.role === "pendant_light" ? { ...p, y: 0, h: p.y + p.h } : p; });
+  if (!places.length) return null;
+  const stay = instances.filter((i) => !lost.includes(i));
+  return sharp(await emptied(image, room, places, W, H, await solidMask(stay, W, H), { pieces: drawnPieces(v, W, H), cleared: lost.map((i) => i.rect) })).jpeg({ quality: 96 }).toBuffer();
+}
+
 export async function guidedRender(
   editor: ImageProvider,
   o: { room: Buffer; guide: Buffer; instances: VerifyInstance[]; products: GuidedProduct[]; width: number; height: number; seed: number; maxGenerations: number; onProgress?: (message: string) => Promise<void> | void;
@@ -561,6 +573,12 @@ export async function guidedRender(
     if (!v || v.passed) break; // passed, or this computer cannot check (reported as unchecked)
     if (!v.instances.some((i) => NEEDS_REPAIR.has(i.verdict)) && !v.extras.length && v.room.kept) break; // only "uncertain" left: for a person
   }
-  const b = best as unknown as { image: Buffer; v: RenderVerification | null };
+  let b = best as unknown as { image: Buffer; v: RenderVerification | null };
+  const t = Date.now(), clean = b.v ? await withoutRemains(b.image, room, b.v, o.instances, W, H) : null;
+  if (b.v && clean) {
+    const nv = await check(clean);
+    attempts.push({ step: "restore_room", seed: null, ms: Date.now() - t, products: [], verification: nv });
+    if (scoreOf(nv) >= scoreOf(b.v)) b = { image: clean, v: nv };
+  }
   return { image: b.image, verification: b.v, attempts, generations, provider, model };
 }

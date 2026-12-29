@@ -7,7 +7,8 @@ Order is binding: finish the current phase's milestone before unrelated features
 - [x] Layout-guided generation (position, size, quantity come from the plan, not from the prompt)
 - [x] No fixed product limit
 - [x] Verification, bounded corrections, honest item states
-- [ ] Targets reached on a larger set (today: 5 rooms, 1–2 pictures per case)
+- [x] Hold-out test with unknown products and frozen code (result: targets not reached, `BENCHMARKS.md`)
+- [ ] 90 % of pieces and scenes on a fresh hold-out set (last one: 72 % of pieces, no scene)
 ## Phase 2 — Spatial intelligence and budget
 - [x] Exact budget optimisation; quantities in English and Arabic
 - [x] Windows, doors and plain wall kept clear without extra models

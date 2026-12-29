@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { applyLocalEdit, buildGuidedPrompt, NEEDS_REPAIR, onSheet, repairEdit, sheetWord, withoutExtras, scoreOf, type LocalEdit, type Tile } from "@/server/ai/guided-render";
+import { applyLocalEdit, buildGuidedPrompt, NEEDS_REPAIR, onSheet, repairEdit, sheetWord, withoutExtras, withoutRemains, scoreOf, type LocalEdit, type Tile } from "@/server/ai/guided-render";
 import { colourWord } from "@/server/ai/colour-words";
 import { trueColours } from "@/server/ai/true-colours";
 import { verifyRender } from "@/server/ai/verify-render";
@@ -36,6 +36,8 @@ if (existsSync(answer)) {
   const saw = { areas: old.areas, tiles: old.tiles ?? [{ crop: old.crop!, at: { x: 0, y: 0, w: W, h: H }, areas: old.areas }] };
   if (JSON.stringify(saw.areas) !== JSON.stringify(e.areas)) console.log("note: the area is not the one the model saw; the saved one is used");
   const done = await clean(await applyLocalEdit(image, readFileSync(answer), { ...e, ...saw }, W, H));
+  const tidy = await withoutRemains(done.image, room, done.v, instances, W, H);
+  if (tidy && scoreOf(await check(tidy)) >= scoreOf(done.v)) { done.image = tidy; console.log("nothing left of a missing piece"); }
   writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), done.image);
   console.log("applied");
   process.exit(0);

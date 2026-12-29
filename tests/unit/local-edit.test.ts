@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { applyLocalEdit, localEdit, onSheet, tilesFor, withoutExtras } from "@/server/ai/guided-render";
+import { applyLocalEdit, localEdit, onSheet, tilesFor, withoutExtras, withoutRemains } from "@/server/ai/guided-render";
 import type { RenderVerification, VerifyInstance } from "@/server/ai/verify-render";
 
 const W = 400, H = 300;
@@ -71,6 +71,17 @@ describe("putting a correction back into the picture", () => {
     const out = await withoutExtras(image, day, { extras: [{ rect: extra }] } as unknown as RenderVerification, [], W, H);
     for (const [x, y] of [[175, 70], [200, 115], [225, 150], [200, 172], [164, 115], [200, 184], [236, 150]] as const) expect(off(await pixel(out!, x, y), now(x, y))).toBeLessThanOrEqual(3);
     expect(off(await pixel(out!, 200, 230), now(200, 230))).toBeLessThanOrEqual(2);
+  });
+
+  it("a lamp that is still missing after the corrections leaves no ghost and no cord; other pieces stay", async () => {
+    const pot = { x: 300, y: 200, w: 40, h: 50 };
+    const image = await picture((x, y) => (box(x, y, 184, 118, 34, 30) ? [205, 204, 200] : box(x, y, 199, 0, 2, 118) ? [40, 40, 40] : box(x, y, 300, 200, 40, 50) ? red : wall(x)));
+    const all = [{ key: "a", index: 0, role: "pendant_light", rect: lamp }, { key: "p", index: 0, role: "planter", rect: pot }] as unknown as VerifyInstance[];
+    const v = (lampIs: string) => ({ instances: [{ key: "a", index: 0, verdict: lampIs, drawn: null }, { key: "p", index: 0, verdict: "ok", drawn: pot }], extras: [] }) as unknown as RenderVerification;
+    const out = await withoutRemains(image, room, v("missing"), all, W, H);
+    for (const [x, y] of [[200, 130], [186, 120], [200, 60], [200, 5]] as const) expect(off(await pixel(out!, x, y), wall(x))).toBeLessThanOrEqual(5);
+    expect(off(await pixel(out!, 320, 225), red)).toBeLessThanOrEqual(3);
+    expect(await withoutRemains(image, room, v("wrong_product"), all, W, H)).toBeNull();
   });
 
   it("changes far apart become two zoomed parts of one sheet, each put back in its own place", async () => {
