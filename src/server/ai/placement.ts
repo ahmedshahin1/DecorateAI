@@ -19,7 +19,7 @@
  *      dimensions → per-item confidence and warnings that are shown to the user.
  */
 import type { Dims } from "@/server/catalog/product-dims";
-import { DETAIL_CELL, floorExtentAt, imageToFloor, pointAt, type RoomGeometry } from "./room-geometry";
+import { DETAIL_CELL, floorExtentAt, imageToFloor, pointAt, takenShare, type RoomGeometry } from "./room-geometry";
 
 export const MAX_INSTANCES_RENDERED = 8;
 
@@ -289,6 +289,9 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           const fp = { x0: inst.footprint.x0 - FLOOR_CLEARANCE_CM, x1: inst.footprint.x1 + FLOOR_CLEARANCE_CM, z0: inst.footprint.z0 - FLOOR_CLEARANCE_CM, z1: inst.footprint.z1 + FLOOR_CLEARANCE_CM };
           if (placed.some((p) => p.inst.footprint && p.inst.mount === "floor" && overlaps(fp, p.inst.footprint))) pen += 100;
           if (furnitureFootprints.some((f) => overlaps(inst.footprint!, f))) pen += 60;
+          // Things that are in the room already stay visible: not stood into, not hidden.
+          const hides = takenShare(g, inst.rect);
+          if (hides > 0.06) pen += 15 + 110 * hides;
           if ((opts.reserved ?? []).some((f) => overlaps(fp, f))) pen += 100;
           // Hidden behind a nearer piece already placed (e.g. a floor lamp behind a side table): readable
           // groups need every product visible, so heavy occlusion costs like a collision.

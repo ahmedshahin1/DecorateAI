@@ -150,7 +150,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   return (
     <div className="mx-auto max-w-[1600px]">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-40 flex-1">
           <div className="truncate text-xs text-muted">{state.room?.project_name}</div>
           <h1 className="truncate text-xl">{state.room?.name}</h1>
         </div>
@@ -194,7 +194,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
         </div>
       )}
 
-      <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className={`space-y-4 ${tab === "design" ? "" : "hidden lg:block"}`}>
           <Canvas
             state={state}

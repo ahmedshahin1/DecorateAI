@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { normalizeDims, parseSize, piecesPerUnit } from "@/server/catalog/product-dims";
 import { aspectDeviation, aspectRange, assetConfidence, classifyPhoto, nms, pickBest, type ProductAsset } from "@/server/ai/product-assets";
-import { applyMeasurements, backWallWidth, findOpenings, findWindows, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt } from "@/server/ai/room-geometry";
+import { applyMeasurements, backWallWidth, findOpenings, findWindows, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt, takenShare } from "@/server/ai/room-geometry";
 import { planPlacement, sizeInstance, validatePlan, wallBusyShare, wallDetailShare, type Place, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
 import { reapplyProducts } from "@/server/ai/compose";
@@ -365,6 +365,16 @@ describe("windows and doors read from the photo (no model)", () => {
     // No window in the photo: said openly, never silently ignored.
     const none = planPlacement({ ...g, windows: [], obstacles: [] }, all, { places: new Map([["pot", { to: "window" }]]) });
     expect(none.warnings.join(" ")).toContain("no window was recognised");
+  });
+  it("does not hide furniture that is already in the room", async () => {
+    const g = await make(), all = [item("table", "coffee_table", 120, 70, 40), item("pot", "planter", 50, 50, 60)];
+    const pot = (r: typeof g & { taken?: { cols: number; rows: number; v: Uint8Array } }) => planPlacement(r, all).items.find((i) => i.key === "pot")!.instances[0]!.rect;
+    const before = pot(g), cols = 73, rows = Math.round((73 * g.H) / g.W), pw = g.W / cols, ph = g.H / rows;
+    // A chair stands exactly where the pot would go.
+    const v = Uint8Array.from({ length: cols * rows }, (_, i) => { const x = ((i % cols) + 0.5) * pw, y = (Math.floor(i / cols) + 0.5) * ph; return Number(Math.abs(x - before.x - before.w / 2) < (before.w + pw) / 2 && Math.abs(y - before.y - before.h / 2) < (before.h + ph) / 2); });
+    const room = { ...g, windows: [], openings: [], taken: { cols, rows, v } };
+    expect(takenShare(room, before)).toBeGreaterThan(0.8);
+    expect(takenShare(room, pot(room))).toBeLessThan(0.1);
   });
   it("keeps the floor in front of a door free and a pair of planters symmetric", async () => {
     const g = await make();

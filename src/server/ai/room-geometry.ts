@@ -28,6 +28,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { env as appEnv } from "@/config/env";
 import { detect } from "./detect";
+import { denseFeatures, denseFeaturesReady, patchCos } from "./dense-features";
 import { depthModel, tf } from "./vision-models";
 
 export type RoomObstacle = { label: string; x: number; y: number; w: number; h: number; source: "detector" | "depth" };
@@ -45,6 +46,8 @@ export type RoomGeometry = {
   floorMask: Uint8Array; // 1 = visible, unoccupied floor
   floorRows: { y: number; xl: number; xr: number }[]; // free-floor extent per row (floorY..H-1)
   obstacles: RoomObstacle[];
+  /** What stands in the room already (chairs, desks, bags …), one byte per 14-px-model patch: 1 = taken. */
+  taken?: { cols: number; rows: number; v: Uint8Array };
   /** Wall cells (`wallGrid` px, rows 0..floorY) whose depth is clearly nearer than the wall: something stands there. */
   wallBusy?: Uint8Array;
   wallGrid?: number;
@@ -200,8 +203,84 @@ export async function depthMap(room: Buffer, W: number, H: number): Promise<Floa
   }
 }
 
+/**
+ * What stands in the room already. The depth map misses thin and low things (chair legs, a bin, a bag), so every patch
+ * of the picture is compared with patches that are certainly floor and certainly plain wall (DINOv2 features): below
+ * the floor line, what looks like neither is an object, and what continues upwards from it belongs to it. Side walls and
+ * objects are taken out of `floorMask`; sun and glare on the floor stay floor (flat, and nothing rises from them).
+ */
+async function measureTaken(room: Buffer, depth: Float32Array | null, W: number, H: number, fy: number, floorMask: Uint8Array): Promise<RoomGeometry["taken"]> {
+  if (!denseFeaturesReady() || !depth) return undefined;
+  const f = await denseFeatures(room, W >= H ? 5 : Math.max(2, Math.round((5 * W) / H)), W >= H ? Math.max(2, Math.round((5 * H) / W)) : 5);
+  const { cols, rows } = f, n = cols * rows, pw = W / cols, ph = H / rows, first = Math.ceil(fy / ph);
+  const px = (i: number) => Math.min(W - 1, Math.round(((i % cols) + 0.5) * pw)), py = (i: number) => Math.min(H - 1, Math.round((Math.floor(i / cols) + 0.5) * ph));
+  const detail = await measureWallDetail(room, W, H, fy), dcols = Math.ceil(W / DETAIL_CELL);
+  const thin = (a: number[], max: number) => { const k = Math.max(1, a.length / max); return Array.from({ length: Math.min(a.length, max) }, (_, i) => a[Math.floor(i * k)]!); };
+  const near: number[] = [], walls: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = px(i), y = py(i), q = i % cols;
+    if (y > fy + (H - fy) * 0.45 && q > cols * 0.12 && q < cols * 0.88 && floorMask[y * W + x]) near.push(i);
+    if (y < fy - 10 && y > fy * 0.25 && (detail[Math.floor(y / DETAIL_CELL) * dcols + Math.floor(x / DETAIL_CELL)] ?? 100) < 8) walls.push(i);
+  }
+  if (near.length < 30) return undefined;
+  // The most typical 60 % of the near floor: a rug's edge or a foot in front must not count as floor.
+  const some = thin(near, 220);
+  const floors = some.map((i) => { const s = some.map((j) => patchCos(f, i, f, j)).sort((a, b) => b - a); return { i, t: s[s.length >> 1]! }; }).sort((a, b) => b.t - a.t).slice(0, Math.ceil(some.length * 0.6)).map((x) => x.i);
+  const like = (i: number, set: number[]) => { const s = set.map((j) => patchCos(f, i, f, j)).sort((a, b) => b - a); return s.length > 9 ? (s[1]! + s[3]! + s[5]!) / 3 : 0; };
+  const wallSet = thin(walls, 160);
+  const FLOOR = 1, WALL = 2, OBJECT = 3;
+  const cls = new Uint8Array(n);
+  for (let i = 0; i < n; i++) cls[i] = i < first * cols ? (like(i, wallSet) < 0.45 ? OBJECT : WALL) : like(i, floors) >= 0.45 ? FLOOR : like(i, wallSet) > 0.5 ? WALL : OBJECT;
+  // Depth of the floor in every row, to tell an object from a patch of sun.
+  const rowDepth = Array.from({ length: rows }, (_, r) => { const v: number[] = []; for (let q = 0; q < cols; q++) if (r >= first && cls[r * cols + q] === FLOOR) v.push(depth[py(r * cols + q) * W + px(r * cols + q)]!); return v.length > 4 ? v.sort((a, b) => a - b)[v.length >> 1]! : NaN; });
+  const flood = (from: number[], kind: number, ok: (i: number) => boolean, seen: Uint8Array) => {
+    const part: number[] = [], st = from.filter((i) => !seen[i]);
+    for (const i of st) seen[i] = 1;
+    while (st.length) {
+      const i = st.pop()!, q = i % cols;
+      part.push(i);
+      for (const j of [q > 0 ? i - 1 : -1, q < cols - 1 ? i + 1 : -1, i - cols, i + cols]) if (j >= 0 && j < n && !seen[j] && cls[j] === kind && ok(j)) { seen[j] = 1; st.push(j); }
+    }
+    return part;
+  };
+  const v = new Uint8Array(n), seen = new Uint8Array(n), up = new Uint8Array(n), notFloor: number[] = [];
+  const below = (i: number) => i >= first * cols;
+  for (let i = first * cols; i < n; i++) {
+    if (seen[i] || cls[i] === FLOOR) continue;
+    const part = flood([i], cls[i]!, below, seen);
+    const joins = part.filter((j) => j < (first + 1) * cols).map((j) => j - cols);
+    if (cls[i] === WALL) { if (part.length >= 6 && (joins.some((j) => cls[j] === WALL) || part.some((j) => j % cols === 0 || j % cols === cols - 1))) notFloor.push(...part); continue; }
+    if (part.length < 6) continue;
+    const dev = part.map((j) => depth[py(j) * W + px(j)]! - rowDepth[Math.floor(j / cols)]!).filter((d) => !Number.isNaN(d)).sort((a, b) => a - b), rises = dev.length ? dev[dev.length >> 1]! : 0;
+    const above = flood(joins.filter((j) => cls[j] === OBJECT), OBJECT, (j) => !below(j), up);
+    if (rises < 0.03 && above.length < 4) continue;
+    notFloor.push(...part);
+    for (const j of part) v[j] = 1;
+    for (const j of above) v[j] = 1;
+  }
+  for (const i of notFloor) {
+    const x0 = Math.floor((i % cols) * pw), y0 = Math.max(fy, Math.floor(Math.floor(i / cols) * ph));
+    for (let y = y0; y < Math.min(H, Math.ceil((Math.floor(i / cols) + 1) * ph)); y++) for (let x = x0; x < Math.min(W, Math.ceil(x0 + pw)); x++) floorMask[y * W + x] = 0;
+  }
+  return { cols, rows, v };
+}
+
+/** Share of a rectangle that would hide things standing in the room (windows and doors have their own rules). */
+export function takenShare(g: Pick<RoomGeometry, "W" | "H" | "taken" | "windows" | "openings">, r: { x: number; y: number; w: number; h: number }): number {
+  const t = g.taken;
+  if (!t || r.w <= 0 || r.h <= 0) return 0;
+  const pw = g.W / t.cols, ph = g.H / t.rows, clear = [...(g.windows ?? []), ...(g.openings ?? [])];
+  let hit = 0, all = 0;
+  for (let gy = Math.max(0, Math.floor(r.y / ph)); gy < Math.min(t.rows, Math.ceil((r.y + r.h) / ph)); gy++) for (let gx = Math.max(0, Math.floor(r.x / pw)); gx < Math.min(t.cols, Math.ceil((r.x + r.w) / pw)); gx++) {
+    const x = (gx + 0.5) * pw, y = (gy + 0.5) * ph;
+    all++;
+    if (t.v[gy * t.cols + gx] && !clear.some((o) => x > o.x - o.w * 0.1 && x < o.x + o.w * 1.1 && y > o.y)) hit++;
+  }
+  return all ? hit / all : 0;
+}
+
 /** Bump when the analysis changes: cached results from an older analysis are then recomputed. */
-const GEOMETRY_VERSION = 3;
+const GEOMETRY_VERSION = 4;
 
 /**
  * Room analysis, cached per room photo + render size (storage/room-analysis). The same photo always gives the same
@@ -322,8 +401,8 @@ async function analyzeRoomCached(roomJpeg: Buffer, size: { width: number; height
   const file = join(dir, `${key}.json`);
   if (existsSync(file)) {
     try {
-      const j = JSON.parse(await readFile(file, "utf8")) as RoomGeometry & { floorMask: string; wallBusy?: string };
-      return { ...j, floorMask: new Uint8Array(Buffer.from(j.floorMask, "base64")), wallBusy: j.wallBusy ? new Uint8Array(Buffer.from(j.wallBusy, "base64")) : undefined };
+      const j = JSON.parse(await readFile(file, "utf8")) as Omit<RoomGeometry, "taken"> & { floorMask: string; wallBusy?: string; taken?: { cols: number; rows: number; v: string } };
+      return { ...j, floorMask: new Uint8Array(Buffer.from(j.floorMask, "base64")), wallBusy: j.wallBusy ? new Uint8Array(Buffer.from(j.wallBusy, "base64")) : undefined, taken: j.taken ? { ...j.taken, v: new Uint8Array(Buffer.from(j.taken.v, "base64")) } : undefined };
     } catch {
       /* unreadable cache entry: recompute */
     }
@@ -332,7 +411,7 @@ async function analyzeRoomCached(roomJpeg: Buffer, size: { width: number; height
   // Results that relied on a missing model are not cached, so they are recomputed once the model is available.
   if (!g.warnings.some((w) => /unavailable/.test(w))) {
     mkdirSync(dir, { recursive: true });
-    await writeFile(file, JSON.stringify({ ...g, floorMask: Buffer.from(g.floorMask).toString("base64"), wallBusy: g.wallBusy ? Buffer.from(g.wallBusy).toString("base64") : undefined }));
+    await writeFile(file, JSON.stringify({ ...g, floorMask: Buffer.from(g.floorMask).toString("base64"), wallBusy: g.wallBusy ? Buffer.from(g.wallBusy).toString("base64") : undefined, taken: g.taken ? { ...g.taken, v: Buffer.from(g.taken.v).toString("base64") } : undefined }));
   }
   return g;
 }
@@ -548,6 +627,7 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
   for (const o of obstacles) if (!/door|window/.test(o.label) && o.y + o.h > fy) {
     for (let y = Math.max(fy, Math.round(o.y)); y < Math.min(H, Math.round(o.y + o.h)); y++) for (let x = Math.max(0, Math.round(o.x)); x < Math.min(W, Math.round(o.x + o.w)); x++) floorMask[y * W + x] = 0;
   }
+  const taken = await measureTaken(room, depth, W, H, fy, floorMask).catch(() => undefined);
   const floorRows: RoomGeometry["floorRows"] = [];
   for (let y = fy; y < H; y++) {
     let xl = -1, xr = -1;
@@ -583,7 +663,7 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
   // --- 4. Sanity: back-wall width must be a plausible room width ---
   const geom: RoomGeometry = {
     W, H, floorY: fy, ceilingY: cy, horizonY: yh, cameraHeightCm: cameraH, ceilingHeightCm: CEILING_CM, focalPx, cameraSource,
-    floorMask, floorRows, obstacles, wallBusy, wallGrid: wallBusy ? WG : undefined, backWallWidthCm: 0, nearZ: 0, wallZ: 0, confidence: 0, method: methods.join("; "), warnings,
+    floorMask, floorRows, obstacles, taken, wallBusy, wallGrid: wallBusy ? WG : undefined, backWallWidthCm: 0, nearZ: 0, wallZ: 0, confidence: 0, method: methods.join("; "), warnings,
   };
   const wallRow = floorRows.find((r) => r.y >= fy + 2 && r.xr > r.xl) ?? { xl: 0, xr: W - 1, y: fy };
   const sane = backWallWidth({ rowPx: wallRow.xr - wallRow.xl, W, cameraHeightCm: geom.cameraHeightCm, floorY: fy, horizonY: yh });

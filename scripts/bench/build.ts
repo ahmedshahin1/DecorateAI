@@ -27,6 +27,8 @@ export const SETS: Record<string, [string, string, number][]> = {
   P1: [["Nero Side Table", "", 1]],
   P3: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Torché Lamp", "", 1]],
   P5: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Torché Lamp", "", 1], ["Seashell Pendant", "", 1], ["Conno Planter Pot", "", 1]],
+  /** a room that is already furnished */
+  F3: [["Nero Side Table", "", 1], ["Conno Planter Pot", "", 1], ["Seashell Pendant", "", 1]],
   P5Q: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 2], ["Orvix Planter Pot", "", 2], ["Weavora Pendant light", "", 1]],
   P8: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Tiba Side Table", "", 1], ["Torché Lamp", "", 1], ["Seashell Pendant", "", 1], ["Conno Planter Pot", "", 1], ["Hummingbird Planter Pot", "", 1], ["Arvella Mirror", "", 1]],
 };
