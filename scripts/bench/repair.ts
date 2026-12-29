@@ -5,28 +5,36 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { applyLocalEdit, buildGuidedPrompt, NEEDS_REPAIR, repairEdit, type LocalEdit } from "@/server/ai/guided-render";
+import { applyLocalEdit, buildGuidedPrompt, NEEDS_REPAIR, repairEdit, withoutExtras, scoreOf, type LocalEdit } from "@/server/ai/guided-render";
 import { colourWord } from "@/server/ai/colour-words";
 import { verifyRender } from "@/server/ai/verify-render";
 import { loadInstances } from "./case";
 const arg = (k: string, d = "") => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1]! : d; };
 const d = resolve(arg("dir"), arg("case")), file = arg("file"), jobsFile = arg("jobs");
 const { c, instances } = await loadInstances(d);
-const W = c.size.width, H = c.size.height, guide = readFileSync(join(d, "guide.jpg")), image = await sharp(join(d, file)).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
-const restore = (j: { crop: LocalEdit["crop"]; areas: LocalEdit["areas"]; keep: string | null }): LocalEdit => ({ input: Buffer.alloc(0), crop: j.crop, areas: j.areas, keep: j.keep ? Buffer.from(j.keep, "base64") : null });
+const W = c.size.width, H = c.size.height, guide = readFileSync(join(d, "guide.jpg")), original = await sharp(join(d, file)).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
+const room = await sharp(join(d, "room.jpg")).resize(W, H, { fit: "fill" }).jpeg({ quality: 94 }).toBuffer();
+const check = (result: Buffer) => verifyRender({ room, guide, result, width: W, height: H, instances });
+/** Like the app: objects nobody asked for are replaced by the client's room before (and after) the AI correction. */
+const clean = async (img: Buffer) => { const v = await check(img), c = v.extras.length ? await withoutExtras(img, room, v, instances, W, H) : null, nv = c && await check(c); return nv && scoreOf(nv) > scoreOf(v) ? { image: c!, v: nv, cleaned: true } : { image: img, v, cleaned: false }; };
+const { image, v, cleaned } = await clean(original);
 const answer = join(d, file.replace("out-", "repair-answer-")), saved = join(d, file.replace("out-", "repair-").replace(".jpg", ".json"));
+const bad = v.instances.some((i) => NEEDS_REPAIR.has(i.verdict));
+if (cleaned) console.log("removed an object nobody asked for, without AI");
+if (!bad) { if (cleaned) writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), image); console.log("nothing to repair"); process.exit(0); }
+const e = await repairEdit(image, guide, instances, v, W, H, room);
 if (existsSync(answer)) {
   // second call, after the model ran: put the answer back into the picture
-  writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), await applyLocalEdit(image, readFileSync(answer), restore(JSON.parse(readFileSync(saved, "utf8"))), W, H));
+  const saw = JSON.parse(readFileSync(saved, "utf8")) as Pick<LocalEdit, "crop" | "areas">;
+  if (JSON.stringify([saw.crop, saw.areas]) !== JSON.stringify([e.crop, e.areas])) console.log("note: the area is not the one the model saw; the saved one is used");
+  const done = await clean(await applyLocalEdit(image, readFileSync(answer), { ...e, crop: saw.crop, areas: saw.areas }, W, H));
+  writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), done.image);
   console.log("applied");
   process.exit(0);
 }
-const v = await verifyRender({ room: readFileSync(join(d, "room.jpg")), guide, result: image, width: W, height: H, instances });
-if (!v.instances.some((i) => NEEDS_REPAIR.has(i.verdict))) { console.log("nothing to repair"); process.exit(0); }
-const e = await repairEdit(image, guide, instances, v, W, H);
 const input = join(d, file.replace("out-", "repair-in-"));
 writeFileSync(input, e.input);
-writeFileSync(saved, JSON.stringify({ crop: e.crop, areas: e.areas, keep: e.keep?.toString("base64") ?? null }));
+writeFileSync(saved, JSON.stringify({ crop: e.crop, areas: e.areas }));
 const products = await Promise.all(e.keys.map(async (key) => { const p = c.products.find((x: { key: string }) => x.key === key); return { key, name: p.name, role: p.role, quantity: p.quantity, reference: Buffer.alloc(0), drawn: true, colour: await colourWord(readFileSync(join(d, `cut-${key}.png`))) }; }));
 const local = e.instances.map((i) => ({ ...i, rect: { ...i.rect, x: ((i.rect.x - e.crop.x) * W) / e.crop.w, w: (i.rect.w * W) / e.crop.w } }));
 const prompt = buildGuidedPrompt({ products, instances: local, width: W, references: e.keys.slice(0, 5), repair: true });

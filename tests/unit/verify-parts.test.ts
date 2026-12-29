@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { LIMITS, outlineScale, wrongPart } from "@/server/ai/verify-render";
+import { LIMITS, objectInLight, outlineScale, wrongPart } from "@/server/ai/verify-render";
 
 // A 100×100 picture of a product: a top (upper third), a dark body, and a lighter strip on its left side.
 const W = 100, H = 100, rect = { x: 0, y: 0, w: W, h: H };
@@ -47,5 +47,26 @@ describe("width of a hanging lamp in front of a window frame", () => {
   });
   it("still finds a lamp that is drawn far too large", async () => {
     expect((await measure(70, 1))!.scale).toBeGreaterThan(LIMITS.tooBig);
+  });
+});
+
+describe("a small object inside a patch of light", () => {
+  const g = { cols: 12, rows: 12 }, side = 12 * 12, all = Array.from({ length: 144 }, (_, i) => i);
+  const wall = (colour: (x: number, y: number) => [number, number, number]) => {
+    const b = Buffer.alloc(side * side * 3);
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) b.set(colour(x, y), (y * side + x) * 3);
+    return b;
+  };
+  const glow = (x: number, y: number) => 215 + 30 * Math.exp(-((x - 72) ** 2 + (y - 72) ** 2) / 1500);
+  const plain = wall(() => [215, 213, 208]);
+  it("finds a lamp nobody asked for in its own glow", () => {
+    const hit = objectInLight(plain, wall((x, y) => (x > 56 && x < 90 && y > 62 && y < 84 ? [190, 160, 130] : [glow(x, y), glow(x, y) - 3, glow(x, y) - 14])), all, g);
+    expect(hit.length).toBeGreaterThanOrEqual(LIMITS.newEdgePatches);
+  });
+  it("accepts plain light, a soft shadow, and edges that the room had before", () => {
+    expect(objectInLight(plain, wall((x, y) => [glow(x, y), glow(x, y) - 3, glow(x, y) - 20]), all, g)).toEqual([]);
+    expect(objectInLight(plain, wall((x, y) => { const v = 215 - 90 * Math.exp(-((x - 72) ** 2 + (y - 72) ** 2) / 900); return [v, v, v - 5]; }), all, g)).toEqual([]);
+    const boards = (dim: number) => wall((x) => (Math.floor(x / 14) % 2 ? [170 * dim, 120 * dim, 80 * dim] : [120 * dim, 80 * dim, 50 * dim]));
+    expect(objectInLight(boards(1), boards(0.8), all, g)).toEqual([]);
   });
 });

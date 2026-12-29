@@ -145,9 +145,16 @@
 56. **The instruction names the colour of plain products** (2026-12-29): with products the benchmark had not seen before, one
     product's colour ran into another (a white table lamp became olive green like the wall lights). The colour is measured on the
     product photo ("white table lamp"); patterned pieces get no word, because one word would mislead. Same scenes and seed:
-    olive lamp → off-white, yellow terracotta shade → orange-terracotta, a brown one stayed brown. No scene became worse.
+    olive lamp → off-white, yellow terracotta shade → orange-terracotta, a brown one stayed brown. In one of the four scenes the new picture had an extra wall lamp nobody asked for (one seed, so it may be chance).
 57. **Very small or different-looking pieces are "please check", not "right"** (2026-12-29): two tiny wall lights with another shape
     passed with a likeness of 0.58 and 0.64. Below 0.70 the check now says it is not sure (right products: 0.71 and more, one
     tiny pendant 0.66). Below 0.55 it stays "wrong".
 58. **Eleven cut-outs were looked at again** (2026-12-29): ten had a piece of studio floor attached or a damaged rim and were made
     again; the Cube Chair was taken out, because its only photo shows a closed block and the AI drew an armchair from it.
+59. **Small objects inside a patch of light are found** (2026-12-29): an extra wall lamp with its own glow was counted as light on
+    the wall. The check now looks for sharp new edges inside such a patch where the room was plain. On 41 pictures this found the
+    lamp and gave no new false alarm.
+60. **A correction changes only the piece** (2026-12-29): corrected lamps left visible boxes of another light, the rest of the old
+    lamp, or a floor shadow in the air. Now the light is matched along all four sides of the area, walls and floor inside it come
+    from the client's own photo, an old lamp that hangs beside its place is cleared as well, and a shadow below a hanging lamp is
+    removed. No extra AI call. The thin cord is kept (the first version of this rule erased it).

@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { applyLocalEdit, localEdit, withoutExtras } from "@/server/ai/guided-render";
+import type { RenderVerification, VerifyInstance } from "@/server/ai/verify-render";
+
+const W = 400, H = 300;
+type Px = [number, number, number];
+const picture = (at: (x: number, y: number) => Px) => {
+  const b = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = at(x, y); for (let c = 0; c < 3; c++) b[(y * W + x) * 3 + c] = p[c]!; }
+  return sharp(b, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+};
+const wall = (x: number): Px => { const v = 170 + Math.round(x / 10); return [v, v, v]; }; // light falls off along the wall
+const box = (x: number, y: number, l: number, t: number, w: number, h: number) => x >= l && x < l + w && y >= t && y < t + h;
+const pixel = async (b: Buffer, x: number, y: number) => { const { data, info } = await sharp(b).removeAlpha().raw().toBuffer({ resolveWithObject: true }); return [...data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3)] as Px; };
+const off = (a: Px, b: Px) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
+
+const lamp = { x: 180, y: 120, w: 40, h: 30 };
+const room = await picture((x) => wall(x));
+const red: Px = [190, 60, 40];
+/** The model's answer covers the crop only, scaled to the full size. */
+const answerOf = (full: Buffer, crop: { x: number; y: number; w: number; h: number }) => sharp(full).extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h }).resize(W, H, { fit: "fill" }).png().toBuffer();
+
+describe("putting a correction back into the picture", () => {
+  it("keeps the client's wall, although the model changed its light", async () => {
+    const e = await localEdit(room, room, [{ rect: lamp, grow: 0.3 }], W, H, null, room);
+    const full = await picture((x, y) => (box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : (wall(x).map((v, c) => v + (x < 200 ? 3 : -3) + (c === 2 ? 2 : 0)) as Px)));
+    const out = await applyLocalEdit(room, await answerOf(full, e.crop), e, W, H);
+    expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12); // the piece is there
+    for (const x of [172, 228]) expect(off(await pixel(out, x, 135), wall(x))).toBeLessThanOrEqual(3);
+  });
+
+  it("a hanging lamp: the thin pale cord stays, a shadow in the air below it goes", async () => {
+    const e = await localEdit(room, room, [{ rect: lamp, grow: 0.8, hanging: true }], W, H, null, room);
+    const full = await picture((x, y) => box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : x >= 199 && x <= 200 && y < lamp.y ? [205, 205, 200] : box(x, y, 184, 158, 32, 10) ? [90, 90, 90] : wall(x));
+    const out = await applyLocalEdit(room, await answerOf(full, e.crop), e, W, H);
+    expect((await pixel(out, 200, 60))[0]).toBeGreaterThan(wall(200)[0] + 6);
+    expect(off(await pixel(out, 200, 162), wall(200))).toBeLessThan(10);
+    expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12);
+  });
+
+  it("an object nobody asked for is replaced by the client's room, unless it touches a piece", async () => {
+    const image = await picture((x, y) => (box(x, y, 60, 60, 30, 30) ? [20, 20, 20] : wall(x)));
+    const v = { extras: [{ rect: { x: 60, y: 60, w: 30, h: 30 } }] } as unknown as RenderVerification;
+    const at = (rect: typeof lamp) => [{ key: "a", index: 0, role: "pendant_light", rect }] as unknown as VerifyInstance[];
+    const out = await withoutExtras(image, room, v, at(lamp), W, H);
+    expect(off(await pixel(out!, 75, 75), wall(75))).toBeLessThanOrEqual(4);
+    expect(await withoutExtras(image, room, v, at({ x: 80, y: 60, w: 40, h: 40 }), W, H)).toBeNull();
+  });
+});

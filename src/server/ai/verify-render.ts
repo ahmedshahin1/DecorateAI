@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -207,6 +207,27 @@ export const isLighting = (l: Look, nextToProduct: boolean) =>
   (l.edge < LIMITS.shadowEdge && l.dAb < LIMITS.shadowColour) ||
   (l.dL <= -4 && l.dL >= -40 && l.dAb < LIMITS.shadowTint && l.edge < (nextToProduct ? LIMITS.shadowPattern : LIMITS.shadowPattern / 2));
 
+/**
+ * A small object inside a patch of light (a lamp nobody asked for, with its glow on the wall) is lost in the average of the whole
+ * patch. Light and shadow on a plain surface are soft: sharp new edges with another colour, where the room was plain, are an object.
+ */
+export function objectInLight(a: Buffer, b: Buffer, comp: number[], g: Grid): number[] {
+  const W = g.cols * C, L = (d: Buffer, k: number) => toLab(d[k * 3]!, d[k * 3 + 1]!, d[k * 3 + 2]!);
+  const log = (d: Buffer, k: number) => Math.log(L(d, k)[0] + 6);
+  const slope = (d: Buffer, k: number) => Math.hypot(log(d, k + 2) - log(d, k - 2), log(d, k + 2 * W) - log(d, k - 2 * W));
+  const at = (l: number[], f: number) => l.sort((m, n) => m - n)[Math.floor(l.length * f)] ?? 0;
+  const hit = comp.filter((i) => {
+    const x0 = (i % g.cols) * C, y0 = ((i / g.cols) | 0) * C, was: number[] = [], is: number[] = [], colour: number[] = [];
+    for (let y = y0 + 1; y < y0 + C - 1; y += 2) for (let x = x0 + 1; x < x0 + C - 1; x += 2) {
+      if (x < 2 || y < 2 || x > W - 3 || y > g.rows * C - 3) continue;
+      const k = y * W + x, p = L(a, k), q = L(b, k);
+      was.push(slope(a, k)); is.push(slope(b, k)); colour.push(Math.hypot(q[1] - p[1], q[2] - p[2]));
+    }
+    return at(was, 0.85) < 0.03 && at(is, 0.85) >= LIMITS.newEdge && at(colour, 0.5) >= LIMITS.newEdgeColour;
+  });
+  return hit.length >= LIMITS.newEdgePatches ? hit : [];
+}
+
 /** Groups of neighbouring flagged patches. */
 export function components(flag: Uint8Array, g: Grid): number[][] {
   const seen = new Uint8Array(flag.length), out: number[][] = [];
@@ -361,12 +382,19 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
   const lighting: ExtraObject[] = [];
   const found = components(flag, g).map((c) => ({ c, touching: c.filter((i) => beside[i]).length * 2 >= c.length }));
   const [pa, pb] = await Promise.all([lookPixels(o.room, g), lookPixels(o.result, g)]);
-  for (const { c, touching } of found.filter((x) => x.c.length >= (x.touching ? LIMITS.besideMinPatches : LIMITS.extraMinPatches))) {
+  const boxOf = (c: number[]) => {
     const xs = c.map((i) => i % g.cols), ys = c.map((i) => (i / g.cols) | 0);
     const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
+    return { x: Math.round(x0 * px), y: Math.round(y0 * py), w: Math.round((x1 - x0) * px), h: Math.round((y1 - y0) * py) };
+  };
+  // One patch more on every side: the edges are found, not the whole object.
+  const around = (c: number[]) => c.flatMap((i) => { const x = i % g.cols, y = (i / g.cols) | 0; return [Math.max(0, y - 1) * g.cols + Math.max(0, x - 1), Math.min(g.rows - 1, y + 1) * g.cols + Math.min(g.cols - 1, x + 1)]; });
+  for (const { c, touching } of found.filter((x) => x.c.length >= (x.touching ? LIMITS.besideMinPatches : LIMITS.extraMinPatches))) {
     const look = changeLook(pa, pb, c, g);
     const light = isLighting(look, touching);
-    (light ? lighting : extras).push({ rect: { x: Math.round(x0 * px), y: Math.round(y0 * py), w: Math.round((x1 - x0) * px), h: Math.round((y1 - y0) * py) }, area: c.length, look, note: light ? "light or shadow" : "something here is not in the plan" });
+    (light ? lighting : extras).push({ rect: boxOf(c), area: c.length, look, note: light ? "light or shadow" : "something here is not in the plan" });
+    const small = light ? objectInLight(pa, pb, c, g) : [];
+    if (small.length) extras.push({ rect: boxOf(around(small)), area: small.length, look: changeLook(pa, pb, small, g), note: "something here is not in the plan" });
   }
   const similarity = rn ? rs / rn : 1;
   o.debug?.({ simRoom, simGuide, near, lighting, grid: g });
