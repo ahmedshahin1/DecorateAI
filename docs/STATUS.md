@@ -21,7 +21,7 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 | AR for all products, several products at once, QR | NOT IMPLEMENTED | Phase 4 |
 | Optional 3-D render with local models | PARTIALLY WORKING (about half of the products pass the 3-D checks) | archive, update 13 |
 | Windows installer 0.3.0 | Older build: does not contain the work above; unsigned | archive, update 11 |
-| Demo zip (Node.js needed) | see `HANDOFF.md` for the date of the last build | |
+| Demo zip (Node.js needed) | VERIFIED WORKING on Linux up to the consent question (2026-12-29); the AI picture from this build was not tried (free quota used up) | unzipped, started, used like a client; last automatic Windows test: commit `6e8661e`, not this build |
 | Public website / hosting | BLOCKED: founder decision | |
 
 ## Known limits
