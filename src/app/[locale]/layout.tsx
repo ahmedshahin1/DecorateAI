@@ -25,10 +25,11 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   return (
     <html lang={locale} dir={dirOf(locale)} data-theme={theme}>
       <body className="min-h-screen">
-        <header className="border-b border-line bg-paper/90 backdrop-blur sticky top-0 z-30">
-          <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
+        <header className="border-b border-line bg-paper/90 backdrop-blur z-30 sm:sticky sm:top-0">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
             <Link href={`/${locale}`} className="font-display text-xl">{BRAND_NAME}</Link>
-            <nav className="flex flex-1 items-center gap-1 overflow-x-auto text-sm">
+            {/* Phones: the menu has its own row. */}
+            <nav className="order-last -mx-2 flex w-full items-center gap-1 overflow-x-auto text-sm sm:order-none sm:mx-0 sm:w-auto sm:flex-1">
               {user && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/projects`}>{t.nav.projects}</Link>}
               {user && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/account`}>{t.nav.account}</Link>}
               <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/catalog`}>{t.nav.catalog}</Link>
@@ -37,7 +38,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
               {user && process.env.DECORATE_DESKTOP === "1" && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/settings`} data-testid="nav-settings">{t.nav.settings}</Link>}
               {user?.is_platform_admin && <Link className="rounded px-2 py-1 hover:bg-line/50" href={`/${locale}/admin`}>{t.nav.admin}</Link>}
             </nav>
-            <Link href={`/${other}`} className="text-sm text-muted hover:text-ink" hrefLang={other} data-testid="lang-switch">{t.nav.language}</Link>
+            <Link href={`/${other}`} className="ms-auto text-sm text-muted hover:text-ink sm:ms-0" hrefLang={other} data-testid="lang-switch">{t.nav.language}</Link>
             {user ? (
               <form action={signOutAction}>
                 <input type="hidden" name="locale" value={locale} />

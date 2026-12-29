@@ -249,7 +249,7 @@ try {
     await page.click('button:has-text("Create and open")');
     await page.waitForURL(/\/rooms\//);
     await page.setInputFiles("[data-testid=upload-input]", fixture);
-    await page.getByTestId("design-image").waitFor({ timeout: 60_000 });
+    await page.getByTestId("design-image").waitFor({ state: "attached", timeout: 60_000 });
     await reveal("[data-testid=chat-input]");
     await fillIn("[data-testid=chat-input]", "Modern living room with a coffee table, a side table and a planter. Budget 150000 EGP");
     await page.click("[data-testid=chat-send]");

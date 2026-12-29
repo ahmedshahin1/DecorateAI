@@ -111,6 +111,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
       const res = await fetch(`/api/rooms/${roomId}/images`, { method: "POST", body: fd });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Upload failed");
       await refresh();
+      if (!cur) setTab("chat"); // small screens: the next step is to say what you want
     });
 
   const send = (text: string) =>
@@ -549,7 +550,7 @@ function Chat({ state, t, locale, busy, onSend, hasImage }: { state: RoomState; 
     <section className="panel flex h-[460px] flex-col">
       <h2 className="border-b border-line px-4 py-3 text-lg">{t.chat}</h2>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm" data-testid="messages">
-        {state.messages.length === 0 && <p className="text-muted">{t.start}</p>}
+        {state.messages.length === 0 && <p className="text-muted">{hasImage ? t.describe : t.start}</p>}
         {state.messages.map((m) => (
           <div key={m.id} className={m.role === "user" ? "ms-8 rounded-md bg-ink px-3 py-2 text-paper" : "me-8 whitespace-pre-line rounded-md bg-paper px-3 py-2"} dir="auto">{m.role === "user" ? m.content : shownText(m.content, locale)}</div>
         ))}

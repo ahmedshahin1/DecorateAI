@@ -7,6 +7,7 @@ import { catalogCurrencies, catalogStrict, priceView } from "@/server/services/c
 import { dict } from "@/lib/i18n";
 import { q } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
+import { roleName, wordName } from "@/lib/shown-text";
 import { getSetting } from "@/server/services/app-settings";
 
 export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string; material?: string; color?: string; min?: string; max?: string }> }) {
@@ -68,6 +69,7 @@ export default async function Catalog({ params, searchParams }: { params: Promis
   const importing = (await getSetting<{ state?: string } | null>("catalog_import", null))?.state === "running";
   const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...(material ? { material } : {}), ...(color ? { color } : {}), ...(sp.min ? { min: sp.min } : {}), ...(sp.max ? { max: sp.max } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
 
+  const ar = locale === "ar";
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -85,19 +87,19 @@ export default async function Catalog({ params, searchParams }: { params: Promis
           <input className="input w-64" name="q" defaultValue={text} placeholder={t.search} aria-label={t.search} />
           <select className="input w-44" name="role" defaultValue={role} aria-label={t.all}>
             <option value="">{t.all}</option>
-            {roles.map((r) => <option key={r.design_role} value={r.design_role}>{r.design_role.replace(/_/g, " ")} ({r.n})</option>)}
+            {roles.map((r) => <option key={r.design_role} value={r.design_role}>{roleName(r.design_role, locale)} ({r.n})</option>)}
           </select>
-          <select className="input w-36" name="material" defaultValue={material} aria-label="Material">
-            <option value="">Material</option>
-            {(facets[0]?.materials ?? []).map((m) => <option key={m}>{m}</option>)}
+          <select className="input w-36" name="material" defaultValue={material} aria-label={ar ? "الخامة" : "Material"}>
+            <option value="">{ar ? "الخامة" : "Material"}</option>
+            {(facets[0]?.materials ?? []).map((m) => <option key={m} value={m}>{wordName(m, locale)}</option>)}
           </select>
-          <select className="input w-32" name="color" defaultValue={color} aria-label="Colour">
-            <option value="">Colour</option>
-            {(facets[0]?.colors ?? []).map((m) => <option key={m}>{m}</option>)}
+          <select className="input w-32" name="color" defaultValue={color} aria-label={ar ? "اللون" : "Colour"}>
+            <option value="">{ar ? "اللون" : "Colour"}</option>
+            {(facets[0]?.colors ?? []).map((m) => <option key={m} value={m}>{wordName(m, locale)}</option>)}
           </select>
-          <input className="input w-24" name="min" inputMode="decimal" defaultValue={sp.min ?? ""} placeholder="min" aria-label="Min price" />
-          <input className="input w-24" name="max" inputMode="decimal" defaultValue={sp.max ?? ""} placeholder="max" aria-label="Max price" />
-          <select className="input w-24" name="cur" defaultValue={cur} aria-label="Currency">
+          <input className="input w-24" name="min" inputMode="decimal" defaultValue={sp.min ?? ""} placeholder={ar ? "من" : "min"} aria-label={ar ? "أقل سعر" : "Min price"} />
+          <input className="input w-24" name="max" inputMode="decimal" defaultValue={sp.max ?? ""} placeholder={ar ? "إلى" : "max"} aria-label={ar ? "أعلى سعر" : "Max price"} />
+          <select className="input w-24" name="cur" defaultValue={cur} aria-label={ar ? "العملة" : "Currency"}>
             {currencies.map((c) => <option key={c}>{c}</option>)}
           </select>
           <button className="btn btn-primary">{t.search}</button>

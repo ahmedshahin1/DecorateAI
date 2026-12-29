@@ -19,6 +19,8 @@ const WORD_AR: Record<string, string> = {
   "living room": "غرفة معيشة", bedroom: "غرفة نوم", bathroom: "حمام", kitchen: "مطبخ", "dining room": "غرفة سفرة", office: "مكتب", outdoor: "مساحة خارجية", entrance: "مدخل", other: "غرفة",
 };
 const words = (s: string) => s.split(", ").map((w) => WORD_AR[w] ?? w).join("، ");
+/** A colour, material, style or room word in the client's language. */
+export const wordName = (w: string, locale: string) => (locale === "ar" ? WORD_AR[w] ?? w : w);
 const role = (r: string) => roleName(r, "ar");
 type Rule = [RegExp, string | ((...m: string[]) => string)];
 const AR: Rule[] = [
