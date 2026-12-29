@@ -329,6 +329,15 @@ describe("windows and doors read from the photo (no model)", () => {
     const rect = (k: string) => plan.items.find((i) => i.key === k)!.instances[0]!.rect;
     for (const r of [WINDOW, DOOR, rect("lamp")]) expect(meet(rect("mirror"), r)).toBe(false);
   });
+  it("hangs a lamp beside a ceiling fan, not in front of it", async () => {
+    const g = await make(), all = [item("table", "coffee_table", 120, 70, 40), item("lamp", "pendant_light", 30, 30, 30)];
+    const plain = { ...g, windows: [], openings: [], wallDetail: new Uint8Array(g.wallDetail.length) }, cols = Math.ceil(W / 16);
+    const rect = (x: typeof plain) => planPlacement(x, all).items.find((i) => i.key === "lamp")!.instances[0]!.rect;
+    const before = rect(plain), fan = { x: before.x - 20, y: 0, w: before.w + 40, h: before.y + before.h + 20 };
+    const busy = plain.wallDetail.map((_, i) => (meet({ x: (i % cols) * 16, y: Math.floor(i / cols) * 16, w: 16, h: 16 }, fan) ? 100 : 0));
+    const after = rect({ ...plain, wallDetail: busy });
+    expect(Math.abs(after.x - before.x)).toBeGreaterThan(before.w * 0.8);
+  });
   it("leaves pinned pieces where they are and puts a replacement in the old spot", async () => {
     const g = await make();
     const first = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("side", "side_table", 40, 40, 45), item("pot", "planter", 50, 50, 60)]);

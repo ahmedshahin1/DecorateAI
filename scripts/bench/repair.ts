@@ -12,10 +12,11 @@ const arg = (k: string, d = "") => { const i = process.argv.indexOf(`--${k}`); r
 const d = resolve(arg("dir"), arg("case")), file = arg("file"), jobsFile = arg("jobs");
 const { c, instances } = await loadInstances(d);
 const W = c.size.width, H = c.size.height, guide = readFileSync(join(d, "guide.jpg")), image = await sharp(join(d, file)).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
+const restore = (j: { crop: LocalEdit["crop"]; areas: LocalEdit["areas"]; keep: string | null }): LocalEdit => ({ input: Buffer.alloc(0), crop: j.crop, areas: j.areas, keep: j.keep ? Buffer.from(j.keep, "base64") : null });
 const answer = join(d, file.replace("out-", "repair-answer-")), saved = join(d, file.replace("out-", "repair-").replace(".jpg", ".json"));
 if (existsSync(answer)) {
   // second call, after the model ran: put the answer back into the picture
-  writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), await applyLocalEdit(image, readFileSync(answer), JSON.parse(readFileSync(saved, "utf8")) as LocalEdit, W, H));
+  writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), await applyLocalEdit(image, readFileSync(answer), restore(JSON.parse(readFileSync(saved, "utf8"))), W, H));
   console.log("applied");
   process.exit(0);
 }
@@ -24,7 +25,7 @@ if (!v.instances.some((i) => NEEDS_REPAIR.has(i.verdict))) { console.log("nothin
 const e = await repairEdit(image, guide, instances, v, W, H);
 const input = join(d, file.replace("out-", "repair-in-"));
 writeFileSync(input, e.input);
-writeFileSync(saved, JSON.stringify({ crop: e.crop, areas: e.areas }));
+writeFileSync(saved, JSON.stringify({ crop: e.crop, areas: e.areas, keep: e.keep?.toString("base64") ?? null }));
 const products = e.keys.map((key) => { const p = c.products.find((x: { key: string }) => x.key === key); return { key, name: p.name, role: p.role, quantity: p.quantity, reference: Buffer.alloc(0), drawn: true }; });
 const local = e.instances.map((i) => ({ ...i, rect: { ...i.rect, x: ((i.rect.x - e.crop.x) * W) / e.crop.w, w: (i.rect.w * W) / e.crop.w } }));
 const prompt = buildGuidedPrompt({ products, instances: local, width: W, references: e.keys.slice(0, 5), repair: true });

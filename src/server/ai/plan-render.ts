@@ -168,7 +168,9 @@ export async function renderPlan(
       shadow.push(`<ellipse cx="${r.x + r.w / 2}" cy="${d.inst.baseY}" rx="${r.w * 0.45}" ry="${Math.max(2, r.w * 0.07)}" fill="black" fill-opacity="0.35"/>`);
     } else if (d.inst.mount === "wall") {
       // The shadow has the outline of the piece (a rectangle showed as a grey board behind round mirrors).
-      const alpha = await sharp(img).ensureAlpha().extractChannel(3).linear(0.3, 0).toBuffer();
+      // Two steps: in one pipeline sharp scales the colours, not the extracted alpha, and the shadow came out solid black.
+      const outline = await sharp(img).ensureAlpha().extractChannel(3).png().toBuffer();
+      const alpha = await sharp(outline).linear(0.3, 0).extractChannel(0).toBuffer();
       const dark = await sharp({ create: { width: Math.max(3, r.w), height: Math.max(3, r.h), channels: 3, background: "#000" } }).joinChannel(alpha).png().toBuffer();
       const pad = Math.max(4, Math.round(r.w / 14));
       const soft = await sharp(dark).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } }).blur(Math.max(1.5, r.w / 40)).png().toBuffer();

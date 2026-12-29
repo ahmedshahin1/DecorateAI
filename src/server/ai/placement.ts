@@ -313,7 +313,11 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           // A lamp hanging in front of a mirror hides both.
           pen += 25 * placed.filter((p) => p.inst.mount === "ceiling").reduce((m, p) => { const lamp = grown(p.inst.rect, 0.2); return Math.max(m, rectOverlap(inst.rect, lamp) / Math.max(1, lamp.w * lamp.h)); }, 0);
           if (placed.some((p) => p.inst.mount === "wall" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 60;
+          // Nor a floor lamp or a tall planter in front of it.
+          pen += 40 * placed.filter((p) => p.inst.mount === "floor").reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect) / Math.max(1, Math.min(inst.rect.w * inst.rect.h, p.inst.rect.w * p.inst.rect.h))), 0);
         }
+        // In front of plain wall, ceiling or a window a lamp reads well; in front of a fan, a fixture or a picture it gets lost.
+        if (inst.mount === "ceiling" && !(g.windows ?? []).some((o) => { const mid = inst.rect.x + inst.rect.w / 2; return mid > o.x && mid < o.x + o.w; })) pen += 40 * wallDetailShare(g, grown(inst.rect, 0.15));
         if (inst.mount === "ceiling" && placed.some((p) => p.inst.mount === "ceiling" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 40;
         // Out of frame: a selected product must be fully in the picture (a few % of slack for wide pieces).
         if (inst.rect.y < -g.H * 0.02 || inst.rect.x < -inst.rect.w * 0.04 || inst.rect.x + inst.rect.w > g.W + inst.rect.w * 0.04 || inst.rect.y + inst.rect.h > g.H + 2) pen += 120;
@@ -515,7 +519,8 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
       // (walking height). Never closer than 20 cm to the ceiling.
       const dining = tables.find((t) => t.role === "dining_table");
       const bottom = Math.min(g.ceilingHeightCm - 20 - c.h, role === "pendant_light" && dining ? Math.max(145, dining.h + 75) : 185);
-      for (const dz of [0, 30, -30]) out.push({ mount: "ceiling", X: anchor.X + k, Z: anchor.Z + dz, elev: bottom, zone: tables.length ? "above table" : "ceiling", pref: Math.abs(dz) / 15, orient: "front" });
+      // Over the group; a little to the side when a ceiling fan or a fixture is already there.
+      for (const dx of [0, 25, -25, 50, -50, 75, -75, 100, -100]) for (const dz of [0, 30, -30]) out.push({ mount: "ceiling", X: anchor.X + k + dx, Z: anchor.Z + dz, elev: bottom, zone: tables.length ? "above table" : "ceiling", pref: Math.abs(dz) / 15 + Math.abs(dx) / 15, orient: "front" });
       break;
     }
     case "decor":
