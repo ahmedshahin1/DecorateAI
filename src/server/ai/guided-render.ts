@@ -11,6 +11,7 @@
  * service's limit are still in the guide with their real pixels.
  *
  * Every picture is checked against the plan (verify-render.ts). Repairs, in order, at most `maxGenerations` AI calls:
+ *   0. a right piece in a slightly wrong colour gets the colour of its product photo (true-colours.ts, no AI call);
  *   1. unplanned objects are removed by restoring the client's own room pixels there (no AI call);
  *   2. missing, wrong or badly sized products are drawn into the picture again from the guide and only that part is
  *      re-rendered, zoomed in (localEdit); the rest of the picture keeps its pixels;
@@ -20,10 +21,11 @@
 import sharp from "sharp";
 import type { ImageProvider } from "./types";
 import type { Rect } from "./placement";
+import { trueColours } from "./true-colours";
 import { HANGING, toLab, verifyRender, type RenderVerification, type VerifyInstance } from "./verify-render";
 
 export type GuidedProduct = { key: string; name: string; role: string; quantity: number; /** product photo, JPEG */ reference: Buffer; /** false = only a staged photo exists: described, not drawn in the guide */ drawn: boolean; /** e.g. "110 cm wide, 42 cm tall" */ size?: string; /** the one colour of a plain product (colour-words.ts) */ colour?: string | null };
-export type GuidedAttempt = { step: "generate" | "repair" | "edit" | "remove" | "restore_room"; seed: number | null; ms: number; products: string[]; prompt?: string; verification: RenderVerification | null };
+export type GuidedAttempt = { step: "generate" | "repair" | "edit" | "remove" | "restore_room" | "true_colours"; seed: number | null; ms: number; products: string[]; prompt?: string; verification: RenderVerification | null };
 export type GuidedResult = { image: Buffer; verification: RenderVerification | null; attempts: GuidedAttempt[]; generations: number; provider: string; model: string };
 
 const ROLE_WORD: Record<string, string> = { pendant_light: "pendant light", side_table: "side table", coffee_table: "coffee table", dining_table: "dining table", floor_lamp: "floor lamp", wall_light: "wall light", table_lamp: "table lamp", wall_art: "wall art" };
@@ -77,6 +79,7 @@ const grow = (r: Rect, f: number, W: number, H: number): Rect => {
   const x = Math.max(0, Math.round(r.x - dx)), y = Math.max(0, Math.round(r.y - dy));
   return { x, y, w: Math.min(W, Math.round(r.x + r.w + dx)) - x, h: Math.min(H, Math.round(r.y + r.h + dy)) - y };
 };
+const clip = (r: Rect, W: number, H: number): Rect => { const x = Math.max(0, r.x), y = Math.max(0, r.y); return { x, y, w: Math.min(W, r.x + r.w) - x, h: Math.min(H, r.y + r.h) - y }; };
 const hits = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /** Higher is better: right products first, then no unplanned objects; a lost room is worst. */
@@ -99,7 +102,9 @@ function editAreas(rects: EditArea[], W: number, H: number): Rect[] {
 }
 /** One zoomed part of the picture: `crop` in the picture, `at` on the sheet the model gets, `areas` = what is taken from it. */
 export type Tile = { crop: Rect; at: Rect; areas: Rect[] };
-export type LocalEdit = { /** what the model gets, W × H: a zoomed part of the picture with the planned products drawn in, or two parts next to each other */ input: Buffer; tiles: Tile[]; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[]; /** silhouettes of finished pieces inside the areas: their pixels stay too */ keep?: Buffer | null; /** the client's empty room: walls and floor inside the areas come from it */ room?: Buffer; /** silhouettes of the pieces that are drawn again */ solid?: Buffer | null; /** hanging lamps: a shadow in the air right below is a mistake of the model, and the thin cord above is always kept */ above?: Rect[]; hanging?: { air: Rect; cord: Rect; /** other pieces drawn again there */ pieces: Rect[] }[] };
+/** Finished pieces as they are really drawn (they can be a little larger than planned), and where the pieces to clear are. */
+export type Stays = { pieces: Rect[]; cleared: Rect[] };
+export type LocalEdit = { /** what the model gets, W × H: a zoomed part of the picture with the planned products drawn in, or two parts next to each other */ input: Buffer; tiles: Tile[]; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[]; /** silhouettes of finished pieces inside the areas: their pixels stay too */ keep?: Buffer | null; /** the client's empty room: walls and floor inside the areas come from it */ room?: Buffer; /** silhouettes of the pieces that are drawn again */ solid?: Buffer | null; stays?: Stays; /** hanging lamps: a shadow in the air right below is a mistake of the model, and the thin cord above is always kept */ above?: Rect[]; hanging?: { lamp: Rect; air: Rect; cord: Rect; /** other pieces drawn again there */ pieces: Rect[] }[] };
 /** Silhouettes of the pieces that are not `changed`, as seen in the picture (a changed piece standing in front covers them). `instances` go from far to near. */
 async function keepMask(instances: VerifyInstance[], changed: Set<string>, W: number, H: number): Promise<Buffer | null> {
   const mask = Buffer.alloc(W * H);
@@ -177,19 +182,20 @@ export function onSheet(tiles: Tile[], instances: VerifyInstance[]): VerifyInsta
  * The rest of the picture is not sent through the model, so it cannot change. Zooming also keeps small lamps at their real
  * size: at full view the model draws them up to twice as large.
  */
-export async function localEdit(image: Buffer, guide: Buffer, rects: EditArea[], W: number, H: number, keep: Buffer | null = null, room?: Buffer, solid: Buffer | null = null): Promise<LocalEdit> {
+export async function localEdit(image: Buffer, guide: Buffer, rects: EditArea[], W: number, H: number, keep: Buffer | null = null, room?: Buffer, solid: Buffer | null = null, pieces: Rect[] = []): Promise<LocalEdit> {
   const areas = editAreas(rects, W, H);
-  const hanging = rects.filter((r) => r.hanging).map(({ rect: q }) => { const y = Math.round(q.y + q.h * 1.15), half = Math.max(8, Math.round(q.w * 0.15)); return { pieces: areas.filter((_, n) => !rects[n]!.hanging), air: { x: q.x - q.w, y, w: q.w * 3, h: q.h }, cord: { x: Math.round(q.x + q.w / 2) - half, y: 0, w: half * 2, h: Math.round(q.y + q.h * 0.2) } }; });
+  const hanging = rects.filter((r) => r.hanging).map(({ rect: q }) => { const y = Math.round(q.y + q.h * 1.15), half = Math.max(8, Math.round(q.w * 0.15)); return { pieces: areas.filter((_, n) => !rects[n]!.hanging), lamp: q, air: { x: q.x - q.w, y, w: q.w * 3, h: q.h }, cord: { x: Math.round(q.x + q.w / 2) - half, y: 0, w: half * 2, h: Math.round(q.y + q.h * 0.2) } }; });
   // Right above a wall light: the model sometimes draws a cord there.
   const above = rects.flatMap((r, n) => (!r.onWall || r.rect.y <= areas[n]!.y ? [] : [{ x: r.rect.x, y: areas[n]!.y, w: r.rect.w, h: r.rect.y - areas[n]!.y }]));
-  const base = room ? await emptied(image, room, areas, W, H, keep) : image;
+  const stays = { pieces, cleared: rects.flatMap((r) => [r.rect, ...(r.old ? [r.old] : [])]) };
+  const base = room ? await emptied(image, room, areas, W, H, keep, stays) : image;
   let flat = await matchLight(base, guide, areas, W, H);
   if (room) flat = await onlyChanges(flat, base, { solid, areas, hanging, above }, W, H);
   const drawn = await putBack(await blendRegions(base, flat, areas, W, H), image, keep, W, H);
   const tiles = tilesFor(areas, W, H);
   const parts = await Promise.all(tiles.map(async ({ crop: c, at }) => ({ left: at.x, top: at.y, input: await sharp(drawn).extract({ left: c.x, top: c.y, width: c.w, height: c.h }).resize(at.w, at.h, { fit: "fill", kernel: "lanczos3" }).png().toBuffer() })));
   const input = await sharp({ create: { width: W, height: H, channels: 3, background: "#fff" } }).composite(parts).jpeg({ quality: 95 }).toBuffer();
-  return { input, tiles, areas, keep, room, solid, hanging, above };
+  return { input, tiles, areas, keep, room, solid, hanging, above, stays };
 }
 /**
  * The finished picture has its own light; the plan, the room photo or the model's answer is brought to it area by area. Light
@@ -204,21 +210,22 @@ async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number,
     const b = Math.min(band, r.w >> 1, r.h >> 1), common: number[] = [];
     // One value per 8 px along a side; objects that cross the border are taken out by medians and by the limits below. Leaves
     // behind a window are drawn anew, so their pixels say nothing about the light: only places where the ratio is even count.
+    // (All three colours are judged together: a side measured for red only would tint the wall.)
+    const all: number[][] = [[], [], []], even: number[][] = [[], [], []];
+    const side = (len: number, at: (along: number, deep: number) => [number, number]) => Array.from({ length: Math.max(1, Math.ceil(len / step)) }, (_, k): number[] | null => {
+      const l: number[][] = [[], [], []];
+      for (let u = k * step; u < Math.min(len, (k + 1) * step); u += 2) for (let v = 0; v < b; v += 2) { const [x, y] = at(u, v), i = (y * W + x) * 3; l.forEach((q, c) => q.push((a[i + c]! + 8) / (g[i + c]! + 8))); }
+      l.forEach((q, c) => all[c]!.push(...q));
+      const mid = l.map((q) => median(q) ?? 1);
+      if (l.some((q, c) => (median(q.map((v) => Math.abs(v - mid[c]!))) ?? 0) / mid[c]! > 0.04)) return null;
+      l.forEach((q, c) => even[c]!.push(...q));
+      return mid;
+    });
+    const sides = [side(r.w, (u, v) => [r.x + u, r.y + v]), side(r.w, (u, v) => [r.x + u, r.y + r.h - 1 - v]), side(r.h, (u, v) => [r.x + v, r.y + u]), side(r.h, (u, v) => [r.x + r.w - 1 - v, r.y + u])];
     const perChannel = [0, 1, 2].map((c) => {
-      const all: number[] = [], even: number[] = [];
-      const side = (len: number, at: (along: number, deep: number) => [number, number]) => Array.from({ length: Math.max(1, Math.ceil(len / step)) }, (_, k) => {
-        const l: number[] = [];
-        for (let u = k * step; u < Math.min(len, (k + 1) * step); u += 2) for (let v = 0; v < b; v += 2) { const [x, y] = at(u, v), i = (y * W + x) * 3 + c; l.push((a[i]! + 8) / (g[i]! + 8)); }
-        all.push(...l);
-        const m = median(l) ?? 1, spread = (median(l.map((q) => Math.abs(q - m))) ?? 0) / m;
-        if (spread > 0.04) return NaN;
-        even.push(...l);
-        return m;
-      });
-      const sides = [side(r.w, (u, v) => [r.x + u, r.y + v]), side(r.w, (u, v) => [r.x + u, r.y + r.h - 1 - v]), side(r.h, (u, v) => [r.x + v, r.y + u]), side(r.h, (u, v) => [r.x + r.w - 1 - v, r.y + u])];
-      common[c] = Math.min(1.5, Math.max(0.6, median(even.length >= 60 ? even : all) ?? 1));
+      common[c] = Math.min(1.5, Math.max(0.6, median(even[c]!.length >= 60 ? even[c]! : all[c]!) ?? 1));
       return sides.map((l) => {
-        const calm = l.map((_, k) => (median(l.slice(Math.max(0, k - 3), k + 4).filter((v) => !Number.isNaN(v))) ?? common[c]!) / common[c]!);
+        const calm = l.map((_, k) => (median(l.slice(Math.max(0, k - 3), k + 4).flatMap((v) => (v ? [v[c]!] : []))) ?? common[c]!) / common[c]!);
         return calm.map((_, k) => { const w = calm.slice(Math.max(0, k - 2), k + 3); return w.reduce((m, v) => m + v, 0) / w.length; });
       });
     });
@@ -254,29 +261,43 @@ async function distance(a: Buffer, b: Buffer, areas: Rect[], W: number, H: numbe
 /**
  * The picture without the objects inside `areas`, their shadows and reflections: the client's room where something stands now,
  * the picture's own pixels everywhere else (so no edge can be seen). A shadow is followed out of the area while it is connected.
- * `keep` = silhouettes of pieces that stay; the floor right beside them keeps their own shadow.
+ * `keep` = silhouettes of pieces that stay; the floor right beside them keeps their own shadow. `stays` = the same pieces as
+ * they were really drawn: nothing there is touched, except where the cleared piece itself stood.
  */
-async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H: number, keep?: Buffer | null): Promise<Buffer> {
+async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H: number, keep?: Buffer | null, stays?: Stays): Promise<Buffer> {
   const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
-  const stays = keep ? await sharp(keep, { raw: { width: W, height: H, channels: 1 } }).blur(6).raw().toBuffer({ resolveWithObject: true }) : null;
+  const near = keep ? await sharp(keep, { raw: { width: W, height: H, channels: 1 } }).blur(6).raw().toBuffer({ resolveWithObject: true }) : null;
   const out = await raw(image);
   for (const r of areas) {
     const big = grow(r, 0.4, W, H), here = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
     const c = await raw(await matchLight(here, room, [big], W, H, 1.1)), d = await distance(out, c, [big], W, H);
     const inside = (x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-    const other = (i: number, x: number, y: number) => !inside(x, y) && !!stays && stays.data[i * stays.info.channels]! > 8;
+    const at = (z: Rect, x: number, y: number) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
+    // A piece that stays: clearly different from the room, not only another light on the floor beside it. Soft edge.
+    const own = Buffer.alloc(W * H);
+    for (const z of stays?.pieces ?? []) for (let y = z.y; y < z.y + z.h; y++) for (let x = z.x; x < z.x + z.w; x++) if (at(big, x, y) && d(y * W + x) > 12 && !stays!.cleared.some((q) => at(q, x, y))) own[y * W + x] = 255;
+    const { data: ownSoft, info: ownInfo } = await sharp(own, { raw: { width: W, height: H, channels: 1 } }).blur(2.5).raw().toBuffer({ resolveWithObject: true });
+    const finished = (x: number, y: number) => own[y * W + x]! > 0;
+    // Shadows of two pieces can touch: each part belongs to the nearer piece, with a soft transition between them.
+    const gap = (l: Rect[], x: number, y: number) => l.reduce((m, z) => Math.min(m, Math.hypot(Math.max(0, z.x - x, x - z.x - z.w), Math.max(0, z.y - y, y - z.y - z.h))), Infinity);
+    const share = (x: number, y: number) => { if (!stays?.pieces.length) return 1; const c0 = gap(stays.cleared, x, y); return c0 === 0 ? 1 : smooth(gap(stays.pieces, x, y) - c0, -4, 14); };
+    const other = (i: number, x: number, y: number) => finished(x, y) || (!inside(x, y) && !!near && near.data[i * near.info.channels]! > 8);
+    // A shiny floor differs from the room photo everywhere: there only what differs clearly more is a shadow.
+    const around: number[] = [];
+    for (let y = big.y; y < big.y + big.h; y += 3) for (let x = big.x; x < big.x + big.w; x += 3) if (!inside(x, y) && y >= r.y + r.h / 2 && !finished(x, y)) around.push(d(y * W + x));
+    const follow = Math.max(2.5, 1.8 * (around.sort((p, q) => p - q)[around.length >> 1] ?? 0));
     const mark = Buffer.alloc(W * H), queue: number[] = [];
     for (let y = r.y; y < r.y + r.h; y++) {
       let from = -1, to = -1;
-      for (let x = r.x; x < r.x + r.w; x++) if (d(y * W + x) > 3) { if (from < 0) from = x; to = x; queue.push(y * W + x); }
+      for (let x = r.x; x < r.x + r.w; x++) if (d(y * W + x) > 3 && !finished(x, y)) { if (from < 0) from = x; to = x; queue.push(y * W + x); }
       // Pale parts of an object can have the colour of the floor: everything between its left and right side goes.
-      for (let x = from; from >= 0 && x <= to; x++) mark[y * W + x] = 255;
+      for (let x = from; from >= 0 && x <= to; x++) if (!finished(x, y)) mark[y * W + x] = 255;
     }
     while (queue.length) {
       const i = queue.pop()!, x = i % W, y = (i / W) | 0;
       for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
         const n = ny * W + nx;
-        if (nx < big.x || ny < big.y || nx >= big.x + big.w || ny >= big.y + big.h || mark[n] || d(n) <= 2.5 || other(n, nx, ny)) continue;
+        if (nx < big.x || ny < big.y || nx >= big.x + big.w || ny >= big.y + big.h || mark[n] || d(n) <= follow || other(n, nx, ny)) continue;
         mark[n] = 255; queue.push(n);
       }
     }
@@ -285,11 +306,13 @@ async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H:
       const i = y * W + x;
       // Towards the border of the searched part it fades out; the picture's own border needs no fading.
       const side = Math.min(big.x > 0 ? x - big.x : 99, big.y > 0 ? y - big.y : 99, big.x + big.w < W ? big.x + big.w - 1 - x : 99, big.y + big.h < H ? big.y + big.h - 1 - y : 99);
-      const use = smooth(soft[i * info.channels]! / 255, 0.05, 0.45) * (inside(x, y) ? 1 : smooth(side, 0, 24));
+      const mask = smooth(soft[i * info.channels]! / 255, 0.05, 0.45);
+      if (mask <= 0) continue;
+      const use = mask * (1 - smooth(ownSoft[i * ownInfo.channels]!, 25, 130)) * (inside(x, y) ? 1 : smooth(side, 0, 24)) * share(x, y);
       for (let k = 0; k < 3; k++) out[i * 3 + k] = Math.round(c[i * 3 + k]! * use + out[i * 3 + k]! * (1 - use));
     }
   }
-  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
+  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer(); // lossless: untouched pixels stay exact
 }
 /** Wall, ceiling and floor inside an area stay the client's own photo: the model's answer is used only where it differs from it (the piece, its shadow, its glow). */
 async function onlyChanges(answer: Buffer, clean: Buffer, { solid, areas, hanging = [], above = [] }: Pick<LocalEdit, "solid" | "areas" | "hanging" | "above">, W: number, H: number): Promise<Buffer> {
@@ -297,10 +320,18 @@ async function onlyChanges(answer: Buffer, clean: Buffer, { solid, areas, hangin
   const [a, c] = await Promise.all([raw(answer), raw(clean)]);
   const inside = (z: Rect, x: number, y: number) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
   const line = (b: Buffer, x: number, y: number) => { const at = (u: number) => { const i = (y * W + Math.min(W - 1, Math.max(0, u))) * 3; return toLab(b[i]!, b[i + 1]!, b[i + 2]!); }, m = at(x), l = at(x - 5), r = at(x + 5); return Math.min(Math.hypot(m[0] - l[0], m[1] - l[1], m[2] - l[2]), Math.hypot(m[0] - r[0], m[1] - r[1], m[2] - r[2])); };
+  const coloured = hanging.map(({ lamp: z }) => {
+    const l: number[] = [];
+    for (let y = z.y + (z.h >> 2); y < z.y + z.h * 0.75; y += 2) for (let x = z.x + (z.w >> 2); x < z.x + z.w * 0.75; x += 2) { const i = (y * W + x) * 3, q = toLab(a[i]!, a[i + 1]!, a[i + 2]!); l.push(Math.hypot(q[1], q[2])); }
+    return (l.sort((p, q) => p - q)[l.length >> 1] ?? 0) > 15;
+  });
   const calm = await distance(a, c, areas, W, H, (i, darker) => {
     const x = i % W, y = (i / W) | 0;
     if (above.some((z) => inside(z, x, y)) && line(a, x, y) - line(c, x, y) > 1.5) return true;
-    return darker && hanging.some((l) => inside(l.air, x, y) && !l.pieces.some((z) => inside(z, x, y)));
+    if (!darker) return false;
+    // Right at the lower edge of a coloured lamp: only what has the colour of the wall is a shadow, the rest is the lamp.
+    const shade = () => { const n = i * 3, p = toLab(a[n]!, a[n + 1]!, a[n + 2]!), q = toLab(c[n]!, c[n + 1]!, c[n + 2]!); return Math.hypot(p[1] - q[1], p[2] - q[2]) < 9; };
+    return hanging.some((l, k) => (inside(l.air, x, y) || (coloured[k] && y >= l.lamp.y + l.lamp.h * 0.9 && y < l.air.y && x >= l.air.x && x < l.air.x + l.air.w && shade())) && !l.pieces.some((z) => inside(z, x, y)));
   });
   // A cord is one or two pale pixels wide, too thin for the smoothed difference: it is found by its contrast to the left and right.
   const cords = Buffer.alloc(W * H);
@@ -325,11 +356,26 @@ export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit
     return Promise.all(t.areas.map(async (a) => ({ left: a.x, top: a.y, input: await sharp(part).extract({ left: a.x - t.crop.x, top: a.y - t.crop.y, width: a.w, height: a.h }).png().toBuffer() })));
   }))).flat();
   const full = await sharp(image).resize(W, H, { fit: "fill" }).composite(parts).jpeg({ quality: 97 }).toBuffer();
-  const base = e.room ? await emptied(image, e.room, e.areas, W, H, e.keep) : image;
+  const base = e.room ? await emptied(image, e.room, e.areas, W, H, e.keep, e.stays) : image;
   let matched = await matchLight(base, full, e.areas, W, H);
   if (e.room) matched = await onlyChanges(matched, base, e, W, H);
   return putBack(await blendRegions(base, matched, e.areas, W, H, FEATHER), image, e.keep, W, H);
 }
+/**
+ * The wrong piece may cover a piece that stays (a lamp on a table): there the protected pixels show the wrong piece. Where they
+ * differ clearly from the plan they are not protected, so the table is drawn anew in that spot.
+ */
+async function uncover(keep: Buffer | null, image: Buffer, guide: Buffer, olds: Rect[], W: number, H: number): Promise<Buffer | null> {
+  if (!keep || !olds.length) return keep;
+  const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), out = Buffer.from(keep);
+  for (const o of olds) {
+    const z = grow(o, 0.1, W, H), d = await distance(await raw(image), await raw(await matchLight(image, guide, [z], W, H)), [z], W, H);
+    for (let y = z.y; y < z.y + z.h; y++) for (let x = z.x; x < z.x + z.w; x++) { const i = y * W + x; out[i] = Math.round(out[i]! * (1 - smooth(d(i), 9, 16))); }
+  }
+  return out;
+}
+/** The finished pieces as they were drawn, with a small margin. */
+const drawnPieces = (v: RenderVerification, W: number, H: number): Rect[] => (v.instances ?? []).flatMap((i) => (i.drawn && !NEEDS_REPAIR.has(i.verdict) ? [{ ...clip({ x: i.drawn.x - 4, y: i.drawn.y - 4, w: i.drawn.w + 8, h: i.drawn.h + 8 }, W, H) }] : []));
 /** What has to go when a piece is drawn again: how it was drawn now, and an unplanned object right beside it (the same piece in the wrong place). */
 export function standsThere(b: { verdict: string; drawn: Rect | null }, planned: Rect, extras: { rect: Rect }[], hanging: boolean, W: number, H: number): Rect | null {
   const place = grow(planned, 0.6, W, H);
@@ -346,15 +392,16 @@ export function standsThere(b: { verdict: string; drawn: Rect | null }, planned:
 /** The correction for a checked picture: every missing, wrong or badly sized product, drawn again from the plan. */
 export async function repairEdit(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number, room?: Buffer): Promise<LocalEdit & { keys: string[]; instances: VerifyInstance[] }> {
   const bad = v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
-  const keep = await keepMask(instances, new Set(bad.map(({ b }) => `${b.key}#${b.index}`)), W, H);
-  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: standsThere(b, inst.rect, v.extras, inst.role === "pendant_light", W, H), hanging: inst.role === "pendant_light", onWall: inst.role === "wall_light" })), W, H, keep, room, await solidMask(bad.map((x) => x.inst), W, H));
+  const olds = bad.flatMap(({ b, inst }) => (b.verdict === "missing" ? [] : [b.drawn ?? inst.rect]));
+  const keep = await uncover(await keepMask(instances, new Set(bad.map(({ b }) => `${b.key}#${b.index}`)), W, H), image, guide, olds, W, H);
+  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: standsThere(b, inst.rect, v.extras, inst.role === "pendant_light", W, H), hanging: inst.role === "pendant_light", onWall: inst.role === "wall_light" })), W, H, keep, room, await solidMask(bad.map((x) => x.inst), W, H), drawnPieces(v, W, H));
   return { ...e, keys: [...new Set(bad.map((x) => x.b.key))], instances: bad.map((x) => x.inst) };
 }
 
 /** Unplanned objects that do not touch a product: the client's own room is put back there, no AI needed. null = nothing to do. */
 export async function withoutExtras(image: Buffer, room: Buffer, v: RenderVerification, instances: VerifyInstance[], W: number, H: number): Promise<Buffer | null> {
   const free = v.extras.map((e) => grow(e.rect, 0.12, W, H)).filter((r) => !instances.some((i) => hits(r, i.rect)));
-  return free.length ? emptied(image, room, free, W, H, await solidMask(instances, W, H)) : null;
+  return free.length ? sharp(await emptied(image, room, free, W, H, await solidMask(instances, W, H), { pieces: drawnPieces(v, W, H), cleared: free })).jpeg({ quality: 96 }).toBuffer() : null;
 }
 
 export async function guidedRender(
@@ -435,7 +482,14 @@ export async function guidedRender(
     let v = await check(image);
     attempts.push({ step, seed, ms, products: products.map((p) => p.name), prompt, verification: v });
     let shown: Buffer = image;
-    if (v?.extras.length) ({ image: shown, v } = await restoreRoom(image, v));
+    // Right shape, slightly wrong colour: brought to the product photo without an AI call.
+    const tuned = v ? await trueColours(image, o.guide, o.instances, v, W, H) : null;
+    if (v && tuned) {
+      const t2 = Date.now(), nv = await check(tuned.image);
+      attempts.push({ step: "true_colours", seed: null, ms: Date.now() - t2, products: tuned.changed, verification: nv });
+      if (scoreOf(nv) >= scoreOf(v)) { shown = tuned.image; v = nv; }
+    }
+    if (v?.extras.length) ({ image: shown, v } = await restoreRoom(shown, v));
     consider(shown, v);
     if (!v || v.passed) break; // passed, or this computer cannot check (reported as unchecked)
     if (!v.instances.some((i) => NEEDS_REPAIR.has(i.verdict)) && !v.extras.length && v.room.kept) break; // only "uncertain" left: for a person

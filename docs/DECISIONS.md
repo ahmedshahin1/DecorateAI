@@ -167,7 +167,14 @@
     Pieces that look right lack at most 8 %; the limit is 15 %. On 49 labelled pictures it changed no verdict on a right piece.
 63. **What is removed takes its shadow with it** (2026-12-29): where an old or unplanned piece was cleared, a faint patch of its
     shadow or colour stayed on the floor. The shadow is now followed as far as it is connected, and exactly that part is replaced
-    by the client's room photo. The shadow right beside a piece that stays is not touched. The light is measured only where the
+    by the client's room photo. Where the shadows of two pieces touch, each part belongs to the nearer piece; a piece that stays is
+    protected as it was really drawn, not only as planned. Where the wrong piece covered another one (a lamp on a table), the
+    covered spot is drawn anew. The light is measured only where the
     picture and the room photo differ evenly: leaves behind a window had tinted a ceiling green. No AI call.
 64. **Small mirrors and wall lights get a size sentence, wall lights no cord** (2026-12-29): like small lamps they came back up to
     twice too big. A wall light next to a hanging lamp once got a cord; a cord above a wall light is now dropped.
+65. **The colour of a right piece is brought to its product photo** (2026-12-29): the model draws the terracotta lamp more orange or
+    darker than it is, in almost every picture. When the check recognises a plain-coloured piece, its hue and colour strength are
+    corrected to the photo in the light of the room; shadow, shine and texture stay. No AI call. Colour distance of that lamp:
+    before 12–28, after 1–6. Pieces the check calls wrong are not recoloured but drawn again (a glowing yellow shade would become
+    pink glass). Patterned pieces, mirrors and plain brightness differences are left alone.

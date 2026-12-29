@@ -1,0 +1,85 @@
+/**
+ * TRUE COLOURS (2026-12-29)
+ * The image model draws the right lamp in a stronger orange, or a grey stool slightly green. The shape is right, so a new
+ * picture is not needed: the colour of the drawn piece is measured, compared with the product photo in the light of the room,
+ * and brought to it. Light, shadow, shine and texture stay as the model drew them. No AI call.
+ *
+ * Only for plain-coloured pieces that the check recognised. A piece the check calls wrong (a yellow glowing shade instead of a
+ * terracotta one) stays wrong and is drawn again: changing its colour alone gave a pink glass lamp.
+ */
+import sharp from "sharp";
+import { HANGING, LIMITS, toLab, type RenderVerification, type VerifyInstance } from "./verify-render";
+
+type Lab = [number, number, number];
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const smooth = (v: number, from: number, to: number) => { const t = clamp((v - from) / (to - from), 0, 1); return t * t * (3 - 2 * t); };
+const median = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1]!;
+const turn = (a: number) => ((a + 540) % 360) - 180;
+const hue = (a: number, b: number) => (Math.atan2(b, a) * 180) / Math.PI;
+
+export function fromLab(L: number, a: number, b: number): Lab {
+  const y = (L + 16) / 116, inv = (t: number) => (t > 0.206893 ? t ** 3 : (t - 16 / 116) / 7.787);
+  const X = inv(y + a / 500) * 0.95047, Y = inv(y), Z = inv(y - b / 200) * 1.08883;
+  const out = (v: number) => Math.round(255 * clamp(v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055, 0, 1));
+  return [out(3.2406 * X - 1.5372 * Y - 0.4986 * Z), out(-0.9689 * X + 1.8758 * Y + 0.0415 * Z), out(0.0557 * X - 0.204 * Y + 1.057 * Z)];
+}
+
+/** What has to change so that `drawn` gets the colour of `real`; null = nothing worth changing, or too different to be only a colour error. */
+export function colourChange(real: Lab, drawn: Lab): { turn: number; strength: number; light: number } | null {
+  const cr = Math.hypot(real[1], real[2]), cd = Math.hypot(drawn[1], drawn[2]);
+  const off = Math.hypot(real[1] - drawn[1], real[2] - drawn[2]), dark = real[0] - drawn[0];
+  if (off < 7) return null; // darker or lighter only: that is the light of the room
+  if (cr > 10 && cd < 5) return null; // a coloured piece drawn grey: there is no colour to strengthen
+  const t = cr > 6 && cd > 6 ? turn(hue(real[1], real[2]) - hue(drawn[1], drawn[2])) : 0;
+  if (Math.abs(t) > 40 || off > 45) return null;
+  // Brightness follows only for coloured pieces, half of the difference, and less when the piece is brighter (a lamp that is on).
+  return { turn: t, strength: cd < 3 ? 1 : clamp(cr / cd, 0.35, 1.8), light: cr < 10 || Math.abs(dark) < 6 ? 0 : clamp(dark * (dark > 0 ? 0.5 : 0.25), -10, 14) };
+}
+
+export async function trueColours(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number): Promise<{ image: Buffer; changed: string[] } | null> {
+  const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
+  const [pic, plan] = [await raw(image), await raw(guide)], changed: string[] = [];
+  const shapes = await Promise.all(instances.map(async (i) => (i.layer ? sharp(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([i.layer]).png().toBuffer()).extractChannel(3).raw().toBuffer() : null)));
+  const out = Buffer.from(pic), at = (b: Buffer, i: number, gain: number[]): Lab => toLab(...([0, 1, 2].map((c) => clamp((b[i * 3 + c]! + 8) * gain[c]! - 8, 0, 255)) as Lab));
+  for (const [k, inst] of instances.entries()) {
+    const shape = shapes[k], c = v.instances.find((x) => x.key === inst.key && x.index === inst.index), r = inst.rect;
+    if (!shape || !c || inst.role === "mirror" || (c.verdict !== "ok" && c.verdict !== "uncertain") || c.likeProduct < LIMITS.sameUnsure) continue;
+    const mine = (i: number) => shape[i]! > 200 && !shapes.some((s, j) => j > k && s && s[i]! > 40);
+    const m = Math.max(12, Math.round(Math.max(r.w, r.h) * 0.4)), x0 = Math.max(0, r.x - m), x1 = Math.min(W, r.x + r.w + m), y0 = Math.max(0, r.y - m), y1 = Math.min(H, r.y + r.h + m);
+    // The light of the picture against the light of the room photo, right around the piece.
+    const ratio: number[][] = [[], [], []], own: number[] = [];
+    for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
+      const i = y * W + x;
+      if (mine(i)) own.push(i);
+      else if (!shapes.some((s) => s && s[i]! > 10)) ratio.forEach((l, q) => l.push((pic[i * 3 + q]! + 8) / (plan[i * 3 + q]! + 8)));
+    }
+    if (own.length < 25) continue;
+    const gain = ratio.map((l) => (l.length > 20 ? clamp(median(l), 0.75, 1.3) : 1)), none = [1, 1, 1];
+    const real = own.map((i) => at(plan, i, gain)), drawn = own.map((i) => at(pic, i, none));
+    const mid = (l: Lab[]) => [0, 1, 2].map((q) => median(l.map((p) => p[q]!))) as Lab, R = mid(real), D = mid(drawn);
+    // Plain in the product photo: three quarters of it lie close to the middle colour.
+    if (real.filter((p) => Math.hypot(p[1] - R[1], p[2] - R[2]) < 9).length < real.length * 0.75) continue;
+    const change = colourChange(R, D);
+    if (!change) continue;
+    const cd = Math.hypot(D[1], D[2]), hd = hue(D[1], D[2]), cos = Math.cos((change.turn * Math.PI) / 180), sin = Math.sin((change.turn * Math.PI) / 180);
+    // The drawn piece can be a little larger than planned: a soft rim around the silhouette, but only pixels in the piece's own colour.
+    // A hanging lamp stands free in the air and its outline was measured: everything in its colour inside the outline counts.
+    const body = HANGING.test(inst.role) && cd > 12 ? c.drawn : null;
+    const rim = clamp(Math.min(r.w, r.h) * 0.1, 3, 10), only = Buffer.alloc(W * H);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (mine(y * W + x)) only[y * W + x] = 255;
+    const { data: near, info } = await sharp(only, { raw: { width: W, height: H, channels: 1 } }).blur(rim).raw().toBuffer({ resolveWithObject: true });
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = y * W + x, w0 = Math.max(smooth(near[i * info.channels]!, 30, 90), body && x >= body.x - 2 && x < body.x + body.w + 2 && y >= body.y - 2 && y < body.y + body.h + 2 ? 1 : 0);
+      if (w0 <= 0 || shapes.some((s, j) => j !== k && s && s[i]! > 128 && !(j < k && shape[i]! > 128))) continue;
+      const [L, a, b] = at(pic, i, none), chroma = Math.hypot(a, b);
+      const like = cd < 6 ? smooth(24 - Math.hypot(L - D[0], 2 * (a - D[1]), 2 * (b - D[2])), 0, 10) : smooth(chroma / cd, 0.15, 0.45) * smooth(55 - Math.abs(turn(hue(a, b) - hd)), 0, 25);
+      const w = w0 * Math.max(like, mine(i) && cd < 6 ? 0.8 : 0);
+      if (w <= 0) continue;
+      const na = (a * cos - b * sin) * change.strength, nb = (a * sin + b * cos) * change.strength;
+      const rgb = fromLab(clamp(L + change.light * w, 0, 100), a + (na - a) * w, b + (nb - b) * w);
+      for (let q = 0; q < 3; q++) out[i * 3 + q] = rgb[q]!;
+    }
+    changed.push(inst.name);
+  }
+  return changed.length ? { image: await sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 96 }).toBuffer(), changed } : null;
+}

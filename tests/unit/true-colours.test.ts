@@ -1,0 +1,42 @@
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import { colourChange, fromLab, trueColours } from "@/server/ai/true-colours";
+import { toLab, type RenderVerification, type VerifyInstance } from "@/server/ai/verify-render";
+
+const W = 200, H = 160, rect = { x: 70, y: 40, w: 60, h: 60 };
+type Px = [number, number, number];
+const box = (x: number, y: number) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+const picture = (colour: (x: number, y: number) => Px) => {
+  const b = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b.set(colour(x, y), (y * W + x) * 3);
+  return sharp(b, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+};
+const wall: Px = [220, 216, 210], terracotta: Px = [190, 128, 108], orange: Px = [205, 100, 50];
+const pixel = async (b: Buffer, x: number, y: number) => { const d = await sharp(b).removeAlpha().raw().toBuffer(); return [...d.subarray((y * W + x) * 3, (y * W + x) * 3 + 3)] as Px; };
+const ab = (p: Px, q: Px) => { const a = toLab(...p), b = toLab(...q); return Math.hypot(a[1] - b[1], a[2] - b[2]); };
+const lamp = async () => [{ key: "a", index: 0, name: "Lamp", role: "pendant_light", rect, layer: { input: await sharp({ create: { width: 60, height: 60, channels: 4, background: "#be806c" } }).png().toBuffer(), left: 70, top: 40 } }] as unknown as VerifyInstance[];
+const checked = (verdict: string) => ({ instances: [{ key: "a", index: 0, name: "Lamp", verdict, likeProduct: 0.85, drawn: rect }] }) as unknown as RenderVerification;
+
+describe("bringing a right piece to the colour of its photo", () => {
+  it("Lab there and back", () => {
+    for (const p of [terracotta, orange, wall, [20, 20, 22], [30, 90, 160]] as Px[]) fromLab(...toLab(...p)).forEach((v, i) => expect(Math.abs(v - p[i]!)).toBeLessThanOrEqual(1));
+  });
+  it("an orange lamp becomes terracotta again, the wall and its shading stay", async () => {
+    const guide = await picture((x, y) => (box(x, y) ? terracotta : wall)), shade = (x: number) => 1 - Math.abs(x - 100) / 150;
+    const drawn = await picture((x, y) => (box(x, y) ? (orange.map((v) => Math.round(v * shade(x))) as Px) : wall));
+    const out = await trueColours(drawn, guide, await lamp(), checked("ok"), W, H);
+    expect(out!.changed).toEqual(["Lamp"]);
+    expect(ab(await pixel(drawn, 100, 70), terracotta)).toBeGreaterThan(20);
+    expect(ab(await pixel(out!.image, 100, 70), terracotta)).toBeLessThan(8);
+    expect((await pixel(out!.image, 76, 70))[0]).toBeLessThan((await pixel(out!.image, 100, 70))[0] - 10);
+    expect(ab(await pixel(out!.image, 30, 70), wall)).toBeLessThan(3);
+  });
+  it("leaves alone: a wrong piece, the right colour, a darker room", async () => {
+    const guide = await picture((x, y) => (box(x, y) ? terracotta : wall)), drawn = await picture((x, y) => (box(x, y) ? orange : wall));
+    expect(await trueColours(drawn, guide, await lamp(), checked("wrong_product"), W, H)).toBeNull();
+    expect(await trueColours(guide, guide, await lamp(), checked("ok"), W, H)).toBeNull();
+    const dim = await picture((x, y) => (box(x, y) ? terracotta : wall).map((v) => Math.round(v * 0.8)) as Px);
+    expect(await trueColours(dim, guide, await lamp(), checked("ok"), W, H)).toBeNull();
+    expect(colourChange([60, 20, 22], [40, 1, 1])).toBeNull(); // terracotta drawn black
+  });
+});
