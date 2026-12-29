@@ -201,7 +201,7 @@ export async function localEdit(image: Buffer, guide: Buffer, rects: EditArea[],
  * The finished picture has its own light; the plan, the room photo or the model's answer is brought to it area by area. Light
  * changes across a wall, so the colour ratio is measured along all four sides of the area and blended towards the middle.
  */
-async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number, H: number, colour = 1): Promise<Buffer> {
+async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number, H: number): Promise<Buffer> {
   const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
   const [a, g] = await Promise.all([raw(image), raw(from)]);
   const out = Buffer.from(g), median = (l: number[]) => l.sort((p, q) => p - q)[l.length >> 1];
@@ -229,11 +229,11 @@ async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number,
         return calm.map((_, k) => { const w = calm.slice(Math.max(0, k - 2), k + 3); return w.reduce((m, v) => m + v, 0) / w.length; });
       });
     });
-    // Along a wall the brightness may change by 12 %. For products the colour is matched once for the whole area (colour = 1):
-    // trees behind a window must not tint them. The empty room may follow the local colour a little.
+    // Along a wall the brightness may change by 12 %. The colour is matched once for the whole area: trees behind a
+    // window must not tint a product. (The empty room has its own function: roomInLight.)
     const soft = perChannel[0]!.map((s0, n) => s0.map((_, k) => {
       const v = perChannel.map((ch) => ch[n]![k]!), light = (v[0]! + v[1]! + v[2]!) / 3;
-      return v.map((q, c) => common[c]! * limit(light, 1.12) * limit(q / light, colour));
+      return v.map((_, c) => common[c]! * limit(light, 1.12));
     }));
     const value = (l: number[][], u: number, c: number) => { const p = Math.min(l.length - 1, Math.max(0, u / step - 0.5)), k = Math.floor(p), q = l[k]![c]!; return q + (l[Math.min(l.length - 1, k + 1)]![c]! - q) * (p - k); };
     for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
@@ -246,6 +246,70 @@ async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number,
     }
   }
   return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
+}
+/**
+ * The client's room inside `big`, in the light of the finished picture. The light is measured in a band along the border of
+ * `big`, place by place, and every pixel takes it from the nearest places of its own surface: a wall from the wall, not from the
+ * sunny floor below it. Places where something stands or that were drawn anew (leaves behind a window) do not count.
+ */
+export async function roomInLight(image: Buffer, room: Buffer, big: Rect, W: number, H: number): Promise<Buffer> {
+  const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), mid = (l: number[]) => l.sort((p, q) => p - q)[l.length >> 1] ?? 1;
+  const [a, g] = await Promise.all([raw(image), raw(room)]), out = Buffer.from(g), CELL = 10;
+  const lab = (i: number) => toLab(g[i * 3]!, g[i * 3 + 1]!, g[i * 3 + 2]!), far = (p: number[], q: number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
+  type Place = { x: number; y: number; of: number[]; gain: number[] };
+  const places: Place[] = [], any: number[][] = [[], [], []];
+  for (let y0 = big.y; y0 + CELL <= big.y + big.h; y0 += CELL) for (let x0 = big.x; x0 + CELL <= big.x + big.w; x0 += CELL) {
+    const edge = Math.min(x0 - big.x, y0 - big.y, big.x + big.w - x0 - CELL, big.y + big.h - y0 - CELL);
+    if (edge >= CELL) continue; // the outermost row of places
+    const l: number[][] = [[], [], []], of: number[][] = [[], [], []];
+    for (let y = y0; y < y0 + CELL; y += 2) for (let x = x0; x < x0 + CELL; x += 2) { const i = y * W + x; l.forEach((q, c) => q.push((a[i * 3 + c]! + 8) / (g[i * 3 + c]! + 8))); lab(i).forEach((v, c) => of[c]!.push(v)); }
+    const gain = l.map((q) => mid(q));
+    gain.forEach((v, c) => any[c]!.push(v));
+    if (l.every((q, c) => mid(q.map((v) => Math.abs(v - gain[c]!))) / gain[c]! <= 0.04)) places.push({ x: x0 + CELL / 2, y: y0 + CELL / 2, of: of.map((q) => mid(q)), gain });
+  }
+  // A place that differs from its neighbours on the same surface has something standing on it.
+  const calm = places.filter((p) => {
+    const near = places.filter((q) => q !== p && far(p.of, q.of) < 14).sort((q, t) => Math.hypot(q.x - p.x, q.y - p.y) - Math.hypot(t.x - p.x, t.y - p.y)).slice(0, 7);
+    return near.length < 3 || p.gain.every((v, c) => Math.abs(v / mid(near.map((q) => q.gain[c]!)) - 1) < 0.05);
+  });
+  const all = calm.length >= 4 ? calm : [{ x: big.x, y: big.y, of: [50, 0, 0], gain: any.map((l) => mid(l)) }];
+  for (let y = big.y; y < big.y + big.h; y++) for (let x = big.x; x < big.x + big.w; x++) {
+    const i = y * W + x, p = lab(i), sum = [0, 0, 0];
+    let w = 0;
+    for (const q of all) { const same = far(p, q.of) / 11, k = 1 / (((x - q.x) ** 2 + (y - q.y) ** 2 + 150) * (1 + same ** 4)); w += k; for (let c = 0; c < 3; c++) sum[c]! += q.gain[c]! * k; }
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.min(255, Math.max(0, Math.round((g[i * 3 + c]! + 8) * Math.min(1.5, Math.max(0.6, sum[c]! / w)) - 8)));
+  }
+  return out;
+}
+/**
+ * Makes the filling of a hole meet the picture around it: what is left of the difference between the two is measured where `known`
+ * is true and spread smoothly over the hole (averages of 2, 4, 8 … pixels, the finest one that knows something counts).
+ */
+export function meetTheEdge(fill: Buffer, picture: Buffer, big: Rect, W: number, known: (i: number) => boolean): void {
+  type Level = { w: number; h: number; v: Float32Array; n: Float32Array };
+  const levels: Level[] = [{ w: big.w, h: big.h, v: new Float32Array(big.w * big.h * 3), n: new Float32Array(big.w * big.h) }], base = levels[0]!;
+  for (let y = 0; y < big.h; y++) for (let x = 0; x < big.w; x++) {
+    const i = (y + big.y) * W + x + big.x, k = y * big.w + x, left = [0, 1, 2].map((c) => picture[i * 3 + c]! - fill[i * 3 + c]!);
+    if (!known(i) || left.some((v) => Math.abs(v) > 14)) continue; // more than 14 levels: another object, not light
+    base.n[k] = 1; left.forEach((v, c) => { base.v[k * 3 + c] = v; });
+  }
+  while (levels.at(-1)!.w > 1 || levels.at(-1)!.h > 1) {
+    const f = levels.at(-1)!, w = (f.w + 1) >> 1, h = (f.h + 1) >> 1, l: Level = { w, h, v: new Float32Array(w * h * 3), n: new Float32Array(w * h) };
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const a = y * f.w + x, b = (y >> 1) * w + (x >> 1), n = f.n[a]!; l.n[b]! += n; for (let c = 0; c < 3; c++) l.v[b * 3 + c]! += f.v[a * 3 + c]! * n; }
+    for (let b = 0; b < w * h; b++) { const n = l.n[b]!; if (n > 0) for (let c = 0; c < 3; c++) l.v[b * 3 + c]! /= n; l.n[b] = Math.min(1, n); }
+    levels.push(l);
+  }
+  if (!levels.at(-1)!.n[0]) return; // nothing known around it
+  for (let k = levels.length - 2; k >= 0; k--) {
+    const f = levels[k]!, g = levels[k + 1]!;
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+      const a = y * f.w + x, own = f.n[a]!;
+      if (own >= 1) continue;
+      const px = Math.min(g.w - 1, Math.max(0, (x - 0.5) / 2)), py = Math.min(g.h - 1, Math.max(0, (y - 0.5) / 2)), x0 = px | 0, y0 = py | 0, x1 = Math.min(g.w - 1, x0 + 1), y1 = Math.min(g.h - 1, y0 + 1), fx = px - x0, fy = py - y0;
+      for (let c = 0; c < 3; c++) { const q = (u: number, v: number) => g.v[(v * g.w + u) * 3 + c]!; f.v[a * 3 + c] = own * f.v[a * 3 + c]! + (1 - own) * ((q(x0, y0) * (1 - fx) + q(x1, y0) * fx) * (1 - fy) + (q(x0, y1) * (1 - fx) + q(x1, y1) * fx) * fy); }
+    }
+  }
+  for (let y = 0; y < big.h; y++) for (let x = 0; x < big.w; x++) { const i = (y + big.y) * W + x + big.x, k = y * big.w + x; if (!base.n[k]) for (let c = 0; c < 3; c++) fill[i * 3 + c] = Math.min(255, Math.max(0, Math.round(fill[i * 3 + c]! + base.v[k * 3 + c]!))); }
 }
 const smooth = (v: number, from: number, to: number) => { const t = Math.min(1, Math.max(0, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
 /** Soft colour distance between two pictures inside `areas` (ΔE × 5, blurred). */
@@ -270,7 +334,7 @@ async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H:
   const out = await raw(image);
   for (const r of areas) {
     const big = grow(r, 0.4, W, H), here = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
-    const c = await raw(await matchLight(here, room, [big], W, H, 1.1)), d = await distance(out, c, [big], W, H);
+    const c = await roomInLight(here, room, big, W, H), d = await distance(out, c, [big], W, H);
     const inside = (x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
     const at = (z: Rect, x: number, y: number) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
     // A piece that stays: clearly different from the room, not only another light on the floor beside it. Soft edge.
@@ -304,6 +368,7 @@ async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H:
     const { data: soft, info } = await sharp(mark, { raw: { width: W, height: H, channels: 1 } }).blur(9).raw().toBuffer({ resolveWithObject: true });
     // A cord is only a pixel or two wide and would vanish in the wide soft edge: thin things get a narrow one.
     const { data: thin, info: thinInfo } = await sharp(mark, { raw: { width: W, height: H, channels: 1 } }).blur(1.5).raw().toBuffer({ resolveWithObject: true });
+    meetTheEdge(c, out, big, W, (i) => soft[i * info.channels]! < 6 && !own[i]);
     for (let y = big.y; y < big.y + big.h; y++) for (let x = big.x; x < big.x + big.w; x++) {
       const i = y * W + x;
       // Towards the border of the searched part it fades out; the picture's own border needs no fading.

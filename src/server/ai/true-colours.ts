@@ -38,6 +38,23 @@ export function colourChange(real: Lab, drawn: Lab): { turn: number; strength: n
   return { turn: t, strength: cd < 3 ? 1 : clamp(cr / cd, 0.35, 1.8), light: cr < 10 || Math.abs(dark) < 6 ? 0 : clamp(dark * (dark > 0 ? 0.5 : 0.25), -10, 14) };
 }
 
+/** The row where a drawn lamp changes from shade to foot: the cleanest split into two colours. Null = one colour. */
+export function twoParts(points: { y: number; lab: Lab }[], mid: (l: Lab[]) => Lab): number | null {
+  const weigh = (l: Lab): Lab => [l[0] * 0.5, l[1], l[2]]; // light and shade count less than colour
+  const rows = new Map<number, { n: number; sum: Lab }>(), all: Lab = [0, 0, 0];
+  for (const p of points) { const r = rows.get(p.y) ?? { n: 0, sum: [0, 0, 0] as Lab }; r.n++; weigh(p.lab).forEach((v, c) => { r.sum[c]! += v; all[c]! += v; }); rows.set(p.y, r); }
+  let n = 0, best = 0, row: number | null = null;
+  const up: Lab = [0, 0, 0];
+  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
+    const m = points.length - n;
+    if (n >= 25 && m >= 25) { const d = n * m * up.reduce((q, v, c) => q + (v / n - (all[c]! - v) / m) ** 2, 0); if (d > best) { best = d; row = y; } }
+    n += rows.get(y)!.n; rows.get(y)!.sum.forEach((v, c) => { up[c]! += v; });
+  }
+  if (row === null) return null;
+  const a = weigh(mid(points.filter((p) => p.y < row!).map((p) => p.lab))), b = weigh(mid(points.filter((p) => p.y >= row!).map((p) => p.lab)));
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 9 ? row : null; // less apart is only light and shade
+}
+
 export async function trueColours(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number): Promise<{ image: Buffer; changed: string[] } | null> {
   const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
   const [pic, plan] = [await raw(image), await raw(guide)], changed: string[] = [];
@@ -49,16 +66,20 @@ export async function trueColours(image: Buffer, guide: Buffer, instances: Verif
     const mine = (i: number) => shape[i]! > 200 && !shapes.some((s, j) => j > k && s && s[i]! > 40);
     const m = Math.max(12, Math.round(Math.max(r.w, r.h) * 0.4)), x0 = Math.max(0, r.x - m), x1 = Math.min(W, r.x + r.w + m), y0 = Math.max(0, r.y - m), y1 = Math.min(H, r.y + r.h + m);
     // The light of the picture against the light of the room photo, right around the piece.
-    const ratio: number[][] = [[], [], []], own: number[] = [];
+    const ratio: number[][] = [[], [], []], whole: number[] = [], wall: Lab[] = [];
     for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
       const i = y * W + x;
-      if (mine(i)) own.push(i);
-      else if (!shapes.some((s) => s && s[i]! > 10)) ratio.forEach((l, q) => l.push((pic[i * 3 + q]! + 8) / (plan[i * 3 + q]! + 8)));
+      if (mine(i)) whole.push(i);
+      else if (!shapes.some((s) => s && s[i]! > 10)) { ratio.forEach((l, q) => l.push((pic[i * 3 + q]! + 8) / (plan[i * 3 + q]! + 8))); wall.push(at(pic, i, [1, 1, 1])); }
     }
-    if (own.length < 25) continue;
+    if (whole.length < 25) continue;
     const gain = ratio.map((l) => (l.length > 20 ? clamp(median(l), 0.75, 1.3) : 1)), none = [1, 1, 1];
-    const real = own.map((i) => at(plan, i, gain)), drawn = own.map((i) => at(pic, i, none));
-    const mid = (l: Lab[]) => [0, 1, 2].map((q) => median(l.map((p) => p[q]!))) as Lab, R = mid(real), D = mid(drawn);
+    const mid = (l: Lab[]) => [0, 1, 2].map((q) => median(l.map((p) => p[q]!))) as Lab, G = wall.length > 20 ? mid(wall) : null, far = (p: Lab, q: Lab) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    // Of a lamp the shade and the foot are judged apart: a shade in the right colour must not hide a foot in the wrong one.
+    const cut = /lamp/i.test(inst.role) ? twoParts(whole.map((i) => ({ y: (i / W) | 0, lab: at(pic, i, none) })), mid) : null;
+    for (const [top, end] of cut ? [[y0, cut], [cut, y1]] as const : [[y0, y1]] as const) {
+    const own = whole.filter((i) => i >= top * W && i < end * W);
+    const real = own.map((i) => at(plan, i, gain)), drawn = own.map((i) => at(pic, i, none)), R = mid(real), D = mid(drawn);
     // Plain in the product photo: three quarters of it lie close to the middle colour.
     if (real.filter((p) => Math.hypot(p[1] - R[1], p[2] - R[2]) < 9).length < real.length * 0.75) continue;
     const change = colourChange(R, D);
@@ -70,18 +91,28 @@ export async function trueColours(image: Buffer, guide: Buffer, instances: Verif
     const rim = clamp(Math.min(r.w, r.h) * 0.1, 3, 10), only = Buffer.alloc(W * H);
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (mine(y * W + x)) only[y * W + x] = 255;
     const { data: near, info } = await sharp(only, { raw: { width: W, height: H, channels: 1 } }).blur(rim).raw().toBuffer({ resolveWithObject: true });
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const share = Buffer.alloc(W * H);
+    for (let y = top; y < end; y++) for (let x = x0; x < x1; x++) {
       const i = y * W + x, w0 = Math.max(smooth(near[i * info.channels]!, 30, 90), body && x >= body.x - 2 && x < body.x + body.w + 2 && y >= body.y - 2 && y < body.y + body.h + 2 ? 1 : 0);
       if (w0 <= 0 || shapes.some((s, j) => j !== k && s && s[i]! > 128 && !(j < k && shape[i]! > 128))) continue;
-      const [L, a, b] = at(pic, i, none), chroma = Math.hypot(a, b);
-      const like = cd < 6 ? smooth(24 - Math.hypot(L - D[0], 2 * (a - D[1]), 2 * (b - D[2])), 0, 10) : smooth(chroma / cd, 0.15, 0.45) * smooth(55 - Math.abs(turn(hue(a, b) - hd)), 0, 25);
-      const w = w0 * Math.max(like, mine(i) && cd < 6 ? 0.8 : 0);
-      if (w <= 0) continue;
+      const here = at(pic, i, none), [L, a, b] = here, chroma = Math.hypot(a, b);
+      // A white piece on a white wall: beside the planned silhouette only what is nearer to the piece's colour than to the wall's.
+      const notWall = !G ? 1 : mine(i) ? smooth(far(here, G), 3, 8) : smooth(far(here, G) - far(here, D), 0, 5);
+      const like = cd < 6 ? smooth(24 - Math.hypot(L - D[0], 2 * (a - D[1]), 2 * (b - D[2])), 0, 10) * notWall : smooth(chroma / cd, 0.15, 0.45) * smooth(55 - Math.abs(turn(hue(a, b) - hd)), 0, 25);
+      share[i] = Math.round(255 * w0 * Math.max(like, mine(i) && cd < 6 ? 0.8 * notWall : 0));
+    }
+    // Decided pixel by pixel, the edge would be ragged: a very small blur makes it as soft as the edges the model draws.
+    const { data: fine, info: fi } = await sharp(share, { raw: { width: W, height: H, channels: 1 } }).blur(0.8).raw().toBuffer({ resolveWithObject: true });
+    for (let y = top; y < end; y++) for (let x = x0; x < x1; x++) {
+      const i = y * W + x, w = fine[i * fi.channels]! / 255;
+      if (w <= 0.01) continue;
+      const [L, a, b] = at(pic, i, none);
       const na = change.add ? a + change.add[0] : (a * cos - b * sin) * change.strength, nb = change.add ? b + change.add[1] : (a * sin + b * cos) * change.strength;
       const rgb = fromLab(clamp(L + change.light * w, 0, 100), a + (na - a) * w, b + (nb - b) * w);
       for (let q = 0; q < 3; q++) out[i * 3 + q] = rgb[q]!;
     }
-    changed.push(inst.name);
+    if (!changed.includes(inst.name)) changed.push(inst.name);
+    }
   }
   return changed.length ? { image: await sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 96 }).toBuffer(), changed } : null;
 }

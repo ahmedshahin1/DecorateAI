@@ -39,6 +39,21 @@ describe("bringing a right piece to the colour of its photo", () => {
     expect(ab(await pixel(out!.image, 100, 70), beige)).toBeLessThan(3);
     expect(ab(await pixel(out!.image, 30, 70), wall)).toBeLessThan(3);
   });
+  it("no halo: a pale wall around a white disc keeps its colour, also where the disc is drawn smaller than planned", async () => {
+    const beige: Px = [190, 178, 166], white: Px = [250, 250, 252], pale: Px = [226, 226, 228], small = (x: number, y: number) => box(x, y) && x < rect.x + rect.w - 5;
+    const guide = await picture((x, y) => (box(x, y) ? beige : pale)), drawn = await picture((x, y) => (small(x, y) ? white : pale));
+    const out = await trueColours(drawn, guide, await lamp(), checked("ok"), W, H);
+    expect(ab(await pixel(out!.image, 95, 70), beige)).toBeLessThan(3);
+    for (const [x, y] of [[66, 70], [100, 36], [100, 104], [128, 70], [133, 70]] as const) expect(ab(await pixel(out!.image, x, y), pale)).toBeLessThan(2);
+  });
+  it("a grey foot under a right shade gets the colour of the photo; the shade stays", async () => {
+    const shade: Px = [236, 214, 196], foot: Px = [200, 188, 178], grey: Px = [118, 122, 128], two = (below: Px) => picture((x, y) => (box(x, y) ? (y < 70 ? shade : below) : wall));
+    const guide = await two(foot), drawn = await two(grey), table = (await lamp()).map((l) => ({ ...l, role: "table_lamp" }));
+    const out = await trueColours(drawn, guide, table, checked("ok"), W, H);
+    expect(ab(await pixel(out!.image, 100, 85), foot)).toBeLessThan(3);
+    expect((await pixel(out!.image, 100, 85))[0]).toBeGreaterThan(grey[0] + 15);
+    expect(ab(await pixel(out!.image, 100, 55), shade)).toBeLessThan(2);
+  });
   it("leaves alone: a wrong piece, the right colour, a darker room", async () => {
     const guide = await picture((x, y) => (box(x, y) ? terracotta : wall)), drawn = await picture((x, y) => (box(x, y) ? orange : wall));
     expect(await trueColours(drawn, guide, await lamp(), checked("wrong_product"), W, H)).toBeNull();

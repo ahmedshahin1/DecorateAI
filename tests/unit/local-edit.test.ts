@@ -64,6 +64,15 @@ describe("putting a correction back into the picture", () => {
     for (const [x, y] of [[80, 80], [62, 80], [80, 105], [80, 110]] as const) expect(off(await pixel(out!, x, y), wall(x))).toBeLessThanOrEqual(5);
   });
 
+  it("no patch of light stays on the wall where an object was removed above a sunny floor", async () => {
+    const day = await picture((x, y) => (y < 190 ? [225, 219, 210] : [176, 122, 76])); // the model drew the wall a little darker and the floor in warm light
+    const now = (x: number, y: number): Px => (y < 190 ? [Math.round(212 - x / 60), Math.round(211 - x / 60), Math.round(204 - x / 60)] : [228, 160, 88]);
+    const extra = { x: 170, y: 60, w: 60, h: 120 }, image = await picture((x, y) => (box(x, y, 170, 60, 60, 120) ? [250, 236, 200] : now(x, y)));
+    const out = await withoutExtras(image, day, { extras: [{ rect: extra }] } as unknown as RenderVerification, [], W, H);
+    for (const [x, y] of [[175, 70], [200, 115], [225, 150], [200, 172], [164, 115], [200, 184], [236, 150]] as const) expect(off(await pixel(out!, x, y), now(x, y))).toBeLessThanOrEqual(3);
+    expect(off(await pixel(out!, 200, 230), now(200, 230))).toBeLessThanOrEqual(2);
+  });
+
   it("changes far apart become two zoomed parts of one sheet, each put back in its own place", async () => {
     const a = { x: 20, y: 200, w: 30, h: 30 }, b = { x: 350, y: 40, w: 30, h: 30 }, blue: Px = [40, 60, 190];
     const e = await localEdit(room, room, [{ rect: a, grow: 0.3 }, { rect: b, grow: 0.3 }], W, H, null, room);
