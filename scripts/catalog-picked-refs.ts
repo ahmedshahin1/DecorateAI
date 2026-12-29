@@ -59,7 +59,7 @@ for (const p of picked) {
   const name = products.find((x) => x.slug === p.slug && x.url === p.url)?.name_en;
   if (!name) throw new Error(`${p.slug}: not in the approved catalog, or the photo is not this product's own photo`);
   const out = `${createHash("sha1").update(`${p.url}|${(p.crop ?? []).join(",")}${p.fill ? "|fill" : ""}`).digest("hex").slice(0, 16)}.webp`;
-  const have = manifest.entries.some((e) => e.slug === p.slug && e.file === out) && existsSync(join(dir, "refs", out));
+  const have = manifest.entries.some((e) => e.slug === p.slug && e.file === out && e.method === "picked_photo") && existsSync(join(dir, "refs", out));
   if (have || (only && only !== p.slug)) continue;
   // White under see-through photos, like the shop's page.
   const { data, info } = await sharp(await fetchReferencePhoto(p.url)).rotate().flatten({ background: "#ffffff" }).resize(1280, 1280, { fit: "inside", withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
