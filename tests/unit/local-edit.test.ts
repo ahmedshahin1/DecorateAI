@@ -30,6 +30,22 @@ describe("putting a correction back into the picture", () => {
     for (const x of [172, 228]) expect(off(await pixel(out, x, 135), wall(x))).toBeLessThanOrEqual(3);
   });
 
+  it("in an orange room the wall gets the colour of the photo, a white and navy piece keeps its own", async () => {
+    const orange = await picture(() => [214, 120, 24]), white: Px = [226, 224, 220], navy: Px = [40, 52, 88];
+    const striped = (x: number, y: number): Px => ((y - lamp.y) % 10 < 5 ? white : navy);
+    const plan = await picture((x, y) => (box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? striped(x, y) : [214, 120, 24]));
+    const solid = Buffer.alloc(W * H); for (let y = lamp.y; y < lamp.y + lamp.h; y++) solid.fill(255, y * W + lamp.x, y * W + lamp.x + lamp.w);
+    const e = await localEdit(orange, plan, [{ rect: lamp, grow: 0.3 }], W, H, null, orange, solid);
+    // The model painted the wall paler and yellower, the piece right and a little wider.
+    const full = await picture((x, y) => (box(x, y, lamp.x - 3, lamp.y, lamp.w + 6, lamp.h) ? striped(x, y) : [216, 140, 62]));
+    const out = await applyLocalEdit(orange, await answerOf(full, e.tiles[0]!.crop), e, W, H);
+    const pale = await pixel(out, 200, 132), dark = await pixel(out, 200, 137); // the light may follow the room, the tint may not
+    expect(Math.max(...pale) - Math.min(...pale)).toBeLessThan(20); // was 100: cream instead of white
+    expect(pale[0]).toBeGreaterThan(165);
+    expect(dark[2] - dark[0]).toBeGreaterThan(25); // still blue, not olive
+    expect(off(await pixel(out, 171, 135), [214, 120, 24])).toBeLessThanOrEqual(10);
+  });
+
   it("a hanging lamp: the thin pale cord stays, a shadow in the air below it goes", async () => {
     const e = await localEdit(room, room, [{ rect: lamp, grow: 0.8, hanging: true }], W, H, null, room);
     const full = await picture((x, y) => box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : x >= 199 && x <= 200 && y < lamp.y ? [205, 205, 200] : box(x, y, 184, 158, 32, 10) ? [90, 90, 90] : wall(x));
@@ -37,6 +53,19 @@ describe("putting a correction back into the picture", () => {
     expect((await pixel(out, 200, 60))[0]).toBeGreaterThan(wall(200)[0] + 6);
     expect(off(await pixel(out, 200, 162), wall(200))).toBeLessThan(10);
     expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12);
+  });
+
+  it("a hanging lamp's shadow on the wall beside it ends softly, not in a straight line; the lamp keeps its shaded side", async () => {
+    const solid = Buffer.alloc(W * H); for (let y = lamp.y; y < lamp.y + lamp.h; y++) solid.fill(255, y * W + lamp.x, y * W + lamp.x + lamp.w);
+    const e = { ...(await localEdit(room, room, [{ rect: lamp, grow: 0.8, hanging: true }], W, H, null, room, solid)), plan: undefined }, a = e.areas[0]!;
+    const shaded: Px = [165, 165, 165], shadow: Px = [120, 120, 120];
+    const full = await picture((x, y) => (box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? (x >= lamp.x + lamp.w - 10 ? shaded : [235, 235, 235]) : box(x, y, lamp.x + lamp.w, lamp.y, 200, 60) ? shadow : wall(x)));
+    const out = await applyLocalEdit(room, await answerOf(full, e.tiles[0]!.crop), e, W, H);
+    const right: number[] = []; for (let x = lamp.x + lamp.w + 4; x < a.x + a.w + 6; x++) right.push((await pixel(out, x, lamp.y + 12))[0]);
+    expect(right[0]).toBeLessThan(150); // the shadow is there
+    for (let k = 1; k < right.length; k++) expect(Math.abs(right[k]! - right[k - 1]!)).toBeLessThan(16);
+    // The whole answer is lifted by a tenth to the light of the room (165 → 182); the shaded side is not mixed with the wall (192) or eaten.
+    for (const x of [8, 6, 4, 3]) expect(Math.abs((await pixel(out, lamp.x + lamp.w - x, lamp.y + 25))[0] - 182)).toBeLessThan(5);
   });
 
   it("a wall light gets no cord, also when the model draws one", async () => {

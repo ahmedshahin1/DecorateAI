@@ -1,0 +1,387 @@
+{
+ "what": "The same six scenes as holdout-2-frozen.json with the engine improved AFTER looking at them. NOT independent: it shows that the found faults are fixed, not how the engine does on unknown rooms. Same product plan, same seed; at most one correction; later steps without AI were replayed on the same AI answers. K-J5 reuses the first AI picture of the frozen run. Judged by eye by Claude, one reviewer.",
+ "independent": false,
+ "ai_cost_usd": 0,
+ "model": "FLUX.2-klein-4B on 4 processor cores",
+ "scenes": [
+  {
+   "scene": "G-J1",
+   "seconds_first": 431,
+   "seconds_correction": null,
+   "check": "PASS 5/5",
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "fully_right": true,
+   "by_eye": [
+    {
+     "product": "axis-side-table",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "toora-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "stands in front of the drawers"
+    },
+    {
+     "product": "tawlaa-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "cactra-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "a little darker"
+    },
+    {
+     "product": "stoneza-lamp",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "now on the side table"
+    }
+   ]
+  },
+  {
+   "scene": "H-J2",
+   "seconds_first": 607,
+   "seconds_correction": null,
+   "check": "PASS 6/6",
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "fully_right": true,
+   "by_eye": [
+    {
+     "product": "helia-side-table",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "umbra-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "verona-olive-planter",
+     "pieces": 2,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "two pieces, both right"
+    },
+    {
+     "product": "terracotta-whisper",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "rustica-lamp",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "scene": "I-J3",
+   "seconds_first": 382,
+   "seconds_correction": 294,
+   "check": "FAIL 4/5",
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "bar-stool-piece-",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "nordic-grain-pendant-piece-",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "canara-fountain",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "coralia-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 0,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "the round black opening is back, but the disc is too narrow and its relief is gone; the check says: not sure"
+    },
+    {
+     "product": "noura-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "scene": "J-J4",
+   "seconds_first": 397,
+   "seconds_correction": 285,
+   "check": "PASS 5/5",
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "calma-fountain",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "terrazo-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "very small; over the small door"
+    },
+    {
+     "product": "riviera-lemon-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "navy stripes and lemons are back"
+    },
+    {
+     "product": "cavo-bathroom-set",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 0,
+     "colour_and_material": 0,
+     "placement": 0,
+     "right": 0,
+     "note": "a third too tall, rough stone drawn smooth; half over the small door; the check let it pass"
+    },
+    {
+     "product": "anthill-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "grey and grainy instead of smooth off-white; the check let it pass"
+    }
+   ]
+  },
+  {
+   "scene": "K-J5",
+   "seconds_first": null,
+   "seconds_correction": 292,
+   "check": "FAIL 4/5",
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "lirra-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "terrava-sink",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "the mirror of this product page"
+    },
+    {
+     "product": "hedra-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "lit"
+    },
+    {
+     "product": "arvela-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "rough surface drawn smooth, darker; the check says: wrong size"
+    },
+    {
+     "product": "cascaro-sink",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "bowl sink without a counter"
+    }
+   ]
+  },
+  {
+   "scene": "L-J6",
+   "seconds_first": 386,
+   "seconds_correction": 284,
+   "check": "FAIL 4/5",
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "torche-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "trio-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "pure white instead of cream; the check says: wrong"
+    },
+    {
+     "product": "stellara-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "dark brown instead of taupe; the check let it pass"
+    },
+    {
+     "product": "basino-bathroom-set",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "frame beige again"
+    },
+    {
+     "product": "wildflower-sink",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "facets are back, a little darker; without a counter"
+    }
+   ]
+  }
+ ],
+ "totals": {
+  "n": 31,
+  "id": 31,
+  "geo": 29,
+  "col": 25,
+  "pla": 26,
+  "right": 25,
+  "scenes_fully_right": 2,
+  "added_objects": 0,
+  "false_acceptance_pieces": 3,
+  "false_acceptance_scenes": 1,
+  "false_alarm_pieces": 0
+ }
+}

@@ -77,6 +77,10 @@ export function MeshViewer({ url, label, size: want = 360, controls: showControl
         controls.target.copy(c);
         controls.update();
       };
+      let stale = 2;
+      const draw = () => {
+        stale = 2;
+      };
       place("iso");
       controls.autoRotate = !showControls;
       controls.autoRotateSpeed = 1.2;
@@ -85,13 +89,21 @@ export function MeshViewer({ url, label, size: want = 360, controls: showControl
           controls.autoRotate = false;
           place(v);
         },
-        setWire: (w) => mats.forEach((m) => (m.wireframe = w)),
+        setWire: (w) => {
+          mats.forEach((m) => (m.wireframe = w));
+          draw();
+        },
         setSpin: (sp) => (controls.autoRotate = sp),
       };
+      // Drawn only when something moved: on a computer without a graphics card a constant 60 pictures a second made the whole page slow.
+      controls.addEventListener("change", draw);
       let raf = 0;
       const tick = () => {
-        controls.update();
-        renderer.render(scene, camera);
+        controls.update(); // calls draw() while the view still turns
+        if (stale > 0) {
+          stale--;
+          renderer.render(scene, camera);
+        }
         raf = requestAnimationFrame(tick);
       };
       tick();

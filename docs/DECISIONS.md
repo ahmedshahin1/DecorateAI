@@ -226,3 +226,13 @@
 82. **The catalog counts as loaded only when the approved price list was applied to the end** (2026-12-29): the start script asked once whether
     products exist and went on without any when that question failed; a window closed during the first minute left products without prices.
     Both starts (script and Windows app) now ask until they get an answer, load again when it was not finished, and say so if they cannot.
+83. **A corrected piece keeps its own colours, the wall keeps the client's** (2026-12-29): the answer for a small part was brought to the light of the
+    picture as a whole; in an orange room navy stripes turned olive. Now the wall takes the whole change, the product only as much tint as brings it
+    closest to its plan; if the model repainted the wall, the client's photo stays and only light and shadow are taken over (`piece-tint.ts`). A
+    shadow fades out before the border of the corrected part. No AI call.
+84. **The colour step also does mirror frames and pale pieces drawn too dark** (2026-12-29): glass is left alone; same rule as before (only pieces
+    the check recognised). All steps between the model and the finished picture are lossless; the file is saved once, with full colour resolution.
+85. **A correction may start from any picture whose room is kept** (2026-12-29), also when most pieces are wrong: the room is the client's photo now, so
+    zooming in on the wrong pieces works better than a second whole picture. Still at most one correction.
+86. **3-D views draw only when something moves** (2026-12-29): product viewer and room editor drew 60 times a second even at rest. On a computer
+    without a graphics card that slowed the whole window; the Windows test once waited 30 s for the next page. Now 0 at rest.

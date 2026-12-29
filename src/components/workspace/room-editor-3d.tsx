@@ -132,7 +132,9 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
           }));
         return proto.get(itemKey)!;
       };
+      let stale = 2; // drawn only after a change, not 60 times a second
       const sync = async (list: EditorPiece[], selected: string | null, bad: Set<string>) => {
+        stale = 2;
         for (const [k, node] of nodes)
           if (!list.some((p) => p.key === k)) {
             scene.remove(node);
@@ -162,6 +164,7 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
             boxes.set(p.key, h);
             scene.add(h);
           }
+          stale = 2;
         }
       };
       // GLB of the arranged scene: the product models at their placed positions (metres, Y up; no room photo).
@@ -234,7 +237,10 @@ export function RoomEditor3d({ input, labels: t, onSave, onClose, onExportGlb }:
       window.addEventListener("pointerup", up);
       let raf = 0;
       const tick = () => {
-        renderer.render(scene, cam);
+        if (stale > 0) {
+          stale--;
+          renderer.render(scene, cam);
+        }
         raf = requestAnimationFrame(tick);
       };
       tick();

@@ -38,8 +38,27 @@ by Claude with every piece enlarged beside its product photo. Raw data: `scripts
 **What it says:** shapes and sizes are nearly solved (29/31); **colour and material are the weak point** (22/31), above all in strongly coloured or dark
 rooms, which the free model also "corrects" to neutral light. The check does not yet notice every wrong tone.
 
-The engine was improved after this (rooms keep their own colours, stricter check of frames and tints, the client's own photo away from the products). A re-test of the same six
-scenes is running; it is not independent any more and never replaces the numbers above.
+### The same six scenes after the improvements – NOT independent
+The engine was changed after looking at the results above, so this only shows that the found faults were fixed. It never replaces the numbers above.
+Judged with the same strictness; data: `scripts/bench/results/holdout-2-after.json`.
+
+| | Frozen engine (independent) | Improved engine (not independent) |
+|---|---|---|
+| Pieces right | 22/31 (71 %) | **25/31 (81 %)** |
+| Scenes fully right | 0/6 | **2/6** |
+| The right product | 27/31 | 31/31 |
+| Shape and size | 29/31 | 29/31 |
+| Colour and material | 22/31 | 25/31 |
+| Well placed | 25/31 | 26/31 |
+| Room, belongings and colours kept | 2/6 | **6/6** |
+| Objects nobody asked for | 1 | 0 |
+| Wrong pieces the check let pass | 6 | 3 (2 of them in one scene that "passed") |
+| Time for a design, one correction included | median 349 s | 431–682 s (two test programs shared the processor) |
+
+What changed: the picture is the client's own photo away from the products; a corrected piece keeps its own colours (they were mixed with an orange wall);
+mirror frames get the colour of the photo; shadows end softly. **Still wrong:** a rough surface drawn smooth, a cream lamp drawn pure white, a taupe lamp drawn
+dark brown, a 20-pixel wall light, a mirror a third too tall. These are faults of the small free model on small or rare pieces; the app names three of
+the six itself. 16 older corrected pictures were done again with the new steps: no piece was rated worse, the room is closer to the photo in all of them.
 
 Room photos (used only to test, not in this repository), all listed as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) in Open Images:
 [DSC_0356](https://www.flickr.com/photos/chop/8415043585) by Leon Wilson; [Our room](https://www.flickr.com/photos/gromgull/5460533515) by Gunnar Grimnes; [Master Bedroom Closet](https://www.flickr.com/photos/fuzzcat/5818757665/) by Kate Haskell; [Wow that's yellow](https://www.flickr.com/photos/juhansonin/318623998) by Juhan Sonin; [Statsi Prison](https://www.flickr.com/photos/oh-berlin/7092840045) by Oh-Berlin.com; [Sample suite layout at the Ülker Sports Arena](https://www.flickr.com/photos/davidcjones/5862419127) by David Jones.

@@ -22,6 +22,7 @@ import sharp from "sharp";
 import type { ImageProvider } from "./types";
 import type { Rect } from "./placement";
 import { ownRoom } from "./own-room";
+import { keepPieceTint } from "./piece-tint";
 import { roomTones } from "./room-tones";
 import { trueColours } from "./true-colours";
 import { HANGING, toLab, verifyRender, type InstanceCheck, type RenderVerification, type VerifyInstance } from "./verify-render";
@@ -73,7 +74,7 @@ export async function blendRegions(base: Buffer, from: Buffer, rects: Rect[], W:
   const rgba = Buffer.alloc(W * H * 4);
   const ch = mask.length / (W * H);
   for (let i = 0; i < W * H; i++) { rgba[i * 4] = rgb[i * 3]!; rgba[i * 4 + 1] = rgb[i * 3 + 1]!; rgba[i * 4 + 2] = rgb[i * 3 + 2]!; rgba[i * 4 + 3] = mask[i * ch]!; }
-  return sharp(base).composite([{ input: await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer() }]).jpeg({ quality: 94 }).toBuffer();
+  return sharp(base).composite([{ input: await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer() }]).jpeg({ quality: 94, chromaSubsampling: "4:4:4" }).toBuffer();
 }
 
 const grow = (r: Rect, f: number, W: number, H: number): Rect => {
@@ -110,7 +111,7 @@ function editAreas(rects: EditArea[], W: number, H: number): Rect[] {
 export type Tile = { crop: Rect; at: Rect; areas: Rect[] };
 /** Finished pieces as they are really drawn (they can be a little larger than planned), and where the pieces to clear are. */
 export type Stays = { pieces: Rect[]; cleared: Rect[] };
-export type LocalEdit = { /** what the model gets, W × H: a zoomed part of the picture with the planned products drawn in, or two parts next to each other */ input: Buffer; tiles: Tile[]; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[]; /** silhouettes of finished pieces inside the areas: their pixels stay too */ keep?: Buffer | null; /** the client's empty room: walls and floor inside the areas come from it */ room?: Buffer; /** silhouettes of the pieces that are drawn again */ solid?: Buffer | null; stays?: Stays; /** hanging lamps: a shadow in the air right below is a mistake of the model, and the thin cord above is always kept */ above?: Rect[]; hanging?: { lamp: Rect; air: Rect; cord: Rect; /** other pieces drawn again there */ pieces: Rect[] }[] };
+export type LocalEdit = { /** what the model gets, W × H: a zoomed part of the picture with the planned products drawn in, or two parts next to each other */ input: Buffer; tiles: Tile[]; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[]; /** silhouettes of finished pieces inside the areas: their pixels stay too */ keep?: Buffer | null; /** the client's empty room: walls and floor inside the areas come from it */ room?: Buffer; /** silhouettes of the pieces that are drawn again */ solid?: Buffer | null; /** the plan, for the colours of those pieces */ plan?: Buffer; stays?: Stays; /** hanging lamps: a shadow in the air right below is a mistake of the model, and the thin cord above is always kept */ above?: Rect[]; hanging?: { lamp: Rect; air: Rect; cord: Rect; /** other pieces drawn again there */ pieces: Rect[] }[] };
 /** Silhouettes of the pieces that are not `changed`, as seen in the picture (a changed piece standing in front covers them). `instances` go from far to near. */
 async function keepMask(instances: VerifyInstance[], changed: Set<string>, W: number, H: number): Promise<Buffer | null> {
   const mask = Buffer.alloc(W * H);
@@ -136,7 +137,7 @@ async function putBack(edited: Buffer, base: Buffer, keep: Buffer | null | undef
   if (!keep) return edited;
   const rgb = await sharp(base).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), rgba = Buffer.alloc(W * H * 4);
   for (let i = 0; i < W * H; i++) { rgba[i * 4] = rgb[i * 3]!; rgba[i * 4 + 1] = rgb[i * 3 + 1]!; rgba[i * 4 + 2] = rgb[i * 3 + 2]!; rgba[i * 4 + 3] = keep[i]!; }
-  return sharp(edited).composite([{ input: await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png({ compressionLevel: 1 }).toBuffer() }]).jpeg({ quality: 97 }).toBuffer();
+  return sharp(edited).composite([{ input: await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png({ compressionLevel: 1 }).toBuffer() }]).png({ compressionLevel: 1 }).toBuffer();
 }
 /** The part of the picture around `areas`, in the shape of `at`, with surroundings, never closer than 3.5× (too little context). */
 function cropAround(areas: Rect[], at: Rect, margin: number, W: number, H: number): Rect {
@@ -200,8 +201,8 @@ export async function localEdit(image: Buffer, guide: Buffer, rects: EditArea[],
   const drawn = await putBack(await blendRegions(base, flat, areas, W, H), image, keep, W, H);
   const tiles = tilesFor(areas, W, H);
   const parts = await Promise.all(tiles.map(async ({ crop: c, at }) => ({ left: at.x, top: at.y, input: await sharp(drawn).extract({ left: c.x, top: c.y, width: c.w, height: c.h }).resize(at.w, at.h, { fit: "fill", kernel: "lanczos3" }).png().toBuffer() })));
-  const input = await sharp({ create: { width: W, height: H, channels: 3, background: "#fff" } }).composite(parts).jpeg({ quality: 95 }).toBuffer();
-  return { input, tiles, areas, keep, room, solid, hanging, above, stays };
+  const input = await sharp({ create: { width: W, height: H, channels: 3, background: "#fff" } }).composite(parts).jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toBuffer();
+  return { input, tiles, areas, keep, room, solid, plan: guide, hanging, above, stays };
 }
 /**
  * The finished picture has its own light; the plan, the room photo or the model's answer is brought to it area by area. Light
@@ -251,7 +252,7 @@ async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number,
       }
     }
   }
-  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
+  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
 }
 /**
  * The client's room inside `big`, in the light of the finished picture. The light is measured in a band along the border of
@@ -414,12 +415,24 @@ async function onlyChanges(answer: Buffer, clean: Buffer, { solid, areas, hangin
   }
   const edge = solid ? await sharp(solid, { raw: { width: W, height: H, channels: 1 } }).blur(1.5).raw().toBuffer({ resolveWithObject: true }) : null;
   const piece = (i: number) => (edge ? edge.data[i * edge.info.channels]! : 0);
+  // A shadow that reaches the border of the area, or the air below a hanging lamp, would end there in a straight line: it fades out before.
+  const fade = (i: number) => {
+    const x = i % W, y = (i / W) | 0, n = i * 3, p = toLab(a[n]!, a[n + 1]!, a[n + 2]!), q = toLab(c[n]!, c[n + 1]!, c[n + 2]!);
+    if (p[0] >= q[0] || Math.hypot(p[1] - q[1], p[2] - q[2]) > 9) return 1;
+    let best = 0;
+    for (const r of areas) if (inside(r, x, y)) best = Math.max(best, Math.min(...[r.x > 0 ? x - r.x : W, r.x + r.w < W ? r.x + r.w - 1 - x : W, r.y > 0 ? y - r.y : H, r.y + r.h < H ? r.y + r.h - 1 - y : H]) / Math.max(8, Math.min(r.w, r.h) * 0.2));
+    const low = Math.min(1, ...hanging.filter((l) => x >= l.air.x && x < l.air.x + l.air.w && y < l.air.y && !l.pieces.some((z) => inside(z, x, y))).map((l) => {
+      const beside = Math.max(l.lamp.x - x, x - l.lamp.x - l.lamp.w) / l.lamp.w; // the lamp itself, up to a tenth wider than planned, is no shadow
+      return 1 - smooth(y, l.lamp.y + l.lamp.h * 0.9, l.air.y) * smooth(beside, 0.12, 0.3);
+    }));
+    return smooth(best, 0.1, 1) * low;
+  };
   const out = Buffer.alloc(W * H * 3);
   for (let i = 0; i < W * H; i++) {
-    const use = Math.max(smooth(calm(i), 4, 11), Math.min(1, piece(i) / 128), cords[i]! / 255);
+    const change = smooth(calm(i), 4, 11), own = Math.max(Math.min(1, piece(i) / 128), cords[i]! / 255), use = Math.max(change > own ? change * fade(i) : 0, own);
     for (let k = 0; k < 3; k++) out[i * 3 + k] = Math.round(a[i * 3 + k]! * use + c[i * 3 + k]! * (1 - use));
   }
-  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
+  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
 }
 /** Puts the model's answer for a local edit back into the picture. */
 export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit, W: number, H: number): Promise<Buffer> {
@@ -428,9 +441,10 @@ export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit
     const part = await sharp(await sharp(sheet).extract({ left: t.at.x, top: t.at.y, width: t.at.w, height: t.at.h }).png().toBuffer()).resize(t.crop.w, t.crop.h, { fit: "fill", kernel: "lanczos3" }).png().toBuffer();
     return Promise.all(t.areas.map(async (a) => ({ left: a.x, top: a.y, input: await sharp(part).extract({ left: a.x - t.crop.x, top: a.y - t.crop.y, width: a.w, height: a.h }).png().toBuffer() })));
   }))).flat();
-  const full = await sharp(image).resize(W, H, { fit: "fill" }).composite(parts).jpeg({ quality: 97 }).toBuffer();
+  const full = await sharp(image).resize(W, H, { fit: "fill" }).composite(parts).png({ compressionLevel: 1 }).toBuffer();
   const base = e.room ? await emptied(image, e.room, e.areas, W, H, e.keep, e.stays) : image;
   let matched = await matchLight(base, full, e.areas, W, H);
+  if (e.solid && e.plan) matched = await keepPieceTint(matched, { answer: full, plan: e.plan, base, solid: e.solid, areas: e.areas }, W, H);
   if (e.room) matched = await onlyChanges(matched, base, e, W, H);
   return putBack(await blendRegions(base, matched, e.areas, W, H, FEATHER), image, e.keep, W, H);
 }
@@ -462,6 +476,8 @@ export function standsThere(b: { verdict: string; drawn: Rect | null }, planned:
   const bottom = Math.max(...all.map((r) => r.y + r.h), ...(beside.length ? [planned.y + planned.h] : []));
   return { x, y, w: Math.max(...all.map((r) => r.x + r.w)) - x, h: bottom - y };
 }
+/** The finished picture as a file. All steps before are lossless: a JPEG with halved colour resolution smears thin navy stripes into an orange wall. */
+export const photo = (image: Buffer) => sharp(image).jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toBuffer();
 /** A whole new picture: the room gets its own colours back, then everything away from the products comes from the client's photo itself. */
 export async function inOwnRoom(answer: Buffer, room: Buffer, instances: VerifyInstance[], W: number, H: number): Promise<Buffer> {
   return ownRoom((await roomTones(answer, room, instances.map((i) => i.rect), W, H)).image ?? answer, room, instances, W, H);
@@ -490,7 +506,7 @@ export function besides(object: Rect, area: Rect, pieces: Rect[]): Rect | null {
 /** Unplanned objects that do not touch a product: the client's own room is put back there, no AI needed. null = nothing to do. */
 export async function withoutExtras(image: Buffer, room: Buffer, v: RenderVerification, instances: VerifyInstance[], W: number, H: number): Promise<Buffer | null> {
   const free = v.extras.map((e) => besides(e.rect, grow(e.rect, 0.12, W, H), instances.map((i) => i.rect))).filter((r): r is Rect => !!r);
-  return free.length ? sharp(await emptied(image, room, free, W, H, await solidMask(instances, W, H), { pieces: drawnPieces(v, W, H), cleared: free })).jpeg({ quality: 96 }).toBuffer() : null;
+  return free.length ? sharp(await emptied(image, room, free, W, H, await solidMask(instances, W, H), { pieces: drawnPieces(v, W, H), cleared: free })).png({ compressionLevel: 1 }).toBuffer() : null;
 }
 
 /**
@@ -502,7 +518,7 @@ export async function withoutRemains(image: Buffer, room: Buffer, v: RenderVerif
   const places = lost.map((i) => { const p = grow(i.rect, 0.5, W, H); return i.role === "pendant_light" ? { ...p, y: 0, h: p.y + p.h } : p; });
   if (!places.length) return null;
   const stay = instances.filter((i) => !lost.includes(i));
-  return sharp(await emptied(image, room, places, W, H, await solidMask(stay, W, H), { pieces: drawnPieces(v, W, H), cleared: lost.map((i) => i.rect) })).jpeg({ quality: 96 }).toBuffer();
+  return sharp(await emptied(image, room, places, W, H, await solidMask(stay, W, H), { pieces: drawnPieces(v, W, H), cleared: lost.map((i) => i.rect) })).png({ compressionLevel: 1 }).toBuffer();
 }
 
 export async function guidedRender(
@@ -514,7 +530,7 @@ export async function guidedRender(
   const { width: W, height: H } = o;
   const maxRefs = Math.max(0, editor.info.capabilities.multipleReferenceImages);
   const uri = (b: Buffer) => `data:image/jpeg;base64,${b.toString("base64")}`;
-  const room = await sharp(o.room).resize(W, H, { fit: "fill" }).jpeg({ quality: 94 }).toBuffer();
+  const room = await sharp(o.room).resize(W, H, { fit: "fill" }).png({ compressionLevel: 1 }).toBuffer();
   const attempts: GuidedAttempt[] = [];
   let provider = editor.info.id, model = editor.info.model, generations = 0;
   let best: { image: Buffer; v: RenderVerification | null } | null = null;
@@ -532,7 +548,7 @@ export async function guidedRender(
   // An edit of an earlier picture. Only removals: the client's own room is put back, no AI needed.
   let change: Awaited<ReturnType<typeof repairEdit>> | null = null;
   if (o.start) {
-    const base = await sharp(o.start.image).resize(W, H, { fit: "fill" }).jpeg({ quality: 97 }).toBuffer();
+    const base = await sharp(o.start.image).resize(W, H, { fit: "fill" }).png({ compressionLevel: 1 }).toBuffer();
     const { fresh, gone } = o.start, id = (i: VerifyInstance) => `${i.key}#${i.index}`;
     // New pieces, plus finished pieces that a removed one was partly hiding, are drawn from the plan.
     const redraw = o.instances.filter((i) => fresh.has(id(i)) || gone.some((g) => hits(g.rect, i.rect)));
@@ -545,16 +561,17 @@ export async function guidedRender(
       const v = await check(image);
       attempts.push({ step: "remove", seed: null, ms: Date.now() - t, products: [], verification: v });
       consider(image, v);
-      if (!v || v.passed) return { image, verification: v, attempts, generations, provider, model };
+      if (!v || v.passed) return { image: await photo(image), verification: v, attempts, generations, provider, model };
     }
     o.start.image = base;
   }
 
   while (generations < o.maxGenerations) {
-    // What to do next: the first picture, a repair of the best one, or a fresh try when most of it is wrong.
+    // What to do next: the first picture, or a repair of the best one. The room is the client's photo, so a repair can also start from a picture
+    // in which most pieces are wrong; it keeps the right ones. A fresh try only when the room itself was changed.
     const cur = best as { image: Buffer; v: RenderVerification | null } | null;
     const badKeys = cur?.v ? [...new Set(cur.v.instances.filter((i) => needsRepair(i, o.instances)).map((i) => i.key))] : [];
-    const repairable = !!cur?.v && o.products.filter((p) => badKeys.includes(p.key)).every((p) => p.drawn) && cur.v.room.kept && badKeys.length > 0 && cur.v.correct >= Math.ceil(cur.v.requested / 2);
+    const repairable = !!cur?.v && o.products.filter((p) => badKeys.includes(p.key)).every((p) => p.drawn) && cur.v.room.kept && badKeys.length > 0;
     const edit = change ?? (repairable ? await repairEdit(cur.image, o.guide, o.instances, cur.v!, W, H, room) : null);
     const from = change ? o.start!.image : cur?.image;
     const step: GuidedAttempt["step"] = change ? "edit" : edit ? "repair" : "generate";
@@ -576,7 +593,7 @@ export async function guidedRender(
     }
     generations++;
     provider = out.provider; model = out.model;
-    const answer = await sharp(out.bytes).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
+    const answer = await sharp(out.bytes).resize(W, H, { fit: "fill" }).png({ compressionLevel: 1 }).toBuffer();
     const ms = Date.now() - t;
     const image = edit && from ? await applyLocalEdit(from, answer, edit, W, H) : await inOwnRoom(answer, room, o.instances, W, H);
     await o.onProgress?.("Checking the picture against the plan");
@@ -602,5 +619,5 @@ export async function guidedRender(
     attempts.push({ step: "restore_room", seed: null, ms: Date.now() - t, products: [], verification: nv });
     if (scoreOf(nv) >= scoreOf(b.v)) b = { image: clean, v: nv };
   }
-  return { image: b.image, verification: b.v, attempts, generations, provider, model };
+  return { image: await photo(b.image), verification: b.v, attempts, generations, provider, model };
 }

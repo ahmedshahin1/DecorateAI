@@ -63,7 +63,7 @@ export async function ownRoom(image: Buffer, room: Buffer, pieces: Piece[], W: n
     const z = Math.max(zone.data[i * zone.ch]!, more.joined ? more.joined.data[i * more.joined.ch]! : 0) / 255 * (other ? 1 - other.data[i * other.ch]! / 255 : 1) * (more.stray && !mine(i) ? 1 - more.stray.data[i * more.stray.ch]! / 255 : 1);
     for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.round(z * a[i * 3 + c]! + (1 - z) * lit[i * 3 + c]!);
   }
-  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
+  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
 }
 
 /**

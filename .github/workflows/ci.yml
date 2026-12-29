@@ -23,7 +23,7 @@ jobs:
   # simulated computer and Android phone, and the phone page in Safari's engine at iPhone size.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # a slow Ubuntu mirror once needed 16 minutes for the browser's packages alone
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

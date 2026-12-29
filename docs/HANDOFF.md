@@ -21,7 +21,7 @@ Chat commands: `services/editing.ts` + `ai/rules.ts`. Workspace: `components/wor
 - Phone page: `pnpm ar:phone-page`; private test from a Windows computer: `Test on my phone.cmd` (`scripts/phone-test.mjs`).
 
 ## Next task
-1. **Colour and material on unknown products** (the weak point, 22/31): (a) the check must notice a changed tone or a lost rough surface on small pieces;
+1. **Colour and material on unknown products** (the weak point, 22/31; 25/31 on the same scenes after the last fixes): (a) the check must notice a changed tone or a lost rough surface on small pieces;
    (b) compare a second free or later a paid model with the same plan and check: the provider is one file in `src/server/ai/providers/`.
 2. **Third hold-out** with new products and new rooms after that: new salt in the rule of `scripts/bench/build.ts` (used so far: "holdout-1", "holdout-2"),
    engine frozen first, labels by eye with enlarged pieces, reported as it is. Never report the second set as independent again.

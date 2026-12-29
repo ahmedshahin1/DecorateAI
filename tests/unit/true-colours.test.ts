@@ -61,6 +61,20 @@ describe("bringing a right piece to the colour of its photo", () => {
     expect((await pixel(out!.image, 100, 85))[0]).toBeGreaterThan(grey[0] + 15);
     expect(ab(await pixel(out!.image, 100, 55), shade)).toBeLessThan(2);
   });
+  it("a mirror: the frame gets the colour of the product photo, the glass keeps what it shows", async () => {
+    const sand: Px = [200, 184, 146], pink: Px = [188, 160, 146], glass: Px = [150, 152, 156], inside = (x: number, y: number) => x >= rect.x + 12 && x < rect.x + rect.w - 12 && y >= rect.y + 12 && y < rect.y + rect.h - 12;
+    const guide = await picture((x, y) => (inside(x, y) ? [170, 160, 140] : box(x, y) ? sand : wall)), drawn = await picture((x, y) => (inside(x, y) ? glass : box(x, y) ? pink : wall));
+    const out = await trueColours(drawn, guide, (await lamp()).map((l) => ({ ...l, role: "mirror" })), checked("ok"), W, H);
+    const mid = [rect.x + 5, rect.y + (rect.h >> 1)] as const;
+    expect(ab(await pixel(drawn, ...mid), sand)).toBeGreaterThan(9);
+    expect(ab(await pixel(out!.image, ...mid), sand)).toBeLessThan(4);
+    expect(ab(await pixel(out!.image, 100, 70), glass)).toBeLessThan(1.5);
+    expect(ab(await pixel(out!.image, 30, 70), wall)).toBeLessThan(3);
+  });
+  it("a pale lamp drawn clearly too dark gets lighter, one that is only in a dimmer light does not", () => {
+    expect(colourChange([82, 1, 3], [60, 1, 12])!.light).toBeGreaterThan(8);
+    expect(colourChange([82, 1, 3], [74, 1, 12])!.light).toBe(0);
+  });
   it("leaves alone: a wrong piece, the right colour, a darker room", async () => {
     const guide = await picture((x, y) => (box(x, y) ? terracotta : wall)), drawn = await picture((x, y) => (box(x, y) ? orange : wall));
     expect(await trueColours(drawn, guide, await lamp(), checked("wrong_product"), W, H)).toBeNull();

@@ -7,9 +7,9 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| AI photo of the client's room with the real products (free online model) | PARTIALLY WORKING: known scenes 25/26 right; **products and rooms it had never seen: 22/31 pieces (71 %), 0/6 scenes fully right** (targets 90 % and 80 %) | `BENCHMARKS.md`, raw data in `scripts/bench/results/` |
+| AI photo of the client's room with the real products (free online model) | PARTIALLY WORKING: known scenes 25/26 right; **products and rooms it had never seen: 22/31 pieces (71 %), 0/6 scenes fully right** (targets 90 % and 80 %); the same six scenes after the fixes, not independent: 25/31 (81 %), 2/6 | `BENCHMARKS.md`, raw data in `scripts/bench/results/` |
 | Check of every picture against the plan, bounded corrections, item states | PARTIALLY WORKING: finds missing, wrong, wrongly sized, added pieces; on the unseen set it passed 6 wrong pieces of 27 (tones, lost patterns) | `BENCHMARKS.md` |
-| The room stays the client's own photo: colours, furniture and belongings away from the products | VERIFIED WORKING on saved pictures of 16 scenes (no AI call); right beside a product the model can still change something | `room-tones.ts`, `own-room.ts`, unit tests, looked at |
+| The room stays the client's own photo: colours, furniture and belongings away from the products | VERIFIED WORKING on saved pictures of 16 scenes (no AI call); right beside a product the model can still change something | `room-tones.ts`, `own-room.ts`, `piece-tint.ts`, unit tests, looked at |
 | First start loads the whole approved catalog, also after an interrupted start | VERIFIED WORKING from an empty folder (391 products); Windows app: same rule, see workflow | customer journey from zero |
 | More than five products, quantities above one | VERIFIED WORKING up to 8 products | `BENCHMARKS.md` |
 | Edit one product (replace, add, remove, quantity, colour, move) without redrawing the rest | VERIFIED WORKING in the running app (replace, remove, move); the others share the same code and have unit tests | live run 2026-12-29 |

@@ -60,5 +60,5 @@ export async function roomTones(image: Buffer, room: Buffer, pieces: Rect[], W: 
   if (after > before * 0.75) return { image: null, before, after: before };
   const px = await sharp(image).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), out = Buffer.alloc(px.length);
   for (let i = 0; i < px.length; i += 3) for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, Math.max(0, Math.round(m[c]![0]! * px[i]! + m[c]![1]! * px[i + 1]! + m[c]![2]! * px[i + 2]! + m[c]![3]! * 255)));
-  return { image: await sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 96 }).toBuffer(), before, after };
+  return { image: await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer(), before, after };
 }
