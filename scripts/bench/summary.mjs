@@ -10,7 +10,7 @@ const labels = existsSync(labelFile) ? JSON.parse(readFileSync(labelFile, "utf8"
 const secs = {};
 if (log) for (const m of readFileSync(log, "utf8").matchAll(/^done (\S+) (\d+)s/gm)) secs[m[1]] = Number(m[2]);
 const set = (c) => c.split("-")[1];
-const order = ["P1", "P3", "P5", "P5Q", "P8", "F3"];
+const order = ["P1", "P3", "P5", "P5Q", "P8", "F3", "N1", "N2", "N3"];
 auto.sort((a, b) => order.indexOf(set(a.case)) - order.indexOf(set(b.case)) || a.case.localeCompare(b.case) || a.file.localeCompare(b.file));
 console.log("| Scene | Pieces | Automatic check | By eye: right / wrong / missing / double / added | Room kept (eye) | Seconds (CPU) | Note |\n| --- | --- | --- | --- | --- | --- | --- |");
 const sum = {};

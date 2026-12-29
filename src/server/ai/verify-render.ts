@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -330,6 +330,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // Too large in both directions is hardly a measuring error: right pieces reach 1.26 together (220 checked), a table drawn 1.4× had 1.34.
     if (scale.length === 2 && Math.sqrt(scale[0]! * scale[1]!) > LIMITS.tooBigBoth) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.sqrt(scale[0]! * scale[1]!).toFixed(1)}× its real size` };
     if (scale.some((x) => x < LIMITS.tooSmall)) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.min(...scale).toFixed(1)}× its real size` };
+    // Small wall lights of another shape reached 0.58, 0.63 and 0.64; right products 0.71 and more (one tiny pendant 0.66).
+    if (sg < LIMITS.sameUnsure) return { ...r, verdict: "uncertain", note: "too small or too different to be sure that it is the same product" };
     if (colourShift > LIMITS.colourUnsure) return { ...r, verdict: "uncertain", note: "its colour may differ from the product photo" };
     return { ...r, verdict: "ok", note: "" };
   });

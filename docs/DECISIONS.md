@@ -142,3 +142,12 @@
 55. **Too large in both directions is wrong from 1.3×** (2026-12-29): a small side table drawn 1.4× too large passed, because
     small pieces have a wide tolerance (one step of the measurement is a large share of them). Width and height together are
     a safer sign: right pieces reach at most 1.26, that table 1.34.
+56. **The instruction names the colour of plain products** (2026-12-29): with products the benchmark had not seen before, one
+    product's colour ran into another (a white table lamp became olive green like the wall lights). The colour is measured on the
+    product photo ("white table lamp"); patterned pieces get no word, because one word would mislead. Same scenes and seed:
+    olive lamp → off-white, yellow terracotta shade → orange-terracotta, a brown one stayed brown. No scene became worse.
+57. **Very small or different-looking pieces are "please check", not "right"** (2026-12-29): two tiny wall lights with another shape
+    passed with a likeness of 0.58 and 0.64. Below 0.70 the check now says it is not sure (right products: 0.71 and more, one
+    tiny pendant 0.66). Below 0.55 it stays "wrong".
+58. **Eleven cut-outs were looked at again** (2026-12-29): ten had a piece of studio floor attached or a damaged rim and were made
+    again; the Cube Chair was taken out, because its only photo shows a closed block and the AI drew an armchair from it.

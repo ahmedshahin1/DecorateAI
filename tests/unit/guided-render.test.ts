@@ -102,6 +102,12 @@ describe("prompt", () => {
     expect(make(200)).not.toContain("is small");
     expect(make(34)).not.toContain("coffee table is small");
   });
+  it("names the colour of plain products", () => {
+    const p: GuidedProduct = { key: "lamp", name: "Lamp", role: "table_lamp", quantity: 1, reference: Buffer.alloc(0), drawn: true, colour: "white" };
+    const text = (colour: string | null) => buildGuidedPrompt({ products: [{ ...p, colour }], instances: [{ key: "lamp", index: 0, name: "Lamp", role: "table_lamp", rect: { x: 10, y: 10, w: 200, h: 200 }, layer: null }], width: 1000, references: ["lamp"] });
+    expect(text("white")).toContain("1 Lamp (white table lamp, on the left)");
+    expect(text(null)).toContain("1 Lamp (table lamp, on the left)");
+  });
 });
 
 describe("guided render", () => {

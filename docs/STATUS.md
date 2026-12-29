@@ -11,7 +11,7 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 | Check of every picture against the plan, bounded corrections, item states | VERIFIED WORKING, with the limits listed in `BENCHMARKS.md` | labelled good and bad pictures |
 | More than five products, quantities above one | VERIFIED WORKING up to 8 products | `BENCHMARKS.md` |
 | Edit one product (replace, add, remove, quantity, colour, move) without redrawing the rest | VERIFIED WORKING in the running app (replace, remove, move); the others share the same code and have unit tests | live run 2026-12-29 |
-| Products offered in designs: those with a clean cut-out photo | 112 of 391 (no dining tables or consoles yet); the catalog page shows all | `catalog-data/…/refs`, looked at by eye |
+| Products offered in designs: those with a clean cut-out photo | 111 of 391 (no dining tables or consoles yet); the catalog page shows all | `catalog-data/…/refs`, looked at by eye |
 | Requests in English and Arabic, no paid language model | VERIFIED WORKING for the tested sentences | unit tests + live run |
 | Budget: exact selection, honest "does not fit", best value / premium | VERIFIED WORKING | unit tests + live run |
 | Doors, windows, plain wall kept clear, no extra model | VERIFIED WORKING on 5 rooms | overlays checked by eye |

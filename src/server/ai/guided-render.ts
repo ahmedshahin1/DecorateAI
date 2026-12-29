@@ -22,7 +22,7 @@ import type { ImageProvider } from "./types";
 import type { Rect } from "./placement";
 import { HANGING, verifyRender, type RenderVerification, type VerifyInstance } from "./verify-render";
 
-export type GuidedProduct = { key: string; name: string; role: string; quantity: number; /** product photo, JPEG */ reference: Buffer; /** false = only a staged photo exists: described, not drawn in the guide */ drawn: boolean; /** e.g. "110 cm wide, 42 cm tall" */ size?: string };
+export type GuidedProduct = { key: string; name: string; role: string; quantity: number; /** product photo, JPEG */ reference: Buffer; /** false = only a staged photo exists: described, not drawn in the guide */ drawn: boolean; /** e.g. "110 cm wide, 42 cm tall" */ size?: string; /** the one colour of a plain product (colour-words.ts) */ colour?: string | null };
 export type GuidedAttempt = { step: "generate" | "repair" | "edit" | "remove" | "restore_room"; seed: number | null; ms: number; products: string[]; prompt?: string; verification: RenderVerification | null };
 export type GuidedResult = { image: Buffer; verification: RenderVerification | null; attempts: GuidedAttempt[]; generations: number; provider: string; model: string };
 
@@ -40,7 +40,7 @@ export function buildGuidedPrompt(o: { products: GuidedProduct[]; instances: Ver
     const own = o.instances.filter((i) => i.key === p.key);
     const where = [...new Set(own.map((i) => sideOf(i.rect, o.width)))].join(" and ");
     const ref = o.references.indexOf(p.key);
-    return `${own.length} ${p.name} (${word(p.role)}${own.length > 1 ? "s" : ""}, ${where})${ref >= 0 ? ` = image ${ref + 2}` : ""}`;
+    return `${own.length} ${p.name} (${p.colour ? `${p.colour} ` : ""}${word(p.role)}${own.length > 1 ? "s" : ""}, ${where})${ref >= 0 ? ` = image ${ref + 2}` : ""}`;
   };
   const lines = o.products.filter((p) => p.drawn).map(line);
   const extra = o.products.filter((p) => !p.drawn).map((p) => `${line(p)}${p.size ? `, ${p.size}` : ""} — take only the ${word(p.role)} from that photo`);

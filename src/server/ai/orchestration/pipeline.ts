@@ -32,6 +32,7 @@ import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow, type VersionRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
 import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, freeTextTier, getTextProvider, photosAllowed, syncOnlineConsent } from "../registry";
+import { colourWord } from "../colour-words";
 import { guidedRender, photoPriority, type GuidedProduct, type GuidedResult } from "../guided-render";
 import type { VerifyInstance } from "../verify-render";
 import { fetchReferencePhoto, getProductRef, refOnWhite, type ProductRef } from "../product-refs";
@@ -1035,7 +1036,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
         const ref = refs.get(p.key);
         const d = inputs.find((x) => x.key === p.key)!.dims;
         const reference = ref ? await refOnWhite(ref) : await sharp(await fetchReferencePhoto(photoUrls.get(p.key)!)).rotate().resize(512, 512, { fit: "inside" }).flatten({ background: "#fff" }).jpeg({ quality: 92 }).toBuffer();
-        return { key: p.key, name: p.name, role: p.role, quantity: p.quantityPlaced, reference, drawn: cutouts.has(p.key), size: [d.widthCm && `${Math.round(d.widthCm)} cm wide`, d.heightCm && `${Math.round(d.heightCm)} cm tall`].filter(Boolean).join(", ") };
+        return { key: p.key, name: p.name, role: p.role, quantity: p.quantityPlaced, reference, drawn: cutouts.has(p.key), colour: cutouts.has(p.key) ? await colourWord(cutouts.get(p.key)!) : null, size: [d.widthCm && `${Math.round(d.widthCm)} cm wide`, d.heightCm && `${Math.round(d.heightCm)} cm tall`].filter(Boolean).join(", ") };
       }));
       let r: GuidedResult;
       let pct = 86;
