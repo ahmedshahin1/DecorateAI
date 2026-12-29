@@ -14,7 +14,7 @@ Shaheen Farouk Designs.
    (macOS / Linux: `start.sh`). The first start installs everything (5–10 minutes, once).
 3. The browser opens http://localhost:3000. Sign up (the first account is the owner), create a project, upload a
    room photo and describe what you want.
-4. The first time, press **Allow online AI and create the photo**: the room photo and the products' catalog photos
+4. The first time, press **Allow and create the photo**: the room photo and the products' catalog photos
    are sent to a free AI (FLUX.2-klein on Hugging Face) that renders the real SFD products into your room at their real
    size. The app checks every picture against the plan and corrects the wrong part only. **Try another look** makes a
    new variation.
