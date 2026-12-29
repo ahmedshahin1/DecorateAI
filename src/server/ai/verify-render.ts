@@ -19,7 +19,7 @@ import type { Rect } from "./placement";
 
 export type VerifyInstance = { key: string; index: number; name: string; role: string; rect: Rect; /** product pixels as drawn in the guide; null = only a staged photo exists, so it could not be drawn */ layer: { input: Buffer; left: number; top: number } | null };
 export type InstanceVerdict = "ok" | "missing" | "wrong_product" | "wrong_size" | "uncertain";
-export type InstanceCheck = { key: string; index: number; name: string; verdict: InstanceVerdict; likeProduct: number; likeRoom: number; colourShift: number; /** drawn size ÷ planned size (width, height); ±0.2 because it is measured in 13 px patches */ size: [number, number] | null; /** where it was actually drawn, if that could be found */ drawn: Rect | null; note: string };
+export type InstanceCheck = { key: string; index: number; name: string; verdict: InstanceVerdict; likeProduct: number; likeRoom: number; colourShift: number; /** drawn size ÷ planned size (width, height); ±0.2 because it is measured in 13 px patches */ size: [number, number] | null; /** where it was actually drawn, if that could be found */ drawn: Rect | null; /** how much of its surface pattern is left (1 = all), null = a plain piece */ pattern?: number | null; note: string };
 export type ExtraObject = { rect: Rect; area: number; note: string; /** how the change looks: a cast shadow is a smooth, colourless darkening */ look?: { dL: number; dAb: number; edge: number } };
 export type RenderVerification = {
   available: boolean;
@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, patternPlan: 4.5, patternLeft: 0.3, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -171,6 +171,26 @@ export function wrongPart(guide: Buffer, result: Buffer, visible: (i: number) =>
     return top / idx.length;
   };
   return Math.min(share(plan), share(plan.map((_, i) => plan[((i / w) | 0) * w + (w - 1 - (i % w))]!)));
+}
+
+/**
+ * How much of the fine surface pattern (speckles, ribs, veins) the drawn piece still has, compared with the planned picture: mean
+ * difference in lightness to the 7×7 px around, inside the piece. The model sometimes draws a speckled grey lamp as a smooth one.
+ * null = the product is plain or too small.
+ */
+export function patternLeft(plan: Buffer, got: Buffer, visible: (i: number) => boolean, r: Rect, W: number, H: number): number | null {
+  const R = 3, m = Math.max(R, Math.round(Math.min(r.w, r.h) * 0.12)), x0 = Math.max(m, r.x), y0 = Math.max(m, r.y), x1 = Math.min(W - m, r.x + r.w), y1 = Math.min(H - m, r.y + r.h);
+  const at: number[] = [];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x; if ([i, i - m, i + m, i - m * W, i + m * W].every(visible)) at.push(i); }
+  if (at.length < 60) return null;
+  const rough = (b: Buffer) => {
+    const L = new Float32Array(W * H).fill(-1), light = (i: number) => (L[i]! >= 0 ? L[i]! : (L[i] = toLab(b[i * 3]!, b[i * 3 + 1]!, b[i * 3 + 2]!)[0]));
+    let sum = 0;
+    for (const i of at) { let t = 0; for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) t += light(i + v * W + u); sum += Math.abs(light(i) - t / 49); }
+    return sum / at.length;
+  };
+  const p = rough(plan);
+  return p < LIMITS.patternPlan ? null : rough(got) / p;
 }
 
 type Look = { dL: number; dAb: number; edge: number };
@@ -368,6 +388,9 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
   const parts = o.instances.map((inst, k) => masks[k] && inst.role !== "mirror" ? wrongPart(planPx, gotPx, visible(k), inst.rect, W, H, /lamp|light|chandelier/.test(inst.role)) : 0);
   const missing = o.instances.map((inst, k) => (masks[k] ? cutOff(roomPx, planPx, gotPx, visible(k), (i) => !masks.some((m) => m && m[i]! > 20), inst.rect, W, H) : null));
 
+  const sharpPx = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), [planSharp, gotSharp] = await Promise.all([sharpPx(o.guide), sharpPx(o.result)]);
+  const patterns = o.instances.map((inst, k) => (masks[k] && inst.role !== "mirror" ? patternLeft(planSharp, gotSharp, visible(k), inst.rect, W, H) : null));
+
   const checks: InstanceCheck[] = o.instances.map((inst, k) => {
     const cov = covs[k]!.map((v, i) => (owner[i] === k ? v : 0));
     let w = 0, sg = 0, sr = 0;
@@ -378,7 +401,7 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     const a = patchColour(cg, cov, 0.8) ?? patchColour(cg, cov, 0.35)!, b = patchColour(cx, cov, 0.8) ?? patchColour(cx, cov, 0.35)!;
     // Lamps may be switched on and the room light changes brightness, so lightness counts a third of hue.
     const colourShift = Math.hypot((a[0] - b[0]) / 3, a[1] - b[1], a[2] - b[2]);
-    const r = { ...base, likeProduct: Math.round(sg * 100) / 100, likeRoom: Math.round(sr * 100) / 100, colourShift: Math.round(colourShift), size: sizes[k]?.size ?? null, drawn: sizes[k]?.drawn ?? null };
+    const r = { ...base, likeProduct: Math.round(sg * 100) / 100, likeRoom: Math.round(sr * 100) / 100, colourShift: Math.round(colourShift), size: sizes[k]?.size ?? null, drawn: sizes[k]?.drawn ?? null, pattern: patterns[k] === null ? null : Math.round(patterns[k]! * 100) / 100 };
     if (!inst.layer) // no clean product picture to compare with: presence only, the design is for a person to check
       return sr > LIMITS.emptyRoom ? { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" } : { ...r, verdict: "uncertain", note: "something stands there; this product has only a staged photo, so its design was not checked" };
     if (sg < sr + LIMITS.presentMargin) return { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" };
@@ -390,6 +413,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // Right products: at most 3 % of their area (about 200 checked), a black table drawn with a white top 21 %. Lamps: right ones
     // at most 1 %, a white foot drawn black 66 %.
     if (parts[k]! > LIMITS.partShare) return { ...r, verdict: "wrong_product", note: "a part of it has a different colour than in the product photo" };
+    // Right pieces keep at least 45 % of their pattern (160 checked), a speckled lamp drawn smooth 13 %.
+    if (r.pattern !== null && r.pattern < LIMITS.patternLeft) return { ...r, verdict: "wrong_product", note: "its surface pattern is missing" };
     const scale = r.size ?? [];
     // Pieces a few patches wide: one patch of error is a large share, so the limit is wider for them (not for lamps, see outlineScale).
     const wide = Math.max(2, Math.round((inst.rect.w / W) * g.cols));

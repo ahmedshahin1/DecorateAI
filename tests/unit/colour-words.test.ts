@@ -15,6 +15,7 @@ describe("colour of a product in one word", () => {
     expect(await word("Seashell Pendant")).toBe("terracotta");
     expect(await word("Wildflower Sink")).toMatch(/black|dark grey/);
     expect(["cream", "white", "beige"]).toContain(await word("Kora Side Table"));
+    expect(["cream", "beige"]).toContain(await word("Shella Wall Light")); // was "white", and came back pure white
   });
   it("says nothing about patterned pieces or pieces of two colours", async () => {
     for (const p of ["Fresco Planter Pot", "Solvia Planter Pot", "Ravello Lemon Pot", "Emerald Geode Planter", "Tiba Side Table"]) expect(await word(p)).toBeNull();

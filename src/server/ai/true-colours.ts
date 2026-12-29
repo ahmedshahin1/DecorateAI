@@ -25,11 +25,13 @@ export function fromLab(L: number, a: number, b: number): Lab {
 }
 
 /** What has to change so that `drawn` gets the colour of `real`; null = nothing worth changing, or too different to be only a colour error. */
-export function colourChange(real: Lab, drawn: Lab): { turn: number; strength: number; light: number } | null {
+export function colourChange(real: Lab, drawn: Lab): { turn: number; strength: number; light: number; add?: [number, number] } | null {
   const cr = Math.hypot(real[1], real[2]), cd = Math.hypot(drawn[1], drawn[2]);
   const off = Math.hypot(real[1] - drawn[1], real[2] - drawn[2]), dark = real[0] - drawn[0];
   if (off < 7) return null; // darker or lighter only: that is the light of the room
   if (cr > 10 && cd < 5) return null; // a coloured piece drawn grey: there is no colour to strengthen
+  // A pale warm piece drawn pure white: there is no colour to strengthen, so its tone is added, and half of the difference in brightness.
+  if (cd < 6 && cr <= 10) return { turn: 0, strength: 1, light: Math.abs(dark) < 6 ? 0 : clamp(dark * 0.5, -12, 12), add: [real[1] - drawn[1], real[2] - drawn[2]] };
   const t = cr > 6 && cd > 6 ? turn(hue(real[1], real[2]) - hue(drawn[1], drawn[2])) : 0;
   if (Math.abs(t) > 40 || off > 45) return null;
   // Brightness follows only for coloured pieces, half of the difference, and less when the piece is brighter (a lamp that is on).
@@ -75,7 +77,7 @@ export async function trueColours(image: Buffer, guide: Buffer, instances: Verif
       const like = cd < 6 ? smooth(24 - Math.hypot(L - D[0], 2 * (a - D[1]), 2 * (b - D[2])), 0, 10) : smooth(chroma / cd, 0.15, 0.45) * smooth(55 - Math.abs(turn(hue(a, b) - hd)), 0, 25);
       const w = w0 * Math.max(like, mine(i) && cd < 6 ? 0.8 : 0);
       if (w <= 0) continue;
-      const na = (a * cos - b * sin) * change.strength, nb = (a * sin + b * cos) * change.strength;
+      const na = change.add ? a + change.add[0] : (a * cos - b * sin) * change.strength, nb = change.add ? b + change.add[1] : (a * sin + b * cos) * change.strength;
       const rgb = fromLab(clamp(L + change.light * w, 0, 100), a + (na - a) * w, b + (nb - b) * w);
       for (let q = 0; q < 3; q++) out[i * 3 + q] = rgb[q]!;
     }

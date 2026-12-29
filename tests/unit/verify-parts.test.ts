@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { cutOff, LIMITS, objectInLight, outlineScale, wrongPart } from "@/server/ai/verify-render";
+import { cutOff, LIMITS, objectInLight, outlineScale, patternLeft, wrongPart } from "@/server/ai/verify-render";
 
 // A 100×100 picture of a product: a top (upper third), a dark body, and a lighter strip on its left side.
 const W = 100, H = 100, rect = { x: 0, y: 0, w: W, h: H };
@@ -90,5 +90,18 @@ describe("a piece that is cut off", () => {
     const rim = (x: number) => Math.abs(x - at.x) < 2 || Math.abs(x - at.x - at.w) < 2;
     expect(missing(245, (x, y) => (y >= at.y && y < at.y + at.h && rim(x) ? 160 : wall(x)))).toBeLessThan(LIMITS.cutOff);
     expect(missing(200, (x) => wall(x))).toBeNull(); // the piece itself looks like the wall
+  });
+});
+
+describe("the surface pattern of a piece", () => {
+  const W = 100, H = 100, r = { x: 20, y: 20, w: 60, h: 60 }, all = () => true;
+  const paint = (f: (x: number, y: number) => number) => { const b = Buffer.alloc(W * H * 3); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b.fill(f(x, y), (y * W + x) * 3, (y * W + x) * 3 + 3); return b; };
+  const speckled = paint((x, y) => ((x * 7 + y * 13) % 5 < 2 ? 170 : 70));
+  it("notices a speckled lamp drawn smooth", () => {
+    expect(patternLeft(speckled, paint(() => 90), all, r, W, H)!).toBeLessThan(LIMITS.patternLeft);
+  });
+  it("accepts the pattern when it is softer or darker, and does not judge plain pieces", () => {
+    expect(patternLeft(speckled, paint((x, y) => ((x * 7 + y * 13) % 5 < 2 ? 120 : 65)), all, r, W, H)!).toBeGreaterThan(LIMITS.patternLeft);
+    expect(patternLeft(paint(() => 200), paint(() => 90), all, r, W, H)).toBeNull();
   });
 });

@@ -178,3 +178,9 @@
     corrected to the photo in the light of the room; shadow, shine and texture stay. No AI call. Colour distance of that lamp:
     before 12–28, after 1–6. Pieces the check calls wrong are not recoloured but drawn again (a glowing yellow shade would become
     pink glass). Patterned pieces, mirrors and plain brightness differences are left alone.
+66. **A hold-out test with products no rule had seen** (2026-12-29): the scores on the known scenes were good because rules were made on
+    them. Products are now chosen by a fixed rule (hash of the name) and tested with frozen code; the result is reported as it is.
+67. **What the hold-out showed, fixed afterwards** (2026-12-29): (a) pale warm products were called "white" in the request and came
+    back pure white; they are now "cream", "beige" or "taupe"; (b) the colour step could not give a tone back to a piece drawn
+    colourless; now it can; (c) a speckled lamp drawn smooth passed the check; a new rule finds a lost surface pattern (right pieces keep
+    45 % or more, that lamp 13 %, limit 30 %).

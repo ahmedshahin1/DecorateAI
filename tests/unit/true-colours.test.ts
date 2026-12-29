@@ -31,6 +31,14 @@ describe("bringing a right piece to the colour of its photo", () => {
     expect((await pixel(out!.image, 76, 70))[0]).toBeLessThan((await pixel(out!.image, 100, 70))[0] - 10);
     expect(ab(await pixel(out!.image, 30, 70), wall)).toBeLessThan(3);
   });
+  it("a champagne-coloured disc drawn pure white gets its tone back", async () => {
+    const beige: Px = [190, 178, 166], white: Px = [236, 238, 243];
+    const guide = await picture((x, y) => (box(x, y) ? beige : wall)), drawn = await picture((x, y) => (box(x, y) ? white : wall));
+    const out = await trueColours(drawn, guide, await lamp(), checked("ok"), W, H);
+    expect(ab(await pixel(drawn, 100, 70), beige)).toBeGreaterThan(8);
+    expect(ab(await pixel(out!.image, 100, 70), beige)).toBeLessThan(3);
+    expect(ab(await pixel(out!.image, 30, 70), wall)).toBeLessThan(3);
+  });
   it("leaves alone: a wrong piece, the right colour, a darker room", async () => {
     const guide = await picture((x, y) => (box(x, y) ? terracotta : wall)), drawn = await picture((x, y) => (box(x, y) ? orange : wall));
     expect(await trueColours(drawn, guide, await lamp(), checked("wrong_product"), W, H)).toBeNull();

@@ -6,7 +6,7 @@ import { toLab } from "./verify-render";
  * The AI model lets the colour of one product run into another (a black table → a white lamp with a black foot); naming each
  * product's own colour in the instruction keeps them apart. No single clear colour → null, and nothing is said.
  */
-const PALE = ["white", "cream", "light grey", "beige"], GREYS = ["dark", "neutral"];
+const PALE = ["white", "cream", "light grey", "beige", "taupe"], GREYS = ["dark", "neutral"];
 type Family = "dark" | "neutral" | "warm" | "red" | "green" | "blue" | "purple";
 
 function familyOf(L: number, a: number, b: number): Family {
@@ -26,7 +26,10 @@ function nameOf(f: Family, px: [number, number, number][]): string {
   const a = at(bright.map((p) => p[1]), 0.5), b = at(bright.map((p) => p[2]), 0.5), c = Math.hypot(a, b), h = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
   switch (f) {
     case "dark": return lit < 26 ? "black" : "dark grey";
-    case "neutral": return lit > 84 ? "white" : lit > 62 ? "light grey" : lit > 40 ? "grey" : "dark grey";
+    case "neutral":
+      // A pale warm tone is not white: a champagne-coloured disc called "white" was drawn pure white (hold-out test).
+      if (c >= 5.5 && h >= 18 && h < 112) return half > 76 ? "cream" : half > 55 ? "beige" : "taupe";
+      return lit > 84 ? "white" : lit > 62 ? "light grey" : lit > 40 ? "grey" : "dark grey";
     case "warm":
       if (h > 84 && c > 20 && lit < 64) return "olive green";
       if (c > 48 && lit > 62) return h < 70 ? "orange" : "yellow";
