@@ -277,7 +277,7 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
   const editorInput = useMemo(() => (cur ? editorInputFrom(cur) : null), [cur]);
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
-  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number; render_quality?: string; room_changed?: boolean; light_pass?: { status?: string; reason?: string }; reference_render?: { status?: string }; render_diagnostics?: { mode?: string } } | null;
+  const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number; render_quality?: string; room_changed?: boolean; light_pass?: { status?: string; reason?: string }; reference_render?: { status?: string }; render_diagnostics?: { mode?: string }; verification?: { available: boolean; correct: number; requested: number; instances: { verdict: string }[] } | null } | null;
   const isProducts = meta?.fidelity === "render_3d" || meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
@@ -327,13 +327,13 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
         )}
         {after && meta?.render_quality === "ai_photo" && (
           <p className="font-medium text-sage" data-testid="fidelity">
-            {meta.fidelity === "reference_edit" ? `${t.realProducts} · ${t.aiRendered} (${meta.model})` : `${t.realProducts} · ${meta.light_pass?.status === "applied" ? t.lightApplied : t.lightNotApplied}`}
+            {meta.fidelity === "reference_edit" ? `${t.realProducts} · ${meta.verification?.available ? t.checkedCount.replace("{n}", String(meta.verification.correct)).replace("{of}", String(meta.verification.requested)) : t.notChecked}` : `${t.realProducts} · ${meta.light_pass?.status === "applied" ? t.lightApplied : t.lightNotApplied}`}
           </p>
         )}
         {after && meta?.render_quality === "ai_photo" && meta.room_changed && <p className="font-medium text-red-700" role="alert" data-testid="room-changed">{t.roomChangedNote}</p>}
         {after && meta?.render_quality === "ai_photo" && <p className="text-muted" data-testid="fidelity-note">{meta.fidelity === "reference_edit" ? t.aiRenderedNote : t.aiPhotoNote}</p>}
         {after && meta?.render_quality !== "ai_photo" && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
-        {after && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
+        {after && meta?.render_quality !== "ai_photo" && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
         {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
@@ -368,7 +368,6 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
             </select>
           )}
           {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
-          <span className="ms-auto text-muted">{t.planner}: {state.ai.planner} · {t.image}: {state.ai.image}</span>
         </div>
       </div>
     </section>
@@ -552,9 +551,15 @@ function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAd
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="truncate font-medium">{i.name_snapshot}</div>
-                  {cur.image_status === "current" && ((cur.image_meta as { products_missing?: string[] } | null)?.products_missing ?? []).includes(i.name_snapshot) && (
-                    <span className="mt-0.5 inline-block rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn" data-testid="not-in-picture">{t.notInPicture}</span>
-                  )}
+                  {(() => {
+                    if (cur.image_status !== "current") return null;
+                    const m = metaObject(cur.image_meta) as { products_missing?: string[]; render_products?: { item_id: string; status: string }[] } | null;
+                    const st = m?.render_products?.find((x) => x.item_id === i.id)?.status;
+                    if (st === "rendered" || st === "unchecked") return <span className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px] ${st === "rendered" ? "bg-sage/10 text-sage" : "bg-line text-muted"}`} data-testid="item-state" data-state={st}>{st === "rendered" ? t.stateShown : t.stateUnchecked}</span>;
+                    if (st === "wrong") return <span className="mt-0.5 inline-block rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn" data-testid="item-state" data-state={st}>{t.stateWrong}</span>;
+                    return st === "missing" || st === "excluded" || (m?.products_missing ?? []).includes(i.name_snapshot)
+                      ? <span className="mt-0.5 inline-block rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn" data-testid="not-in-picture">{t.notInPicture}</span> : null;
+                  })()}
                   <div className="truncate text-xs text-muted">{i.merchant} · {i.design_role?.replace(/_/g, " ")}</div>
                 </div>
                 <div className="shrink-0 text-end font-medium" data-testid="item-price">{money(i.unit_price_minor === null ? null : i.unit_price_minor * i.quantity)}</div>

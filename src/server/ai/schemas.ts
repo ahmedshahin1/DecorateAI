@@ -44,6 +44,8 @@ export const DesignBriefSchema = z.object({
   materials: strList,
   include_roles: z.array(DesignRole.catch("decor")).default([]).transform((a) => [...new Set(a)].slice(0, 12)),
   exclude_roles: z.array(DesignRole.catch("decor")).default([]).transform((a) => [...new Set(a)].slice(0, 12)),
+  /** Pieces per role when the client asked for more than one ("two side tables"). */
+  quantities: z.record(z.string(), z.coerce.number().int().min(1).max(20)).catch({}).default({}),
   /** Budget in MAJOR units as the user said it; converted to minor units by the backend. */
   budget_max: z.coerce.number().nonnegative().nullable().catch(null).default(null),
   budget_min: z.coerce.number().nonnegative().nullable().catch(null).default(null),

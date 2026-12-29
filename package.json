@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:web": "next dev -p 3000",
+    "dev:web": "next dev -H 127.0.0.1 -p 3000",
     "db:start": "tsx scripts/db-server.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:reset": "tsx scripts/migrate.ts --reset",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBudget, rulesBrief, rulesIntent } from "@/server/ai/rules";
+import { parseBudget, parseItems, rulesBrief, rulesIntent } from "@/server/ai/rules";
 import { DesignPlanSchema, IntentSchema } from "@/server/ai/schemas";
 import { extractJson } from "@/server/ai/providers/openai-compatible";
 import { chooseVariant, enforceBudget, planDeterministic, type Selection } from "@/server/ai/orchestration/planner";
@@ -66,6 +66,21 @@ describe("planner", () => {
     expect(total).toBeLessThanOrEqual(40000);
     expect(plan.selections.map((s) => s.product.id)).toEqual(["b", "c"]);
   });
+  it("keeps every requested piece by choosing cheaper products before dropping anything", () => {
+    const roles = new Map<string, Candidate[]>([
+      ["coffee_table", [cand("top", "coffee_table", 50000), cand("ok", "coffee_table", 20000)]],
+      ["side_table", [cand("s1", "side_table", 12000), cand("s2", "side_table", 9000)]],
+      ["mirror", [cand("m", "mirror", 15000)]],
+    ]);
+    const b = rulesBrief("a coffee table, two side tables and a mirror", {});
+    const sum = (p: ReturnType<typeof planDeterministic>) => p.selections.map((s) => `${s.product.id}×${s.quantity}`);
+    expect(sum(planDeterministic(b, b.include_roles, roles, 60000))).toEqual(["ok×1", "s1×2", "m×1"]); // 20 000 + 24 000 + 15 000
+    expect(sum(planDeterministic(b, b.include_roles, roles, 54000))).toEqual(["ok×1", "s2×2", "m×1"]);
+    expect(sum(planDeterministic(b, b.include_roles, roles, null))).toEqual(["top×1", "s1×2", "m×1"]);
+    const tight = planDeterministic(b, b.include_roles, roles, 45000);
+    expect(tight.selections.reduce((s, x) => s + x.product.min_price_minor! * x.quantity, 0)).toBeLessThanOrEqual(45000);
+    expect(tight.warnings.join(" ")).toMatch(/Not everything fits your budget.*at least/);
+  });
   it("warns for roles with no catalog products", () => {
     expect(planDeterministic(brief, ["sink"], byRole, null).warnings[0]).toMatch(/No approved catalog products/);
   });
@@ -130,5 +145,23 @@ describe("price-list CSV helpers", () => {
   it("compares sizes regardless of order", () => {
     expect(sizeKey("W 40cm H 40cm L 90cm")).toBe(sizeKey("Size: L 90cm H 40cm W 40cm"));
     expect(sizeKey("D 30cm H 100cm")).not.toBe(sizeKey("D 30cm H 110cm"));
+  });
+});
+
+describe("products and quantities in a request", () => {
+  const items = (t: string) => Object.fromEntries(parseItems(t).map((i) => [i.role, i.quantity]));
+  it("reads English numbers and never counts one phrase twice", () => {
+    expect(items("Modern living room: a coffee table, two side tables, a floor lamp, a pendant light, 2 planters and a mirror. Budget 60000 EGP"))
+      .toEqual({ coffee_table: 1, side_table: 2, floor_lamp: 1, pendant_light: 1, planter: 2, mirror: 1 });
+    expect(items("three small black side tables and a pair of wall lights")).toEqual({ side_table: 3, wall_light: 2 });
+    expect(items("two chairs and a planter")).toEqual({ seating: 2, planter: 1 });
+    expect(items("budget 5000, a table lamp")).toEqual({ table_lamp: 1 });
+  });
+  it("reads Arabic numbers and dual forms", () => {
+    expect(items("عايز ترابيزة قهوة وطاولتين جانبيتين و٣ كراسي ومراية")).toEqual({ coffee_table: 1, side_table: 2, seating: 3, mirror: 1 });
+    expect(items("اتنين نجفة ومرايتين")).toEqual({ pendant_light: 2, mirror: 2 });
+  });
+  it("puts the quantities into the brief", () => {
+    expect(rulesBrief("two side tables and a coffee table", {}).quantities).toEqual({ side_table: 2 });
   });
 });

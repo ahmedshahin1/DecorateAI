@@ -37,7 +37,7 @@ import type { VerifyInstance } from "../verify-render";
 import { fetchReferencePhoto, getProductRef, refOnWhite, type ProductRef } from "../product-refs";
 import { DEFAULT_ROLES, rulesBrief } from "../rules";
 import { DesignBriefSchema, RoomAnalysisSchema, type DesignBrief, type RoomAnalysis } from "../schemas";
-import { enforceBudget, planDeterministic, planWithLLM, type PlanResult } from "./planner";
+import { coversRequest, enforceBudget, planDeterministic, planWithLLM, unitPrice, type PlanResult } from "./planner";
 
 type RoomCtx = {
   id: string;
@@ -158,6 +158,7 @@ async function extractBrief(prompt: string, room: RoomCtx, analysis: RoomAnalysi
       source = `llm:${llm.info.model}`;
       // Deterministic parsing wins for numbers the user actually typed.
       if (rules.budget_max !== null) brief.budget_max = rules.budget_max;
+      brief.quantities = { ...brief.quantities, ...rules.quantities };
     } catch {
       /* fall back to rules */
     }
@@ -200,8 +201,9 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
     );
 
     await reportProgress(job.id, 45, "Finding real products");
-    // Named items come first; the room's default roles complete the design unless the user asked for "only" those.
-    const onlyNamed = /\bonly\b|فقط|بس\b/i.test(payload.prompt) && brief.include_roles.length > 0;
+    // Three or more named products (or "only") = the client's own list: nothing is added to it. Fewer = the room's
+    // default roles complete the design.
+    const onlyNamed = brief.include_roles.length >= 3 || (/\bonly\b|فقط|بس\b/i.test(payload.prompt) && brief.include_roles.length > 0);
     const defaults = DEFAULT_ROLES[brief.room_type] ?? DEFAULT_ROLES.other!;
     const roles = [...new Set([...brief.include_roles, ...(onlyNamed ? [] : defaults)])].filter((r) => !brief.exclude_roles.includes(r)).slice(0, 8);
     const candidates = await retrieveCandidates({
@@ -210,7 +212,8 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
       currency: room.currency,
       market: room.market_code,
       maxUnitPriceMinor: budgetMinor,
-      limitPerRole: 6,
+      limitPerRole: 16, // enough choice for the budget optimiser; the language model sees the six best per role
+      limit: 140,
       indoor: brief.room_type !== "outdoor",
     });
     const byRole = new Map<string, Candidate[]>();
@@ -219,11 +222,20 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
     await reportProgress(job.id, 60, "Planning the design");
     let plan: PlanResult;
     await syncOnlineConsent();
-  const llm = getTextProvider();
+    const llm = getTextProvider();
     if (llm && candidates.length) {
       try {
-        plan = await planWithLLM(llm, brief, analysis, candidates, budgetMinor, room.currency);
+        const seen = new Map<string, number>();
+        const short = candidates.filter((c) => { const n = (seen.get(c.role ?? "") ?? 0) + 1; seen.set(c.role ?? "", n); return n <= 6; });
+        plan = await planWithLLM(llm, brief, analysis, short, budgetMinor, room.currency);
         if (!plan.selections.length) throw new Error("empty plan");
+        // The client's list and budget are facts, not suggestions: if the model dropped, repeated or overspent, its
+        // wording stays and the selection comes from the exact optimiser.
+        const cost = plan.selections.reduce((s, x) => s + (unitPrice(x) ?? 0) * x.quantity, 0);
+        if (!coversRequest(plan, brief, byRole) || (budgetMinor !== null && cost > budgetMinor)) {
+          const exact = planDeterministic(brief, roles, byRole, budgetMinor);
+          plan = { ...plan, selections: exact.selections, warnings: exact.warnings };
+        }
       } catch (e) {
         plan = planDeterministic(brief, roles, byRole, budgetMinor);
         plan.warnings.push(`AI planner unavailable (${(e as Error).message.slice(0, 80)}); used the rules planner.`);

@@ -8,6 +8,7 @@
  * budget-aware planner makes the selection.
  */
 import { cheapestOption, type Candidate, type CandidateVariant } from "@/server/services/catalog";
+import { optimiseSelection } from "../budget-optimizer";
 import { DesignPlanSchema, type DesignBrief, type RoomAnalysis } from "../schemas";
 import type { TextAIProvider } from "../types";
 
@@ -51,41 +52,12 @@ const PLACEMENT: Record<string, string> = {
   decor: "Styled on table surfaces", fireplace: "Focal wall",
 };
 
-/** Deterministic, budget-aware selection: one product per role, in priority order. */
+/** Deterministic selection: one product per role with the requested quantity, optimised within the budget (budget-optimizer.ts). */
 export function planDeterministic(brief: DesignBrief, roles: string[], byRole: Map<string, Candidate[]>, budgetMinor: number | null): PlanResult {
-  const selections: Selection[] = [];
-  const warnings: string[] = [];
-  let remaining = budgetMinor;
-  const hints = [...brief.colors, ...brief.materials];
-  roles.forEach((role, i) => {
-    const cands = byRole.get(role) ?? [];
-    if (!cands.length) {
-      warnings.push(`No approved catalog products available for "${role.replace(/_/g, " ")}".`);
-      return;
-    }
-    // Fair share of what is left, with headroom so the first picks are not starved.
-    const rolesLeft = roles.length - i;
-    const cap = remaining === null ? null : Math.floor((remaining / rolesLeft) * 1.6);
-    let chosen: Selection | null = null;
-    for (const c of cands) {
-      const v = chooseVariant(c, hints, cap);
-      if (v === undefined) continue;
-      const price = v ? v.price_minor : c.min_price_minor;
-      if (price === null || (cap !== null && price > cap)) continue;
-      chosen = { product: c, variant: v, quantity: 1, placement: PLACEMENT[role] ?? "", rationale: rationaleFor(c, brief) };
-      break;
-    }
-    if (!chosen && remaining !== null) {
-      const cheapest = cands.map((c) => ({ c, o: cheapestOption(c, remaining) })).filter((x) => x.o).sort((a, b) => a.o!.price! - b.o!.price!)[0];
-      if (cheapest) chosen = { product: cheapest.c, variant: cheapest.o!.variant, quantity: 1, placement: PLACEMENT[role] ?? "", rationale: rationaleFor(cheapest.c, brief) };
-    }
-    if (!chosen) {
-      warnings.push(`Skipped "${role.replace(/_/g, " ")}": nothing fits the remaining budget.`);
-      return;
-    }
-    selections.push(chosen);
-    if (remaining !== null) remaining -= unitPrice(chosen)! * chosen.quantity;
-  });
+  const asked = new Set<string>(brief.include_roles);
+  const best = optimiseSelection(roles.map((role) => ({ role, want: Math.max(1, brief.quantities?.[role] ?? 1), requested: asked.has(role) })), byRole, [...brief.colors, ...brief.materials], budgetMinor);
+  const warnings = best.warnings;
+  const selections: Selection[] = best.picks.map((p) => ({ product: p.product, variant: p.variant, quantity: p.quantity, placement: PLACEMENT[p.role] ?? "", rationale: rationaleFor(p.product, brief) }));
   const style = brief.styles.length ? brief.styles.join(", ") : "warm modern";
   return {
     concept: `A ${style} ${brief.room_type.replace(/_/g, " ")} built around real pieces from the catalog${brief.materials.length ? `, favouring ${brief.materials.join(", ")}` : ""}${brief.colors.length ? ` in ${brief.colors.join(", ")} tones` : ""}.`,
@@ -96,6 +68,11 @@ export function planDeterministic(brief: DesignBrief, roles: string[], byRole: M
     selections,
     planner: "rules",
   };
+}
+
+/** True when a plan contains every piece the client named (as far as the catalog has it). */
+export function coversRequest(plan: PlanResult, brief: DesignBrief, byRole: Map<string, Candidate[]>): boolean {
+  return brief.include_roles.every((r) => !byRole.get(r)?.length || plan.selections.filter((s) => s.product.role === r).reduce((n, s) => n + s.quantity, 0) === Math.max(1, brief.quantities?.[r] ?? 1));
 }
 
 function rationaleFor(c: Candidate, brief: DesignBrief): string {

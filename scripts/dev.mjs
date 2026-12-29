@@ -15,7 +15,7 @@ const procs = [];
 let restarts = 0;
 let stoppingAll = false;
 const run = (name, cmd) => {
-  const p = spawn(cmd, { shell: true, stdio: ["ignore", "pipe", "pipe"], env: process.env });
+  const p = spawn(cmd, { shell: true, stdio: ["ignore", "pipe", "pipe"], env: process.env, detached: process.platform !== "win32" });
   const tag = (d) => d.toString().split(/\r?\n/).filter(Boolean).forEach((l) => console.log(`[${name}] ${l}`));
   p.stdout.on("data", tag);
   p.stderr.on("data", tag);
@@ -40,7 +40,7 @@ const killTree = (pid) => {
   if (process.platform === "win32") spawnSync(`taskkill /pid ${pid} /T /F`, { shell: true, stdio: "ignore" });
   else {
     try {
-      process.kill(pid);
+      process.kill(-pid); // the whole process group: web server, worker and database, not only the shell
     } catch {
       /* already gone */
     }
