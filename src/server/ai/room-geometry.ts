@@ -52,6 +52,8 @@ export type RoomGeometry = {
   wallDetail?: Uint8Array;
   /** Doors and floor-length glass seen in the photo: the floor in front of them stays free. */
   openings?: { x: number; y: number; w: number; h: number }[];
+  /** Windows (or one large picture) seen on the wall, largest first — used for "put it next to the window". */
+  windows?: { x: number; y: number; w: number; h: number }[];
   backWallWidthCm: number;
   nearZ: number; // floor distance at the bottom edge (cm)
   wallZ: number; // distance of the back wall (cm)
@@ -208,7 +210,8 @@ const GEOMETRY_VERSION = 3;
 export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; height: number }, opts: { detectObjects?: boolean } = {}): Promise<RoomGeometry> {
   const g = await analyzeRoomCached(roomJpeg, size, opts);
   const wallDetail = await measureWallDetail(roomJpeg, g.W, g.H, g.floorY);
-  return { ...g, wallDetail, openings: findOpenings({ ...g, wallDetail }) };
+  const openings = findOpenings({ ...g, wallDetail });
+  return { ...g, wallDetail, openings, windows: findWindows({ ...g, wallDetail, openings }) };
 }
 
 /**
@@ -245,6 +248,25 @@ export function findOpenings(g: Pick<RoomGeometry, "W" | "floorY" | "horizonY" |
     if (joined) out.push(box(l.a, r.b));
   }
   return out;
+}
+
+/** Windows: floor-length glass, or a large part of the wall between sill and lintel height that is not plain wall and not a door. */
+export function findWindows(g: Pick<RoomGeometry, "W" | "floorY" | "horizonY" | "cameraHeightCm" | "wallDetail" | "openings">): { x: number; y: number; w: number; h: number }[] {
+  const d = g.wallDetail, C = DETAIL_CELL, ppc = ppcAt(g, g.floorY), openings = g.openings ?? [];
+  if (!d) return [];
+  const cols = Math.ceil(g.W / C), rows = Math.floor(d.length / cols);
+  const rowAt = (cm: number) => Math.min(rows, Math.max(0, Math.round((g.floorY - cm * ppc) / C))), top = rowAt(225), bottom = rowAt(45);
+  const doorAt = (gx: number) => openings.some((o) => gx * C + C > o.x && gx * C < o.x + o.w);
+  const out = openings.filter((o) => o.w / ppc >= 130).map((o) => ({ ...o }));
+  let run: { a: number; b: number } | null = null;
+  for (let gx = 0; gx <= cols; gx++) {
+    let n = 0;
+    if (gx < cols && !doorAt(gx)) for (let gy = top; gy < bottom; gy++) if (d[gy * cols + gx]! >= 25) n++;
+    if (n >= (bottom - top) * 0.45) { run = run ? { a: run.a, b: gx } : { a: gx, b: gx }; continue; }
+    if (run && (run.b - run.a + 1) * C >= 60 * ppc) out.push({ x: run.a * C, y: top * C, w: (run.b - run.a + 1) * C, h: (bottom - top) * C });
+    run = null;
+  }
+  return out.sort((a, b) => b.w - a.w);
 }
 
 export const DETAIL_CELL = 16;

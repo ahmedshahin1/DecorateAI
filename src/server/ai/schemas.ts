@@ -74,7 +74,7 @@ export type DesignPlanModelOutput = z.infer<typeof DesignPlanSchema>;
 
 export const EDIT_ACTIONS = [
   "GENERATE_DESIGN", "REPLACE_PRODUCT", "REMOVE_PRODUCT", "ADD_PRODUCT", "CHANGE_VARIANT", "CHANGE_STYLE",
-  "CHANGE_BUDGET", "UPDATE_PREFERENCES", "REQUEST_ALTERNATIVES", "ASK_PRODUCT_QUESTION", "REGENERATE_REGION", "REGENERATE_DESIGN",
+  "MOVE_PRODUCT", "CHANGE_BUDGET", "UPDATE_PREFERENCES", "REQUEST_ALTERNATIVES", "ASK_PRODUCT_QUESTION", "REGENERATE_REGION", "REGENERATE_DESIGN",
 ] as const;
 export const EditAction = z.enum(EDIT_ACTIONS);
 export type EditAction = z.infer<typeof EditAction>;
@@ -87,6 +87,8 @@ export const IntentSchema = z.object({
   budget_max: z.coerce.number().nonnegative().nullable().catch(null).default(null),
   variant_hint: clip(80).nullable().catch(null).default(null),
   style: clip(80).nullable().catch(null).default(null),
+  move_to: z.enum(["window", "door", "corner", "left", "right", "center", "front", "back", "near"]).nullable().catch(null).default(null),
+  near_role: DesignRole.nullable().catch(null).default(null),
 });
 export type Intent = z.infer<typeof IntentSchema>;
 
@@ -98,4 +100,7 @@ export type PersistedPlan = {
   assumptions: string[];
   planner: string;
   catalog_limitations: string[];
+  /** The client's wishes for where a product stands; `at` tells a new wish from one already drawn. */
+  moves?: ProductMove[];
 };
+export type ProductMove = { product_id: string; to: NonNullable<Intent["move_to"]>; near_product_id?: string | null; at: number };

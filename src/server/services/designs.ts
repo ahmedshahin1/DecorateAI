@@ -126,7 +126,7 @@ export async function getItems(versionId: string): Promise<(ItemRow & { id: stri
 }
 
 /** Creates a child version with modified items. The image is carried over but marked stale. */
-export async function deriveVersion(parent: VersionRow, userId: string, items: ItemRow[], summary: string, extraWarnings: string[] = [], budgetMinor?: number | null, sceneEdits?: unknown): Promise<VersionRow> {
+export async function deriveVersion(parent: VersionRow, userId: string, items: ItemRow[], summary: string, extraWarnings: string[] = [], budgetMinor?: number | null, sceneEdits?: unknown, plan: VersionRow["plan"] = parent.plan): Promise<VersionRow> {
   return createVersion({
     roomId: parent.room_id,
     parentId: parent.id,
@@ -136,7 +136,7 @@ export async function deriveVersion(parent: VersionRow, userId: string, items: I
     items,
     prompt: parent.prompt,
     brief: parent.brief,
-    plan: parent.plan,
+    plan,
     warnings: extraWarnings,
     changeSummary: summary,
     sourceImageId: parent.source_image_id,

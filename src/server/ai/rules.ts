@@ -141,13 +141,34 @@ export function rulesBrief(text: string, defaults: { room_type?: string | null }
   };
 }
 
+const PLACE_WORDS: [NonNullable<Intent["move_to"]>, RegExp][] = [
+  ["window", /window|شباك|نافذة|نافذه|الشبابيك/i], ["door", /\bdoor\b|entrance|الباب|باب/i], ["corner", /corner|ركن|زاوية|زاويه/i],
+  ["center", /cent(?:er|re)|middle|النص\b|في النص|الوسط|المنتصف/i], ["left", /\bleft\b|شمال|يسار/i], ["right", /\bright\b|يمين/i],
+  ["front", /closer|forward|to the front|قدام|للأمام|للامام|أقرب|اقرب/i], ["back", /\bback\b|backward|further|against the wall|ورا|للخلف|الحيطة|الحائط|الجدار/i],
+];
+const MOVE_WORDS = /\b(?:move|shift|slide|bring|relocate|reposition)\b|انقل|حرك|حرّك|زق|قرب|قرّب|ابعد|أبعد/i;
+const NEAR_WORDS = /next to|beside|near|\bby the\b|close to|above|over|on top of|\bto the\b|جنب|جانب|بجوار|بجانب|قريب من|عند|فوق/i;
+/** "Move the planter next to the window", "put the lamp beside the coffee table", "انقل الأصيص جنب الشباك". */
+export function parseMove(text: string): { role: DesignRole | null; to: NonNullable<Intent["move_to"]>; near: DesignRole | null } | null {
+  const verb = MOVE_WORDS.test(text), put = /\b(?:put|place|set|stand|hang)\s+(?:the|my|both|those|that|this)\b|(?:حط|ضع|خلي)\s+(?:ال)/i.test(text);
+  if (!verb && !put) return null;
+  const roles = parseItems(text.replace(/coffee corner/gi, "")).map((i) => i.role);
+  const words = text.replace(/coffee table|centre table|center table|طاولة وسط|ترابيزة وسط/gi, " ");
+  // Another named product is the goal ("next to the coffee table"), else a part of the room.
+  if (roles.length > 1 && NEAR_WORDS.test(text)) return { role: roles[0]!, to: "near", near: roles[1]! };
+  const to = PLACE_WORDS.find(([, re]) => re.test(words))?.[0];
+  return to ? { role: roles[0] ?? null, to, near: null } : null;
+}
+
 export function rulesIntent(text: string, hasDesign: boolean): Intent {
   const t = text.trim();
   const role = pick(t, ROLE_WORDS)[0] ?? null;
   const cheaper = /cheap|less expensive|lower price|budget|أرخص|ارخص|أقل سعر|اقل سعر|سعر أقل/i.test(t);
   const premium = /premium|expensive|luxur|high[- ]end|better quality|أغلى|اغلى|أفخم|افخم|فاخر/i.test(t);
-  const base: Intent = { action: "GENERATE_DESIGN", target_role: role, target_text: null, price_direction: cheaper ? "cheaper" : premium ? "premium" : "any", budget_max: parseBudget(t), variant_hint: null, style: pick(t, STYLE_WORDS)[0] ?? null };
+  const base: Intent = { action: "GENERATE_DESIGN", target_role: role, target_text: null, price_direction: cheaper ? "cheaper" : premium ? "premium" : "any", budget_max: parseBudget(t), variant_hint: null, style: pick(t, STYLE_WORDS)[0] ?? null, move_to: null, near_role: null };
   if (!hasDesign) return base;
+  const move = parseMove(t);
+  if (move) return { ...base, action: "MOVE_PRODUCT", target_role: move.role, move_to: move.to, near_role: move.near };
   const colorOrMaterial = pick(t, COLOR_WORDS)[0] ?? pick(t, MATERIAL_WORDS)[0] ?? null;
   const sizeHint = t.match(/\b(?:size|H|height|bigger|smaller|larger|taller)\b.*$/i)?.[0] ?? null;
 

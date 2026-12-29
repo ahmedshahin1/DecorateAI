@@ -33,6 +33,10 @@ export type PlanInput = {
   asset: { aspect: number; widthPx: number; heightPx: number; classification: string; status: string; confidence: number } | null;
 };
 
+/** The client's wish for one piece: "move the planter next to the window". `from`: where it stood ("left" is left of that). */
+export const PLACES = ["window", "door", "corner", "left", "right", "center", "front", "back", "near"] as const;
+export type Place = { to: (typeof PLACES)[number]; nearKey?: string; from?: { X: number; Z: number }[] };
+
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Instance = {
   index: number;
@@ -166,7 +170,7 @@ export function wallBusyShare(g: RoomGeometry, r: { x: number; y: number; w: num
   return hit / (r.w * r.h);
 }
 
-export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[]; variant?: number; /** pieces that stay exactly where they are (an edit of an existing design), by item key */ pinned?: Map<string, Instance[]>; /** preferred spots, e.g. of the piece this one replaces */ prefer?: Map<string, { X: number; Z: number }[]> } = {}): PlacementPlan {
+export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[]; variant?: number; /** pieces that stay exactly where they are (an edit of an existing design), by item key */ pinned?: Map<string, Instance[]>; /** preferred spots, e.g. of the piece this one replaces */ prefer?: Map<string, { X: number; Z: number }[]>; /** the client's own wishes, by item key */ places?: Map<string, Place> } = {}): PlacementPlan {
   // "Try another look": odd variants mirror the arrangement (all products and sizes stay the same).
   const start: 1 | -1 = (opts.variant ?? 0) % 2 ? 1 : -1;
   const warnings: string[] = [];
@@ -245,7 +249,8 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
   };
   const items: ItemPlan[] = [];
   const pins = (x: PlanInput) => opts.pinned?.get(x.key) ?? [];
-  for (const input of [...inputs].sort((a, b) => Number(!!pins(b).length) - Number(!!pins(a).length) || order(a) - order(b))) {
+  const last = (x: PlanInput) => Number(!!opts.places?.get(x.key)?.nearKey); // "next to the table": the table goes first
+  for (const input of [...inputs].sort((a, b) => Number(!!pins(b).length) - Number(!!pins(a).length) || last(a) - last(b) || order(a) - order(b))) {
     const itemWarnings: string[] = [...input.dims.issues.filter((i) => !i.startsWith("no dimensions"))];
     const n = Math.max(1, Math.min(input.quantity, MAX_INSTANCES_RENDERED));
     if (input.quantity > MAX_INSTANCES_RENDERED) itemWarnings.push(`quantity ${input.quantity}: ${MAX_INSTANCES_RENDERED} shown in the picture`);
@@ -262,6 +267,8 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
       const cands = candidatesFor(input.role, i, { g, anchor, aW, aD, w, d, h, placed, input, isAnchor: input.key === anchorItem?.key, start });
       const spot = opts.prefer?.get(input.key)?.[i], like = spot && cands.find((c) => c.mount !== "surface");
       if (spot && like) cands.unshift({ ...like, X: spot.X, Z: spot.Z, zone: "same place", pref: 0 });
+      const place = opts.places?.get(input.key), wished = place ? wishSpots(place, i, { g, anchor, w, d, h, placed, cands }) : [];
+      if (wished.length) { for (const c of cands) c.pref += 18; cands.unshift(...wished); }
       let best: Instance | null = null;
       for (const c of cands) {
         const inst = buildInstance(g, input, c, i);
@@ -318,6 +325,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
         itemWarnings.push(`no valid position found for unit ${i + 1}`);
         continue;
       }
+      if (place && best.zone !== WISH) warnings.push(`${input.name}: ${wished.length ? `no free place ${placeWords(place, inputs)} — it stands in the nearest good spot` : `${place.to === "window" || place.to === "door" ? `no ${place.to} was recognised in the photo` : `it cannot go ${placeWords(place, inputs)}`}, so it stands in a normal spot`}.`);
       if (best.penalty >= 40) itemWarnings.push(`unit ${i + 1}: placed in the best available spot but the room is tight there`);
       instances.push(best);
       placed.push({ key: input.key, role: input.role, inst: best, w, d, h });
@@ -334,6 +342,62 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
 }
 
 type Cand = { mount: Instance["mount"]; X: number; Z: number; elev: number; zone: string; pref: number; orient?: Instance["orientation"]; supportKey?: string; supportRect?: Rect };
+
+const WISH = "client's choice";
+const placeWords = (p: Place, inputs: PlanInput[]) => p.to === "near" ? `next to ${inputs.find((i) => i.key === p.nearKey)?.name ?? "that piece"}` : p.to === "window" || p.to === "door" ? `next to the ${p.to}` : p.to === "corner" ? "in a corner" : p.to === "center" ? "in the middle" : p.to === "front" ? "closer to the camera" : p.to === "back" ? "further back" : `further ${p.to}`;
+
+/** Spots that fulfil the client's wish, best first. The same rules as for every other spot decide which one is free. */
+function wishSpots(place: Place, i: number, c: { g: RoomGeometry; anchor: { X: number; Z: number }; w: number; d: number; h: number; placed: Placed[]; cands: Cand[] }): Cand[] {
+  const { g, w, d } = c, like = c.cands.find((x) => x.mount !== "surface"), out: Cand[] = [];
+  const near = place.nearKey ? c.placed.filter((p) => p.key === place.nearKey) : [];
+  if (place.to === "near") for (const x of c.cands) if (x.mount === "surface" && near.some((n) => x.supportKey === n.key + n.inst.index)) out.push({ ...x, zone: WISH, pref: 0 });
+  if (!like || out.length) return out;
+  const floor = like.mount === "floor", backZ = floor ? g.wallZ - d / 2 - 12 : like.mount === "wall" ? like.Z : g.wallZ - w / 2 - 20;
+  const add = (X: number, Z: number, pref: number) => out.push({ ...like, X, Z: like.mount === "wall" ? like.Z : Z, zone: WISH, pref: Math.min(17, pref) });
+  const at = (Z: number) => floorExtentAt(g, Z) ?? { Xl: -g.backWallWidthCm / 2, Xr: g.backWallWidthCm / 2 };
+  const from = place.from?.[i] ?? place.from?.[0], steps = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  switch (place.to) {
+    case "window":
+    case "door": {
+      const found = place.to === "window" ? [...g.obstacles.filter((o) => /window/.test(o.label)), ...(g.windows ?? [])].slice(0, 2) : [...g.obstacles.filter((o) => /door/.test(o.label)), ...(g.openings ?? [])].slice(0, 2);
+      found.forEach((o, k) => {
+        for (const back of floor ? [0, 30, 60, 100, 140] : [0]) {
+          const Z = backZ - back, X = (px: number) => ((px - g.W / 2) * Z) / g.focalPx;
+          // Beside it (either side); a low piece may also stand under the window.
+          for (const gap of [10, 30, 50]) { const p = k * 4 + back / 20 + gap / 20; add(X(o.x) - w / 2 - gap, Z, p); add(X(o.x + o.w) + w / 2 + gap, Z, p); }
+          if (place.to === "window" && (like.mount === "ceiling" || (floor && c.h < 60))) add(X(o.x + o.w / 2), Z, k * 4 + back / 20 + 2);
+        }
+      });
+      break;
+    }
+    case "left":
+    case "right": {
+      const s = place.to === "left" ? -1 : 1, X0 = from?.X ?? c.anchor.X + s * 40, Z0 = from?.Z ?? c.anchor.Z;
+      for (const k of steps) for (const dz of floor ? [0, 25, -25, 60] : [0]) add(X0 + s * (70 + k * 25), Z0 + dz, k * 1.5 + Math.abs(dz) / 25);
+      break;
+    }
+    case "corner": {
+      const e = at(backZ), spots = [e.Xl + w / 2 + 15, e.Xr - w / 2 - 15].sort((a, b) => Math.abs(a - (from?.X ?? 0)) - Math.abs(b - (from?.X ?? 0)));
+      spots.forEach((X, k) => { for (const n of [0, 1, 2, 3]) add(X - Math.sign(X) * n * 15, backZ - n * 15, k * 3 + n * 2); });
+      break;
+    }
+    case "center":
+      for (const k of steps) for (const s of k ? [1, -1] : [1]) for (const dz of [0, 40, -40]) add(c.anchor.X + s * k * 20, c.anchor.Z + dz, k * 1.5 + Math.abs(dz) / 20);
+      break;
+    case "front":
+    case "back": {
+      const s = place.to === "front" ? -1 : 1, X0 = from?.X ?? c.anchor.X, Z0 = from?.Z ?? c.anchor.Z;
+      for (const k of steps) for (const dx of [0, 25, -25]) add(X0 + dx, Math.min(backZ, Z0 + s * (60 + k * 20)), k + Math.abs(dx) / 25);
+      break;
+    }
+    case "near":
+      for (const n of near) for (const gap of [15, 30, 50]) for (const s of [1, -1]) for (const dz of floor ? [0, 20, -20] : [0]) {
+        if (like.mount !== n.inst.mount) { if (gap === 15 && !dz) add(n.inst.X, n.inst.Z, 0); } // a mirror over the console, a lamp over the table
+        else add(n.inst.X + s * ((n.w + w) / 2 + gap), n.inst.Z + dz, gap / 15 - 1 + Math.abs(dz) / 10);
+      }
+  }
+  return out;
+}
 
 /** Role-specific candidate positions in preference order (pref = small penalty for less ideal spots). */
 function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { X: number; Z: number }; aW: number; aD: number; w: number; d: number; h: number; placed: Placed[]; input: PlanInput; isAnchor: boolean; start: 1 | -1 }): Cand[] {

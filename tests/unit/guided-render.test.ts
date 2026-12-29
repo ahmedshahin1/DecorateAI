@@ -205,6 +205,16 @@ describe("what an edit changes", () => {
     expect(p).toMatchObject({ kept: 2, fresh: 2 });
     expect(p.removed).toHaveLength(2);
   });
+  it("moves only the piece with a new wish, once", () => {
+    const at = (l: SavedLayout, movedAt: number) => editPlan(l, [want("1", "table", "coffee_table"), { ...want("2", "side", "side_table", 2, "v1"), movedAt }, want("3", "bowl", "decor")]);
+    const p = at(layout, 5);
+    expect(p).toMatchObject({ kept: 2, fresh: 2 });
+    expect(p.from.get("2")).toEqual([{ X: -100, Z: 300 }, { X: 100, Z: 300 }]);
+    expect(p.prefer.has("2")).toBe(false);
+    const drawn = { ...layout, items: layout.items.map((i) => (i.product_id === "side" ? { ...i, moved_at: 5 } : i)) };
+    expect(at(drawn, 5)).toMatchObject({ kept: 4, fresh: 0 });
+    expect(at(drawn, 6)).toMatchObject({ kept: 2, fresh: 2 });
+  });
   it("handles quantity changes, another colour and pieces that lose their table", () => {
     const fewer = editPlan(layout, [want("1", "table", "coffee_table"), want("2", "side", "side_table", 1, "v1"), want("3", "bowl", "decor")]);
     expect(fewer).toMatchObject({ kept: 3, fresh: 0 });

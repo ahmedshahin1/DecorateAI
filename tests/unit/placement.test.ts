@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { normalizeDims, parseSize, piecesPerUnit } from "@/server/catalog/product-dims";
 import { aspectDeviation, aspectRange, assetConfidence, classifyPhoto, nms, pickBest, type ProductAsset } from "@/server/ai/product-assets";
-import { backWallWidth, findOpenings, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt } from "@/server/ai/room-geometry";
-import { planPlacement, sizeInstance, validatePlan, wallBusyShare, wallDetailShare, type PlanInput } from "@/server/ai/placement";
+import { backWallWidth, findOpenings, findWindows, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt } from "@/server/ai/room-geometry";
+import { planPlacement, sizeInstance, validatePlan, wallBusyShare, wallDetailShare, type Place, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
 import { reapplyProducts } from "@/server/ai/compose";
 
@@ -287,7 +287,8 @@ describe("windows and doors read from the photo (no model)", () => {
   const make = async () => {
     const g = geometryFromLines({ W, H, floorY, horizonY: 300, cameraHeightCm: 140 });
     const wallDetail = await measureWallDetail(await photo, W, H, g.floorY);
-    return { ...g, wallDetail, openings: findOpenings({ ...g, wallDetail }) };
+    const openings = findOpenings({ ...g, wallDetail });
+    return { ...g, wallDetail, openings, windows: findWindows({ ...g, wallDetail, openings }) };
   };
   const item = (key: string, role: string, w: number, d: number, h: number, quantity = 1): PlanInput => ({ key, productId: key, name: key, role, quantity,
     dims: { widthCm: w, depthCm: d, heightCm: h, source: "variant", approximate: false, issues: [], raw: null } as unknown as PlanInput["dims"], asset: { aspect: h / w, widthPx: 100, heightPx: Math.round((100 * h) / w), classification: "isolated", status: "ready", confidence: 0.9 } as unknown as PlanInput["asset"] });
@@ -300,6 +301,8 @@ describe("windows and doors read from the photo (no model)", () => {
     expect(g.openings).toHaveLength(1);
     expect(meet(g.openings[0]!, DOOR)).toBe(true);
     expect(g.openings[0]!.w).toBeLessThan(180);
+    expect(g.windows).toHaveLength(1); // the window, not the door
+    expect(meet(g.windows[0]!, WINDOW)).toBe(true);
   });
   it("hangs a mirror on plain wall, not over the window, the door or behind the lamp", async () => {
     const g = await make();
@@ -316,6 +319,24 @@ describe("windows and doors read from the photo (no model)", () => {
     expect(at(next, "table")[0]!.rect).toEqual(at(first, "table")[0]!.rect);
     expect(at(next, "pot")[0]!.rect).toEqual(at(first, "pot")[0]!.rect);
     expect(at(next, "new")[0]).toMatchObject({ X: old.X, Z: old.Z });
+  });
+  it("moves one piece where the client asks and leaves the rest", async () => {
+    const g = await make(), all = [item("table", "coffee_table", 120, 70, 40), item("side", "side_table", 40, 40, 45), item("pot", "planter", 50, 50, 90)];
+    const first = planPlacement(g, all), at = (p: typeof first, k: string) => p.items.find((i) => i.key === k)!.instances;
+    const move = (place: Place) => planPlacement(g, all, { pinned: new Map([["table", at(first, "table")], ["side", at(first, "side")]]), places: new Map([["pot", place]]) });
+    const gapTo = (r: { x: number; w: number }, o: { x: number; w: number }) => Math.max(o.x - (r.x + r.w), r.x - (o.x + o.w));
+    const win = move({ to: "window" });
+    expect(win.warnings.filter((w) => w.includes("pot"))).toEqual([]);
+    expect(gapTo(at(win, "pot")[0]!.rect, WINDOW)).toBeLessThan(60); // beside it, not across the room
+    expect(at(win, "table")[0]!.rect).toEqual(at(first, "table")[0]!.rect);
+    const from = [{ X: 0, Z: at(first, "table")[0]!.Z - 60 }];
+    expect(at(move({ to: "left", from }), "pot")[0]!.X).toBeLessThan(-60);
+    expect(at(move({ to: "right", from }), "pot")[0]!.X).toBeGreaterThan(60);
+    const side = at(first, "side")[0]!, near = at(move({ to: "near", nearKey: "side" }), "pot")[0]!;
+    expect(Math.hypot(near.X - side.X, near.Z - side.Z)).toBeLessThan(110);
+    // No window in the photo: said openly, never silently ignored.
+    const none = planPlacement({ ...g, windows: [], obstacles: [] }, all, { places: new Map([["pot", { to: "window" }]]) });
+    expect(none.warnings.join(" ")).toContain("no window was recognised");
   });
   it("keeps the floor in front of a door free and a pair of planters symmetric", async () => {
     const g = await make();

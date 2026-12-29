@@ -32,6 +32,12 @@ describe("rules engine", () => {
   });
   it("classifies edit commands", () => {
     expect(rulesIntent("Replace the side table with a cheaper one", true)).toMatchObject({ action: "REPLACE_PRODUCT", target_role: "side_table", price_direction: "cheaper" });
+    expect(rulesIntent("Move the planter next to the window", true)).toMatchObject({ action: "MOVE_PRODUCT", target_role: "planter", move_to: "window" });
+    expect(rulesIntent("put the floor lamp beside the coffee table", true)).toMatchObject({ action: "MOVE_PRODUCT", target_role: "floor_lamp", move_to: "near", near_role: "coffee_table" });
+    expect(rulesIntent("move the coffee table a bit to the left", true)).toMatchObject({ action: "MOVE_PRODUCT", target_role: "coffee_table", move_to: "left" });
+    expect(rulesIntent("انقل الأصيص جنب الشباك", true)).toMatchObject({ action: "MOVE_PRODUCT", target_role: "planter", move_to: "window" });
+    expect(rulesIntent("حرك الترابيزة الجانبية يمين", true)).toMatchObject({ action: "MOVE_PRODUCT", move_to: "right" });
+    expect(rulesIntent("put a planter next to the window", true).action).toBe("ADD_PRODUCT");
     expect(rulesIntent("remove the floor lamp", true).action).toBe("REMOVE_PRODUCT");
     expect(rulesIntent("add a pendant light", true).action).toBe("ADD_PRODUCT");
     expect(rulesIntent("change the planter to its black variant", true).action).toBe("CHANGE_VARIANT");
