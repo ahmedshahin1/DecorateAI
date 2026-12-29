@@ -52,3 +52,17 @@ describe("floor-skirt cleanup", () => {
     expect(d[(95 * W + 50) * 4 + 3]).toBe(255);
   });
 });
+
+describe("catalog reference pack", () => {
+  it("finds a product by its photo address, and by its page name when the shop changed its photos", async () => {
+    const { packKeys, packRef } = await import("@/server/ai/product-refs");
+    const { urls, slugs } = packKeys();
+    expect(urls.length).toBeGreaterThan(30);
+    expect(slugs.length).toBe(urls.length);
+    const caldera = slugs.find((s) => s.includes("caldera"))!;
+    const byName = await packRef(["https://shaheenfaroukdesigns.com/a-new-photo.jpg"], "", caldera);
+    expect(byName?.sourceUrl).toMatch(/Caldera/);
+    expect((await packRef([byName!.sourceUrl], ""))?.png.length).toBe(byName!.png.length);
+    expect(await packRef([], "", "no-such-product")).toBeNull();
+  });
+});

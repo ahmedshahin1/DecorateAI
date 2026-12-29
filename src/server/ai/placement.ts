@@ -100,7 +100,13 @@ export function sizeInstance(input: PlanInput, pxPerCm: number): { w: number; h:
   const topExtra = low || input.role === "side_table" || input.role === "seating" ? 0.2 * (Dcm ?? 0) : 0;
   let wCm: number, hCm: number, fit: ItemPlan["fit"];
   let conflict: string | null = null;
-  if (Wcm && low && !isSet) {
+  if (Wcm && input.role === "pendant_light" && !isSet) {
+    // The catalog height of a hanging lamp often includes the neck or cord, which is not drawn as part of the shade → the width counts.
+    wCm = Wcm;
+    hCm = wCm * aspect;
+    fit = "width";
+    if (Hcm && hCm > Hcm * 1.35) conflict = `photo proportions (h/w ${aspect.toFixed(2)}) do not fit the catalog size ${Math.round(Wcm)}×${Math.round(Hcm)} cm`;
+  } else if (Wcm && low && !isSet) {
     wCm = Wcm;
     hCm = wCm * aspect;
     fit = "width";

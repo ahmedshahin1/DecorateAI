@@ -60,7 +60,8 @@ export async function prepareCutout(role: string, png: Buffer): Promise<{ png: B
   const max = Math.max(...rowW);
   // The shade = the largest block of wide rows (≥35% of the widest row, small gaps allowed). Everything above
   // it (cord, rod, ceiling cup, brackets) is removed; anything below (bulb, tassel) is kept.
-  let best = { start: 0, area: -1 }, start = -1, area = 0, gap = 0;
+  const blocks: { start: number; end: number; area: number }[] = [];
+  let start = -1, area = 0, gap = 0;
   for (let y = 0; y <= H; y++) {
     const wide = y < H && rowW[y]! >= max * 0.35;
     if (wide) {
@@ -68,13 +69,16 @@ export async function prepareCutout(role: string, png: Buffer): Promise<{ png: B
       area += rowW[y]!;
       gap = 0;
     } else if (start >= 0 && (++gap > Math.max(2, H * 0.02) || y === H)) {
-      if (area > best.area) best = { start, area };
+      blocks.push({ start, end: y - gap, area });
       start = -1;
       area = 0;
       gap = 0;
     }
   }
-  const top = best.area > 0 ? best.start : 0;
+  // A lamp of two stacked parts with a short waist between them is one shade; a ceiling cup sits a cord's length away.
+  let k = blocks.reduce((b, x, i) => (x.area > (blocks[b]?.area ?? -1) ? i : b), 0);
+  while (k > 0 && blocks[k]!.start - blocks[k - 1]!.end <= H * 0.08 && blocks[k - 1]!.end - blocks[k - 1]!.start >= H * 0.12) k--;
+  const top = blocks[k]?.start ?? 0;
   if (top <= H * 0.08) return { png, width: W, height: H, trimmedTop: 0 };
   const out = await sharp(png).extract({ left: 0, top, width: W, height: H - top }).png().toBuffer();
   return { png: out, width: W, height: H - top, trimmedTop: top };

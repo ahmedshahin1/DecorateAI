@@ -290,6 +290,8 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
   const before = cur?.source_image_url ?? state.images[0]?.url ?? null;
   const after = cur?.image_url ?? null;
   const meta = metaObject(cur?.image_meta) as { fidelity?: string; provider?: string; model?: string; exact_products?: boolean; products_placed?: number; render_quality?: string; room_changed?: boolean; light_pass?: { status?: string; reason?: string }; reference_render?: { status?: string }; render_diagnostics?: { mode?: string }; verification?: { available: boolean; correct: number; requested: number; instances: { verdict: string }[] } | null } | null;
+  const needsPicture = ["stale", "failed", "none"].includes(cur?.image_status ?? "");
+  const asksPermission = cur?.image_status === "failed" && (meta as { render_error?: { kind?: string } } | null)?.render_error?.kind === "online_ai_off";
   const isProducts = meta?.fidelity === "render_3d" || meta?.fidelity === "scene_refined" || meta?.fidelity === "product_composite" || meta?.fidelity === "product_composite_raw";
   const job = state.active_job;
   return (
@@ -347,10 +349,11 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
         {after && meta?.render_quality !== "ai_photo" && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
         {after && meta?.render_quality !== "ai_photo" && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
         <div className="flex flex-wrap gap-2">
-          {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
+          {/* One picture button at a time; while the permission card is open, its own button makes the photo. */}
+          {cur && needsPicture && !asksPermission && !job && (
             <button className="btn btn-primary btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
           )}
-          {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
+          {cur && cur.items.length > 0 && !job && !needsPicture && cur.image_status !== "generating" && (
             <button className="btn btn-ghost btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-ai-btn">{meta?.fidelity === "reference_edit" ? t.tryAnother : t.aiPhotoBtn}</button>
           )}
           {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}

@@ -4,12 +4,49 @@
  "created": "2026-12-20T22:44:37.757Z",
  "entries": [
   {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/Aether-Planter-Pot-1.png",
+   "variantKey": "",
+   "file": "c3118c5e9e613ff4.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Aether Planter Pot",
+   "slug": "aether-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410036.jpg",
+   "variantKey": "",
+   "file": "3785ec0dc8bef5eb.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Anthill Pendant",
+   "slug": "anthill-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/ChatGPT-Image-Jan-22-2026-12_03_07-PM.png",
+   "variantKey": "",
+   "file": "b9459b98692e7c33.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Arc fountain",
+   "slug": "arc-fountain"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Arvela-Wall-Light.webp",
+   "variantKey": "",
+   "file": "d1567758294f85fe.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Arvela Wall Light",
+   "slug": "arvela-wall-light"
+  },
+  {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Arvella-Mirror.jpg",
    "variantKey": "",
    "file": "a5b01ebc72689d11.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Arvella Mirror"
+   "product": "Arvella Mirror",
+   "slug": "arvella-mirror"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410025.jpg",
@@ -17,7 +54,44 @@
    "file": "9e1990d8c0576e18.webp",
    "quality": "ok",
    "method": "segmentation",
-   "product": "Arvo Pendant"
+   "product": "Arvo Pendant",
+   "slug": "arvo-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/wmremove-transformed.jpeg",
+   "variantKey": "",
+   "file": "67aa4ae3e6ccd4ff.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Atlas Coffee Table",
+   "slug": "atlas-coffee-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1317.jpg",
+   "variantKey": "",
+   "file": "3e360f86d5327a35.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Axel Planter Pot",
+   "slug": "axel-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410073.jpg",
+   "variantKey": "",
+   "file": "829a36e9ec06270e.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Axis Side Table",
+   "slug": "axis-side-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Bar-Stool-1.jpeg",
+   "variantKey": "",
+   "file": "87d12daee4a9beb5.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Bar Stool (1 Piece)",
+   "slug": "bar-stool"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Bolder-Pendant-Light-2.png",
@@ -25,7 +99,44 @@
    "file": "2a5be1a098d416cb.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Bolder Pendant light"
+   "product": "Bolder Pendant light",
+   "slug": "terrazzo-pendant-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/147-copy-scaled.jpg",
+   "variantKey": "",
+   "file": "215dd3bf4b39f0e6.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Bolya Planter Pot",
+   "slug": "bolya-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Botanical-Sink-1.jpg",
+   "variantKey": "",
+   "file": "80036ed7fd575156.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Botanical Sink",
+   "slug": "botanical-sink"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/510005.jpg",
+   "variantKey": "",
+   "file": "aeacc1738d5db814.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Brisa Wall Light",
+   "slug": "brisa-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Cactra-Wall-Light.webp",
+   "variantKey": "",
+   "file": "28c32f95743cf1ba.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Cactra Wall Light",
+   "slug": "cactra-wall-light"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/03/Caldera-Coffee-Table-2.jpeg",
@@ -33,7 +144,35 @@
    "file": "197921a0c3a1918c.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Caldera Coffee Table"
+   "product": "Caldera Coffee Table",
+   "slug": "caldera-coffee-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Calma-fountain.jpeg",
+   "variantKey": "",
+   "file": "5fe3527ac498a1df.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Calma fountain",
+   "slug": "calma-fountain"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/16-copy-ي.jpg",
+   "variantKey": "",
+   "file": "e5f28c8ac28a5c41.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Canara fountain",
+   "slug": "canara-fountain"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/Capri-Botanical-Pot-2.png",
+   "variantKey": "",
+   "file": "2121f441684b472f.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Capri Botanical Pot",
+   "slug": "capri-botanical-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Carvora-Sink.png",
@@ -41,7 +180,8 @@
    "file": "c7d86f4bf6e26f43.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Carvora Sink"
+   "product": "Carvora Sink",
+   "slug": "carvora-sink"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Cascaro-Sink.png",
@@ -49,7 +189,8 @@
    "file": "da4e63a56b2085a2.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Cascaro Sink"
+   "product": "Cascaro Sink",
+   "slug": "cascaro-sink"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Cavo-bathroom-set-3.png",
@@ -57,7 +198,8 @@
    "file": "ea993fab1077023d.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Cavo bathroom set"
+   "product": "Cavo bathroom set",
+   "slug": "cavo-bathroom-set"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1322.jpg",
@@ -65,7 +207,35 @@
    "file": "5ebae82f47e40986.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Conno Planter Pot"
+   "product": "Conno Planter Pot",
+   "slug": "conno-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Coralia-Wall-Light.png",
+   "variantKey": "",
+   "file": "ef17f309e56910d7.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Coralia Wall Light",
+   "slug": "coralia-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb410050.jpg",
+   "variantKey": "",
+   "file": "61a1d85059edbfd7.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Cube Chair",
+   "slug": "cube-chair-pl"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1189.jpg",
+   "variantKey": "",
+   "file": "2b8696c8a3f6d8e8.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Dorma Planter Pot",
+   "slug": "dorma-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1346.jpg",
@@ -73,7 +243,8 @@
    "file": "c4922112de0fc3b1.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Elora Planter Pot"
+   "product": "Elora Planter Pot",
+   "slug": "elora-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Emerald-Geode-Planter-2.jpg",
@@ -81,7 +252,8 @@
    "file": "75ce0a58f90a04e5.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Emerald Geode Planter"
+   "product": "Emerald Geode Planter",
+   "slug": "emerald-geode-planter"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/WhatsApp-Image-2026-04-12-at-6516PM.jpeg",
@@ -89,7 +261,26 @@
    "file": "25376ab514a98916.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Flama Lamp"
+   "product": "Flama Lamp",
+   "slug": "flama-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1333.jpg",
+   "variantKey": "",
+   "file": "3d7f578a95a9cdff.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Formix Planter Pot",
+   "slug": "formix-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/08/Fresco-Planter-Pot-3.jpeg",
+   "variantKey": "",
+   "file": "dd77ac1d63ad161c.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Fresco Planter Pot",
+   "slug": "fresco-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Grainy-Lamp.png",
@@ -97,7 +288,44 @@
    "file": "a9bc5a326337c426.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Grainy Lamp"
+   "product": "Grainy Lamp",
+   "slug": "grainy-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410087.jpg",
+   "variantKey": "",
+   "file": "ce053c0aaa284c5b.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Greco Side Table",
+   "slug": "greco-side-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Gridia-Planter-pot.jpg",
+   "variantKey": "",
+   "file": "03a8c1552e40d6bc.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Gridia Planter pot",
+   "slug": "gridia-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410040.jpg",
+   "variantKey": "",
+   "file": "bb2afd2f89d77d04.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Halo Pendant Light",
+   "slug": "halo-pendant-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Hedra-Pendant-Light.png",
+   "variantKey": "",
+   "file": "05a5b55ddf499c91.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Hedra Pendant",
+   "slug": "hedra-pendant-light"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Hedra-Planter-Pot.png",
@@ -105,7 +333,17 @@
    "file": "c30cb6be894b23ed.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Hedra Planter Pot"
+   "product": "Hedra Planter Pot",
+   "slug": "hedra-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410091.jpg",
+   "variantKey": "",
+   "file": "e16ae967342d07e5.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Helia Side Table",
+   "slug": "helia-side-table"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Hummingbird-Planter-Pot-1.jpg",
@@ -113,7 +351,8 @@
    "file": "7a2f339c20e0d443.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Hummingbird Planter Pot"
+   "product": "Hummingbird Planter Pot",
+   "slug": "hummingbird-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/08/Imperial-Willow-Pot-1.jpeg",
@@ -121,7 +360,26 @@
    "file": "e4c77af46a60e60e.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Imperial Willow Pot"
+   "product": "Imperial Willow Pot",
+   "slug": "imperial-willow-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb4100033.jpg",
+   "variantKey": "",
+   "file": "6a56d848953f4ef8.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Kheos Side Table",
+   "slug": "kheos-side-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410086.jpg",
+   "variantKey": "",
+   "file": "c56dc7348cf01d0e.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Kora Side Table",
+   "slug": "kora-side-table"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Lirra-Planter-Pot-3.jpeg",
@@ -129,7 +387,44 @@
    "file": "d8ecf9ea15d18b25.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Lirra Planter Pot"
+   "product": "Lirra Planter Pot",
+   "slug": "lirra-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1300.jpg",
+   "variantKey": "",
+   "file": "f3ae0b79ac6dcb35.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Lucra Planter Pot",
+   "slug": "lucra-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Luna-Dome-Black-Pendant-Office.png",
+   "variantKey": "",
+   "file": "42f558dd0b4c92c3.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Luna Dome Black Pendant (1 Piece)",
+   "slug": "luna-dome-black-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Luna-Dome-White-Pendant-livving-room.png",
+   "variantKey": "",
+   "file": "1429e11e4aba3970.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Luna Dome White Pendant (1 Piece)",
+   "slug": "luna-dome-white-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410037.jpg",
+   "variantKey": "",
+   "file": "41f8d0e893c64e9a.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Luna Pendant",
+   "slug": "luna-pendant"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/10/Meadow-Sink-3.jpg",
@@ -137,7 +432,8 @@
    "file": "f3c5235f6c8d9400.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Meadow Sink"
+   "product": "Meadow Sink",
+   "slug": "meadow-sink"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410022.jpg",
@@ -145,7 +441,44 @@
    "file": "97fb51878942b0fb.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Metro Minimal Pendant"
+   "product": "Metro Minimal Pendant",
+   "slug": "metro-minimal-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1260.jpg",
+   "variantKey": "",
+   "file": "1c0bc9d34616438c.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Mokka Planter Pot",
+   "slug": "mokka-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Montara-Floor-Lamp.webp",
+   "variantKey": "",
+   "file": "ca3ed703362edbcf.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Montara Floor Lamp",
+   "slug": "montara-floor-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/wmremove-transformed.png",
+   "variantKey": "",
+   "file": "dd546e1fe9936d47.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Moonstone Pendant light (1 Piece)",
+   "slug": "moonstone-pendant-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1191.jpg",
+   "variantKey": "",
+   "file": "2ae2e3728410594d.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Murra Planter Pot",
+   "slug": "murra-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb4100020.jpg",
@@ -153,7 +486,17 @@
    "file": "3d42528989e82321.webp",
    "quality": "ok",
    "method": "segmentation",
-   "product": "Nero Side Table"
+   "product": "Nero Side Table",
+   "slug": "nero-side-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Nivora-Sink.jpeg",
+   "variantKey": "",
+   "file": "459ed60749df60e3.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Nivora Sink",
+   "slug": "nivora-sink"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Nordic-Grain-Pendant-white-BG.png",
@@ -161,7 +504,17 @@
    "file": "bdc7998a36b2feb3.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Nordic Grain Pendant (1 Piece)"
+   "product": "Nordic Grain Pendant (1 Piece)",
+   "slug": "nordic-grain-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1279.jpg",
+   "variantKey": "",
+   "file": "72490c91fad20dd6.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Noura Planter Pot",
+   "slug": "noura-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Nova-Lamp-3.png",
@@ -169,7 +522,17 @@
    "file": "d9bcffe253b08505.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Nova Lamp"
+   "product": "Nova Lamp",
+   "slug": "nova-lamp-2"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Nova-Modern-Lamp.png",
+   "variantKey": "",
+   "file": "3810882fb4a44f9b.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Nova Modern Lamp",
+   "slug": "nova-modern-lamp"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Oliva-Limestone-Set.jpg",
@@ -177,7 +540,17 @@
    "file": "dc05dc6b62d5209c.webp",
    "quality": "ok",
    "method": "segmentation",
-   "product": "Oliva Limestone Set"
+   "product": "Oliva Limestone Set",
+   "slug": "oliva-limestone-set"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1207.jpg",
+   "variantKey": "",
+   "file": "f3142384e523dede.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Olya Planter Pot",
+   "slug": "olya-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Orlina-Pendant-2.png",
@@ -185,7 +558,17 @@
    "file": "64c9109e7e8c03f4.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Orlina Pendant"
+   "product": "Orlina Pendant",
+   "slug": "orlina-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Azure-Bloom-Planter-Pot-4.jpeg",
+   "variantKey": "",
+   "file": "58ca61cb2a522e8c.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Orma Planter Pot",
+   "slug": "orma-floral-decorative-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1332.jpg",
@@ -193,7 +576,80 @@
    "file": "4fabafef11a53e6c.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Orvix Planter Pot"
+   "product": "Orvix Planter Pot",
+   "slug": "orvix-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1308.jpg",
+   "variantKey": "",
+   "file": "d62f3622082284e0.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Ovalra Planter Pot",
+   "slug": "ovalra-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Perluna-Wall-Light.webp",
+   "variantKey": "",
+   "file": "6b6176a1e0a9ecc5.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Perluna Wall Light",
+   "slug": "perluna-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/08/Petra-Artisan-Basin-2.jpeg",
+   "variantKey": "",
+   "file": "2e516e17b0faa646.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Petra Artisan Basin",
+   "slug": "petra-artisan-basin"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/Positano-Coffe-Table-1.png",
+   "variantKey": "",
+   "file": "c369b195685dd9b5.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Positano Coffe Table",
+   "slug": "positano-coffe-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/08/Provence-Pot.jpeg",
+   "variantKey": "",
+   "file": "16eec3c0d05d982b.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Provence Pot",
+   "slug": "provence-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/Ravello-Lemon-Pot.jpg",
+   "variantKey": "",
+   "file": "005cbdefdb8a9cd2.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Ravello Lemon Pot",
+   "slug": "ravello-lemon-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Ravora-Stone-Sink.png",
+   "variantKey": "",
+   "file": "74d181c0ad404fdf.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Ravora Stone Sink",
+   "slug": "ravora-stone-sink"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Ribora-Sink-2.png",
+   "variantKey": "",
+   "file": "e517ab32d0c08357.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Ribora Sink",
+   "slug": "ribora-sink"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/08/Riviera-Lemon-Pot-8.jpeg",
@@ -201,7 +657,17 @@
    "file": "00067d79f360547e.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Riviera Lemon Pot"
+   "product": "Riviera Lemon Pot",
+   "slug": "riviera-lemon-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/07/Rosalia-Planter-Pot-5.jpeg",
+   "variantKey": "",
+   "file": "c0c29a28192b97e3.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Rosalia Planter Pot",
+   "slug": "rosalia-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Rovano-Sink.png",
@@ -209,7 +675,8 @@
    "file": "c6153c1fa334c927.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Rovano Sink"
+   "product": "Rovano Sink",
+   "slug": "rovano-sink"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Rustica-Lamp.png",
@@ -217,7 +684,26 @@
    "file": "a4b1b4221994906f.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Rustica Lamp"
+   "product": "Rustica Lamp",
+   "slug": "rustica-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Sandora-Wall-Light.webp",
+   "variantKey": "",
+   "file": "660385d169a8868a.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Sandora Wall Light",
+   "slug": "sandora-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/Santorini-Planter-Pot-3.jpg",
+   "variantKey": "",
+   "file": "5eafb59a4d0e38a8.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Santorini Planter Pot",
+   "slug": "santorini-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410039.jpg",
@@ -225,7 +711,8 @@
    "file": "880bf5e5dc6bcc40.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Seashell Pendant"
+   "product": "Seashell Pendant",
+   "slug": "seashell-pendant"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Serano-sink.png",
@@ -233,7 +720,71 @@
    "file": "1b931be7dcb9f165.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Serano Sink"
+   "product": "Serano Sink",
+   "slug": "serano-sink"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Shella-Wall-Light-2.png",
+   "variantKey": "",
+   "file": "4a4b358d14e14b1d.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Shella Wall Light",
+   "slug": "shella-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Soluna-Lamp2.png",
+   "variantKey": "",
+   "file": "4b99f0bf391f7b06.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Soluna Lamp",
+   "slug": "soluna-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1168.jpg",
+   "variantKey": "",
+   "file": "1cd6f918085d16cf.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Solvia Planter Pot",
+   "slug": "solvia-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Soma-fountain.jpeg",
+   "variantKey": "",
+   "file": "076bf2f50f2cf840.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Soma fountain",
+   "slug": "soma-fountain"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Stellara-Wall-Light.webp",
+   "variantKey": "",
+   "file": "1fb15691c3b624c5.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Stellara Wall Light",
+   "slug": "stellara-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Stoneza-Lamp.png",
+   "variantKey": "",
+   "file": "933af9b99b49f419.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Stoneza Lamp",
+   "slug": "stoneza-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410071.jpg",
+   "variantKey": "",
+   "file": "b7f3113d58bd74f4.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Strata Side Table",
+   "slug": "side-table-12"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Sultan-Planter-Pot.jpeg",
@@ -241,7 +792,26 @@
    "file": "f0e91802038f52f8.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Sultan Planter Pot"
+   "product": "Sultan Planter Pot",
+   "slug": "sultan-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Grey-and-Brown-Minimalist-Creative-Eco-Friendly-Clothing-Logo-12.png",
+   "variantKey": "",
+   "file": "cdd5660e946055df.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Swirla fountain",
+   "slug": "swirla-fountain"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb2100003.jpg",
+   "variantKey": "",
+   "file": "6893da3bfde59d6a.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Tabia Side Table",
+   "slug": "tabia-side-table"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/TallyFlow-Counter-1.jpeg",
@@ -249,7 +819,26 @@
    "file": "1c9680410a5746aa.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "TallyFlow Counter"
+   "product": "TallyFlow Counter",
+   "slug": "tallyflow-counter"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/6-1.png",
+   "variantKey": "",
+   "file": "496bf494392dc85e.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Tareen Planter Pot",
+   "slug": "tareen-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Tawlaa-Pendant-1.png",
+   "variantKey": "",
+   "file": "96fffd4340c45bab.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Tawlaa Pendant",
+   "slug": "tawlaa-pendant-light"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Terrava-Sink-2.png",
@@ -257,7 +846,44 @@
    "file": "44301c2ac8ab5c8b.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Terrava Sink"
+   "product": "Terrava Sink",
+   "slug": "terrava-sink"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410041.jpg",
+   "variantKey": "",
+   "file": "2febc0df04f8c3b4.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Terrazo Light Pendant",
+   "slug": "terrazo-light-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Terrazo-Wall-Light.png",
+   "variantKey": "",
+   "file": "9277447342a91491.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Terrazo Wall Light",
+   "slug": "terrazo-wall-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Textura-Lamp.png",
+   "variantKey": "",
+   "file": "acbee4366d7436ed.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Textura Lamp",
+   "slug": "textura-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/The-Imprint-Vase.png",
+   "variantKey": "",
+   "file": "85d3225a2d84476d.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "The Imprint Vase",
+   "slug": "the-imprint-vase"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Tiba-Side-Table.jpeg",
@@ -265,7 +891,17 @@
    "file": "413b5fcdc772a9ba.webp",
    "quality": "ok",
    "method": "segmentation",
-   "product": "Tiba Side Table"
+   "product": "Tiba Side Table",
+   "slug": "tiba-side-table"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1257.jpg",
+   "variantKey": "",
+   "file": "8ffed7f4bae7a5d6.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Toora Planter Pot",
+   "slug": "toora-planter-pot-2"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Torche-Lamp-23.png",
@@ -273,7 +909,89 @@
    "file": "142ea676a97a0cd6.webp",
    "quality": "ok",
    "method": "segmentation",
-   "product": "Torché Lamp"
+   "product": "Torché Lamp",
+   "slug": "torche-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1174-1.jpg",
+   "variantKey": "",
+   "file": "de00a471b7108a95.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Torche’ Planter Pot",
+   "slug": "torche-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1343.jpg",
+   "variantKey": "",
+   "file": "bf171eea28fb538e.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Torela Planter Pot",
+   "slug": "torela-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/01/Torvia-Table-Lamp.webp",
+   "variantKey": "",
+   "file": "65898731956ad74b.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Torvia Table Lamp",
+   "slug": "torvia-table-lamp"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1311.jpg",
+   "variantKey": "",
+   "file": "c85233cbfced233e.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Trava Planter Pot",
+   "slug": "trava-planter-pot"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410027.jpg",
+   "variantKey": "",
+   "file": "493f2e7002737694.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Trio Pendant",
+   "slug": "sandtone-trio-pendant"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Tuscan-Wall-Mirror.webp",
+   "variantKey": "",
+   "file": "1b034c59649fc883.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Tuscan Wall Mirror",
+   "slug": "tuscan-wall-mirror"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Umbra-Pendant-6.png",
+   "variantKey": "",
+   "file": "9161ec5999e23c04.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Umbra Pendant",
+   "slug": "umbra-pendant-light"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Verona-Olive-Planter-1.jpeg",
+   "variantKey": "",
+   "file": "5d1fceb43ecf2d50.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Verona Olive Planter",
+   "slug": "verona-olive-planter"
+  },
+  {
+   "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1270.jpg",
+   "variantKey": "",
+   "file": "760d7cf38313ab33.webp",
+   "quality": "ok",
+   "method": "picked_photo",
+   "product": "Vona Planter Pot",
+   "slug": "vona-planter-pot"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410015.jpg",
@@ -281,7 +999,8 @@
    "file": "29527fc1e67546b7.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Weavora Pendant light"
+   "product": "Weavora Pendant light",
+   "slug": "weavora-pendant-light"
   },
   {
    "url": "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/11/Wildflower-Sink-3.jpg",
@@ -289,13 +1008,13 @@
    "file": "5193cbb792a32232.webp",
    "quality": "plain_background",
    "method": "plain_background",
-   "product": "Wildflower Sink"
+   "product": "Wildflower Sink",
+   "slug": "wildflower-sink"
   }
  ],
  "missing": [
   "Aegean Planter Pot",
   "Aeolian Planters Pot",
-  "Aether Planter Pot",
   "Agora Coffee Table",
   "Alabaster Planter Pots",
   "Alethe fountain",
@@ -304,27 +1023,20 @@
   "Amara Side Table",
   "Amphora Planter Pot",
   "Amun fountain",
-  "Anthill Pendant",
   "Aqua Fade Planter",
   "Aqua Halo Fountain",
-  "Arc fountain",
   "Arcadia Planter Pot",
   "Arora Planter Pot",
-  "Arvela Wall Light",
   "Arvex Garden Bench",
   "Aswara Side Table",
-  "Atlas Coffee Table",
   "Atlas Table",
   "Aura Stone Wall Light (1 Piece)",
   "Aurelia Planter Pot",
   "Aurya Planter Pot",
   "Avelin Planter Pot",
-  "Axel Planter Pot",
-  "Axis Side Table",
   "Azure Coffee Table",
   "Azure Drift Table",
   "Azure Patina Vase",
-  "Bar Stool (1 Piece)",
   "Basino bathroom set",
   "Basket Planter Pot",
   "Basmah Planter Pot",
@@ -338,22 +1050,15 @@
   "Bolder Coffee Table",
   "Bolder Counter",
   "Bolder Planter Pot",
-  "Bolya Planter Pot",
   "Botanica Oval Table",
-  "Botanical Sink",
-  "Brisa Wall Light",
   "Bronel Planter Pot",
   "Bronze Planter Pot",
   "Bultaa Planter Pot",
   "Buonasera Planter Pot",
-  "Cactra Wall Light",
   "Cactuwa Planter Pot",
   "Caleta Coffee Table",
-  "Calma fountain",
   "Camelius Planter Pot",
-  "Canara fountain",
   "Canopus Coffee Table",
-  "Capri Botanical Pot",
   "Carbo Planter Pot",
   "Cascadia fountain",
   "Cava Side Table",
@@ -371,9 +1076,7 @@
   "Combee Wall Art",
   "Concrete Glow Pendant (1 Piece)",
   "Cone Pendant (1 Piece)",
-  "Coralia Wall Light",
   "Corvex Outdoor Bench",
-  "Cube Chair",
   "Cubico Planter Pot",
   "Curva Planter Pot",
   "Cylor Planter Pot",
@@ -381,7 +1084,6 @@
   "Darra Planter Pot",
   "Delta Side Table",
   "Doric Sink",
-  "Dorma Planter Pot",
   "Dormaad Planter Pot",
   "Dravena Planter Pot",
   "Dravon Counter",
@@ -398,24 +1100,17 @@
   "Fiora Planter Pot",
   "Fireside Planter Pot",
   "Flow fountain",
-  "Formix Planter Pot",
   "Formix Terrazo Planter Pot",
-  "Fresco Planter Pot",
   "Geometra Planter Pots",
   "Geora Planter Pot",
   "Gharza Planter Pot",
   "Gildan Planter Pot",
   "Granor Planter Pot",
   "Gravura Wall Light",
-  "Greco Side Table",
-  "Gridia Planter pot",
   "Grit Planter Pot",
   "Grova Planter Pot",
   "Hajra Planter Pot",
-  "Halo Pendant Light",
   "Havon Planter Pot",
-  "Hedra Pendant",
-  "Helia Side Table",
   "Helios Coffee Table",
   "Helix fountain",
   "Heptas Coffee Table",
@@ -438,8 +1133,6 @@
   "Kelaro Planter Pot",
   "Kemet Side Table",
   "Kesh Malek Side Table",
-  "Kheos Side Table",
-  "Kora Side Table",
   "Korma Planter Pot",
   "Korra Planter Pot",
   "Kubes Fountain",
@@ -450,13 +1143,9 @@
   "Lineage Planter Pot",
   "Lithos Counter",
   "Loft Beam Pendant (1 Piece)",
-  "Lucra Planter Pot",
   "Luma Planter Pot",
   "Lumina Peach Pot",
   "Lumora Lamp",
-  "Luna Dome Black Pendant (1 Piece)",
-  "Luna Dome White Pendant (1 Piece)",
-  "Luna Pendant",
   "Lunaris Wall Light",
   "Lunexa Outdoor Table",
   "Lyra Dinning Table",
@@ -467,31 +1156,23 @@
   "Minzaa Terrazo Planter Pot",
   "Modexa Planter Pot",
   "Modula Planter Pot",
-  "Mokka Planter Pot",
   "Mono planter Pot",
-  "Montara Floor Lamp",
-  "Moonstone Pendant light (1 Piece)",
   "Moulin Side Table",
   "Muddy Planter Pot",
-  "Murra Planter Pot",
   "Nabya Planter Pot",
   "Nature Wall Art",
   "Nero Planter Pot",
   "Nerova Sink",
-  "Nivora Sink",
   "Noera Planter Pot",
   "Noira Planter Pot",
   "Nomar Planter Pot",
   "Normal Samples",
-  "Noura Planter Pot",
-  "Nova Modern Lamp",
   "Nyma Planter Pot",
   "Oasis Orbs",
   "Oasis Planter Pot",
   "Ocean Mist Pot",
   "Octopia Table",
   "Odyssia Planter Pot",
-  "Olya Planter Pot",
   "Ombré Terra Pot",
   "Onda Console Set",
   "Ora Regular Table",
@@ -502,14 +1183,11 @@
   "Orvella Planter Pot",
   "Orvia Planter Pot",
   "Outdoor table",
-  "Ovalra Planter Pot",
   "Ovela Planter Pot",
   "Pearla Table",
   "Pebble Coffee Table",
   "Pebblo Planter Pot",
   "Peblora Outdoor table",
-  "Perluna Wall Light",
-  "Petra Artisan Basin",
   "Pierra Planter Pot",
   "Pilon Coffee Table",
   "Planter Pot",
@@ -519,30 +1197,22 @@
   "Pondera Planter Pot",
   "Poroza Planter Pot",
   "Porto Coffee Table",
-  "Positano Coffe Table",
   "Primavera Planter Pot",
   "Proteus Coffee Table",
-  "Provence Pot",
   "Quadra Planter Pot",
   "Raqim Planter Pot",
   "Rasttica Planter Pot",
   "Rattica Planter Pot",
-  "Ravello Lemon Pot",
-  "Ravora Stone Sink",
   "Reno Side Table",
   "Rhakotis Coffee Table",
-  "Ribora Sink",
   "Rilak Planter Pot",
   "Rilak Terrazo Planter Pot",
   "Riona Planter Pot",
   "Rivera fountain",
-  "Rosalia Planter Pot",
   "Rowvera Planter Pot",
   "Ruqqa Planter Pot",
   "Sahara Pendant",
   "Sahla Planter Pot",
-  "Sandora Wall Light",
-  "Santorini Planter Pot",
   "Santorini Planters",
   "Sarra Planter Pot",
   "Selene Dinning Table",
@@ -552,28 +1222,17 @@
   "Sereen Planter Pot",
   "Serena fountain",
   "Serene fountain",
-  "Shella Wall Light",
   "Side chair",
   "Sienna Planter Pot",
   "Sira Planter Pot",
   "Sol Planter Pot",
-  "Soluna Lamp",
-  "Solvia Planter Pot",
-  "Soma fountain",
   "Sorna Pendant",
   "Sovereign Stone",
-  "Stellara Wall Light",
-  "Stoneza Lamp",
   "Stora Planter Pot",
   "Strata Planter Pot",
-  "Strata Side Table",
   "Suma fountain",
-  "Swirla fountain",
-  "Tabia Side Table",
   "Taleem Planter Pot",
-  "Tareen Planter Pot",
   "Tawla Coffee Table",
-  "Tawlaa Pendant",
   "Temple Dinning Table",
   "Terra Ashtray",
   "Terra Dinning Table",
@@ -581,36 +1240,25 @@
   "Terra Side Table",
   "Terracota Side Table",
   "Terracotta Whisper",
-  "Terrazo Light Pendant",
   "Terrazo Short Pendant",
-  "Terrazo Wall Light",
   "Terrazzo Samples",
   "Terrene planter Pot",
   "Terva Planter Pot",
   "Tesla Pendant",
   "Tessera Planter Pot",
-  "Textura Lamp",
   "Textura Pendant",
-  "The Imprint Vase",
   "The Lithos Bench",
   "The Tandar Line Planter Pot",
   "The Zenith Pillar",
   "Toora Planter Pot",
-  "Torche’ Planter Pot",
-  "Torela Planter Pot",
-  "Torvia Table Lamp",
   "Trabat Planter Pot",
-  "Trava Planter Pot",
   "Trevera Planter Pot",
-  "Trio Pendant",
   "Triora Planter Pot",
   "Trivine Planter Pot",
   "Trivion Planter Pot",
   "Truqaa Terrazo Planter Pot",
   "Tuscan Console",
-  "Tuscan Wall Mirror",
   "Twilight fountain",
-  "Umbra Pendant",
   "Unna Planter Pot",
   "Unna Terrazo Planter Pot",
   "Urmah Planter Pot",
@@ -619,12 +1267,10 @@
   "Velora Outdoor Bench",
   "Vento Planter Pot",
   "Verna Planter Pot",
-  "Verona Olive Planter",
   "Vespera Basket",
   "Vespera Plinth Pot",
   "Vetra Terrazo Planter Pot",
   "Vogue Pendant",
-  "Vona Planter Pot",
   "Vorsa Planter Pot",
   "Wave Coffee Table",
   "Weavera Planter Pot",
@@ -641,14 +1287,9 @@
   "Aegean Planter Pot": "cut-out lost part of the rim",
   "Concrete Glow Pendant (1 Piece)": "grey backdrop left around the pendant",
   "Cone Pendant (1 Piece)": "photo shows three pendants for a one-piece product",
-  "Lunaris Wall Light": "cut-out lost part of the edge",
-  "Moonstone Pendant light (1 Piece)": "measurement lines drawn on the photo",
   "Santorini Planters": "photo is a staged scene, not the product alone",
-  "Soluna Lamp": "white shade lost against the white background",
-  "Textura Lamp": "white shade lost against the white background",
   "Vaza Planter Pot": "cut-out lost part of the body",
   "Eclipse Planter Pot": "photo shows several pots/sizes for one product",
-  "Gridia Planter pot": "photo shows several pots/sizes for one product",
   "Grova Planter Pot": "photo shows several pots/sizes for one product",
   "Ombré Terra Pot": "photo shows several pots/sizes for one product",
   "Terra Planter Pot": "photo shows several pots/sizes for one product",
@@ -656,7 +1297,6 @@
   "Orkanza Planter Pot": "photo shows several planters for one product",
   "Terracotta Whisper": "photo shows several pieces for one product",
   "Ora Regular Table": "photo shows two tables for one product",
-  "Kesh Malek Side Table": "props (books, fruit) on top of the table",
   "Cava Side Table": "plant pot on top of the table",
   "Terra Ashtray": "photo is a top-down view (cannot stand upright in a room) and the catalog lists it as D 80 cm — to confirm with the merchant",
   "Marmara Side Table": "props (books, fruit, glass) on top of the table",
@@ -667,10 +1307,6 @@
   "Odyssia Planter Pot": "photo shows three pots for one product",
   "Basket Planter Pot": "flowers in the pot are not part of the product",
   "Hestia Planter Pot": "plants in the planter are not part of the product",
-  "Tawla Coffee Table": "a cut decorative plate on the top is not part of the product",
-  "Positano Coffe Table": "cut-out is incomplete (only part of the table)",
-  "Stoneza Lamp": "cut-out tore the shade and separated the base",
-  "Cactra Wall Light": "grey backdrop left beside the lamp",
-  "Strata Side Table": "white backdrop left beside the table"
+  "Tawla Coffee Table": "a cut decorative plate on the top is not part of the product"
  }
 }

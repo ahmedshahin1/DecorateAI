@@ -111,3 +111,18 @@
     whole scene is rescaled. Numbers that cannot fit the photo (off by more than 2.5×) are refused.
 41. **`.gitignore` rules for folders start with `/`** (2026-12-29): `out/` had hidden the source folder `src/app/api/out`,
     so "View in store" was a dead link in every build made from Git (installers up to 0.3.0 and the first demo zip).
+42. **The planner sees what already stands in the room** (2026-12-29): patches of the photo that are not plain floor or wall
+    (chairs, desks, bags) are marked with the same small model that checks the pictures, and kept free. Objects are not named.
+43. **Permission to send the room photo is asked once per account** (2026-12-29), stored with the account, and can be
+    refused: then the app plans and prices but makes no AI photo.
+44. **The demo zip is started on a clean Windows machine by GitHub** (2026-12-29), when its start files change or by hand
+    (`.github/workflows/demo-zip.yml`): unzip, start, sign in, one design. It tests the zip, not the installer.
+45. **Clean product photos are picked by hand** (2026-12-29): `refs-picked.json` names, per product, the merchant photo that
+    shows one piece alone. The cut-out is made on our own computer and looked at by eye; doubtful ones are left out. Only
+    products with a clean cut-out are offered in designs; the whole catalog stays visible in the catalog page.
+46. **Products are recognised by their page name, not only by the photo address** (2026-12-29): the shop changes its photo
+    list, and one test machine probably received an older product list from the shop's cache.
+47. **A lampshade must keep its colour** (2026-12-29): the check accepted lit lamps too easily (terracotta drawn amber or
+    pale yellow). It now rejects them, and the correction redraws only the lamp, zoomed in. Telling the model "switched
+    off" or "keep the colour" in the first picture did not help; recolouring the pixels looked dull and was dropped.
+48. **Hanging lamps are sized by their width** (2026-12-29): the catalog height often includes the neck or cord.

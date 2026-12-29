@@ -107,7 +107,7 @@ export function parseDimensions(text: string): { width_cm: number | null; height
   const w = grab(/\b(?:W|Width)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i) ?? grab(/\b(?:L|Length)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
   const h = grab(/\b(?:H|Height)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
   // "D1 13cm D2 14cm" (top / bottom diameter): the larger is the piece's diameter — never "D = 1".
-  const d12 = [...t.matchAll(/\bD[12]\s*[:=]?\s*(\d+(?:\.\d+)?)/gi)].map((m) => Number(m[1]));
+  const d12 = [...t.matchAll(/\bD[12](?!\d)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi)].map((m) => Number(m[1]));
   const d = d12.length ? Math.max(...d12) : grab(/\b(?:Diameter|Dia|Depth|D|Ø)(?![\d])\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?/i);
   out.width_cm = w ?? d;
   out.height_cm = h;
@@ -142,8 +142,11 @@ function availability(p: { is_in_stock: boolean; is_on_backorder: boolean }): st
 
 async function fetchAll(base: string, extraQuery: string, log: (m: string) => void): Promise<WooProduct[]> {
   const all: WooProduct[] = [];
+  // `_` changes on every import: a CDN must not answer with an older copy of the product list (the likely cause
+  // of one install that offered fewer products than the others).
+  const fresh = Date.now();
   for (let page = 1; page < 200; page++) {
-    const url = `${base}/wp-json/wc/store/v1/products?per_page=100&page=${page}${extraQuery}`;
+    const url = `${base}/wp-json/wc/store/v1/products?per_page=100&page=${page}${extraQuery}&_=${fresh}`;
     // A dropped connection or a busy server (5xx/429) is retried a few times before the import gives up.
     let batch: WooProduct[] = [];
     let res: Response | null = null;

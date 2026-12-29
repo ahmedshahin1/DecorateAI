@@ -137,35 +137,38 @@ const cacheKey = (url: string, variant: string) => createHash("sha1").update(`${
  * once by the operator with the segmentation pipeline (pnpm catalog:process-images, then catalog:export-refs) and keyed
  * by the merchant photo URL — so customers get clean product references without installing any model.
  */
-type PackEntry = { url: string; variantKey: string; file: string; quality: string };
-let pack: { dir: string; byKey: Map<string, PackEntry> } | null = null;
+type PackEntry = { url: string; variantKey: string; file: string; quality: string; /** the product's page name in the merchant's shop: still found when the shop changes its photo list */ slug?: string };
+let pack: { dir: string; byKey: Map<string, PackEntry>; bySlug: Map<string, PackEntry> } | null = null;
 function loadPack() {
   if (pack) return pack;
   const dir = resolve(process.env.CATALOG_REFS_DIR || join(process.cwd(), "catalog-data", "shaheen-farouk-designs", "refs"));
-  const byKey = new Map<string, PackEntry>();
+  const byKey = new Map<string, PackEntry>(), bySlug = new Map<string, PackEntry>();
   try {
     if (existsSync(join(dir, "manifest.json"))) {
-      for (const e of JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).entries as PackEntry[]) byKey.set(`${e.url}|${e.variantKey}`, e);
+      for (const e of JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).entries as PackEntry[]) {
+        byKey.set(`${e.url}|${e.variantKey}`, e);
+        if (e.slug) bySlug.set(`${e.slug}|${e.variantKey}`, e);
+      }
     }
   } catch {
     /* unreadable pack: treated as absent */
   }
-  pack = { dir, byKey };
+  pack = { dir, byKey, bySlug };
   return pack;
 }
-/** Merchant photo URLs that have a clean cut-out in the shipped reference pack (used to rank products the AI photo can show). */
-export function packUrls(): string[] {
-  return [...new Set([...loadPack().byKey.values()].map((e) => e.url))];
+/** Merchant photo URLs and product page names that have a clean cut-out in the shipped pack (the products the AI photo can show). */
+export function packKeys(): { urls: string[]; slugs: string[] } {
+  const e = [...loadPack().byKey.values()];
+  return { urls: [...new Set(e.map((x) => x.url))], slugs: [...new Set(e.map((x) => x.slug).filter((x): x is string => !!x))] };
 }
-async function packRef(urls: string[], variantKey: string): Promise<ProductRef | null> {
+export async function packRef(urls: string[], variantKey: string, slug?: string | null): Promise<ProductRef | null> {
   const p = loadPack();
-  for (const url of urls) {
-    const e = p.byKey.get(`${url}|${variantKey}`);
+  for (const e of [...urls.map((u) => p.byKey.get(`${u}|${variantKey}`)), slug ? p.bySlug.get(`${slug}|${variantKey}`) : undefined]) {
     if (!e) continue;
     try {
       const png = await sharp(readFileSync(join(p.dir, e.file))).png().toBuffer();
       const m = await sharp(png).metadata();
-      return { png, width: m.width ?? 0, height: m.height ?? 0, method: "catalog_pack", sourceUrl: url, note: "cut-out of the merchant photo from the catalog reference pack" };
+      return { png, width: m.width ?? 0, height: m.height ?? 0, method: "catalog_pack", sourceUrl: e.url, note: "cut-out of the merchant photo from the catalog reference pack" };
     } catch {
       /* missing file: next photo */
     }
@@ -206,7 +209,7 @@ export async function getProductRef(input: {
 }): Promise<ProductRef | null> {
   const vk = input.variantKey ?? "";
   const urls = [...new Set(input.urls)].filter((u) => !isChartPhoto(u)).slice(0, 4);
-  const shipped = await packRef(urls, vk);
+  const shipped = await packRef(urls, vk, (await q1<{ slug: string | null }>("select slug from products where id=$1", [input.productId]))?.slug);
   if (shipped) return shipped;
   const cached = await engineCutout(input.productId, vk);
   if (cached) return cached;

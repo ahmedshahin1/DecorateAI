@@ -28,6 +28,9 @@ describe("catalog dimensions", () => {
     expect(piecesPerUnit("Side chair")).toBe(1);
   });
   it("uses the variant size, rejects impossible values and labels typical sizes as approximate", () => {
+    // "D18cm" without a space is a diameter of 18, not "D1 = 8"; "D1 14cm D2 27cm" still means top and bottom diameter.
+    expect(normalizeDims({ role: "pendant_light", variantLabel: "Size: H30cm X D18cm" })).toMatchObject({ widthCm: 18, heightCm: 30 });
+    expect(normalizeDims({ role: "pendant_light", variantLabel: "Size: H 35cm D1 14cm D2 27cm" })).toMatchObject({ widthCm: 27, heightCm: 35 });
     const round = normalizeDims({ role: "side_table", variantLabel: "Size: D 30cm H 55cm" });
     expect(round).toMatchObject({ widthCm: 30, depthCm: 30, heightCm: 55, source: "variant", approximate: false });
     const low = normalizeDims({ role: "dining_table", variantLabel: "W 80cm L 140cm H 35cm" });
@@ -239,6 +242,13 @@ describe("placement planner", () => {
 });
 
 describe("plan renderer", () => {
+  it("removes a lamp's cord and ceiling cup, but keeps a shade of two stacked parts whole", async () => {
+    const lamp = (b: string) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400">${b}</svg>`)).png().toBuffer();
+    const shade = `<rect x="98" y="0" width="4" height="140"/><rect x="55" y="140" width="90" height="100"/><rect x="80" y="240" width="40" height="20"/><rect x="0" y="260" width="200" height="140"/>`;
+    expect((await prepareCutout("pendant_light", await lamp(shade))).trimmedTop).toBe(140);
+    const cup = `<rect x="55" y="0" width="90" height="30"/><rect x="98" y="30" width="4" height="230"/><rect x="0" y="260" width="200" height="140"/>`;
+    expect((await prepareCutout("pendant_light", await lamp(cup))).trimmedTop).toBe(260);
+  });
   it("draws every planned instance, trims pendant cords and keeps exact pixels after blending", async () => {
     const g = geometryFromLines({ W: 800, H: 600, floorY: 380, horizonY: 240, cameraHeightCm: 140 });
     const room = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#e8e2d8" } })

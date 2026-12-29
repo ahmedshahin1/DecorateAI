@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, lampHue: 10, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -98,6 +98,9 @@ export function toLab(r: number, g: number, b: number): [number, number, number]
   const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047), y = f(0.2126 * R + 0.7152 * G + 0.0722 * B), z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
+
+/** Angle between two Lab colours on the colour wheel, in degrees (0–180). */
+const hueTurn = (p: number[], q: number[]) => { const d = Math.abs(Math.atan2(p[2]!, p[1]!) - Math.atan2(q[2]!, q[1]!)) * (180 / Math.PI); return Math.min(d, 360 - d); };
 
 /** Median Lab colour of the picture under well-covered patches. */
 function patchColour(rgb: Buffer, cov: Float32Array, min: number): [number, number, number] | null {
@@ -244,6 +247,9 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
       return sr > LIMITS.emptyRoom ? { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" } : { ...r, verdict: "uncertain", note: "something stands there; this product has only a staged photo, so its design was not checked" };
     if (sg < sr + LIMITS.presentMargin) return { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" };
     if (sg < LIMITS.sameProduct) return { ...r, verdict: "wrong_product", note: "something stands there, but it does not look like the product" };
+    // A switched-on lamp may be lighter or stronger in colour, but a coloured shade keeps its kind of colour: right lamps turned
+    // the hue by 0–5°, terracotta drawn amber or pale yellow by 15–49° (24 benchmark pictures).
+    if (HANGING.test(inst.role) && Math.hypot(a[1], a[2]) >= 15 && hueTurn(a, b) > LIMITS.lampHue) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
     if (colourShift > LIMITS.colourWrong) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
     const scale = r.size ?? [];
     // Pieces a few patches wide: one patch of error is a large share, so the limit is wider for them (not for lamps, see outlineScale).

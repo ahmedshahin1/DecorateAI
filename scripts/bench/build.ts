@@ -29,6 +29,10 @@ export const SETS: Record<string, [string, string, number][]> = {
   P5: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Torché Lamp", "", 1], ["Seashell Pendant", "", 1], ["Conno Planter Pot", "", 1]],
   /** a room that is already furnished */
   F3: [["Nero Side Table", "", 1], ["Conno Planter Pot", "", 1], ["Seashell Pendant", "", 1]],
+  /** products added to the reference pack by hand-picked photos (2026-12-29) */
+  N1: [["Positano Coffe Table", "", 1], ["Kora Side Table", "", 1], ["Montara Floor Lamp", "", 1], ["Halo Pendant Light", "", 1], ["Capri Botanical Pot", "", 1], ["Perluna Wall Light", "", 1]],
+  N2: [["Atlas Coffee Table", "", 1], ["Tabia Side Table", "", 1], ["Soluna Lamp", "", 1], ["Luna Pendant", "", 1], ["Axel Planter Pot", "", 2], ["Tuscan Wall Mirror", "", 1], ["Cube Chair", "", 1]],
+  N3: [["Positano Coffe Table", "", 1], ["Strata Side Table", "", 1], ["Textura Lamp", "", 1], ["Brisa Wall Light", "", 2], ["Fresco Planter Pot", "", 1], ["Arc fountain", "", 1]],
   P5Q: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 2], ["Orvix Planter Pot", "", 2], ["Weavora Pendant light", "", 1]],
   P8: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Tiba Side Table", "", 1], ["Torché Lamp", "", 1], ["Seashell Pendant", "", 1], ["Conno Planter Pot", "", 1], ["Hummingbird Planter Pot", "", 1], ["Arvella Mirror", "", 1]],
 };

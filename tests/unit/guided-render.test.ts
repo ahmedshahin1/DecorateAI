@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp, { type OverlayOptions } from "sharp";
-import { buildGuidedPrompt, guidedRender, NEEDS_REPAIR, type GuidedProduct } from "@/server/ai/guided-render";
+import { buildGuidedPrompt, guidedRender, NEEDS_REPAIR, standsThere, type GuidedProduct } from "@/server/ai/guided-render";
 import { verifyRender, type InstanceVerdict, type VerifyInstance } from "@/server/ai/verify-render";
 import { applyVerification, editPlan, unacceptable, type ProductOutcome, type SavedLayout } from "@/server/ai/orchestration/pipeline";
 import type { ImageProvider, ImageRequest } from "@/server/ai/types";
@@ -67,6 +67,29 @@ describe("the size of a hanging lamp", () => {
     expect(big.size![0]).toBeGreaterThan(1.5);
     expect(big.drawn!.w).toBeGreaterThan(84); // 52 px × 1.7: the whole wrong lamp is known, so a correction can remove all of it
   }, 60_000);
+  it("rejects a terracotta shade that was drawn as a lit amber one, and accepts it a little lighter", async () => {
+    const r = await room();
+    const lamp = (c: string) => sharp(svg(`<path d="M8 40 L16 8 L52 8 L60 40 Z" fill="${c}"/>`, 68, 48)).png().toBuffer();
+    const draw = async (c: string) => sharp(r).composite([{ input: await lamp(c), left: 320, top: 110 }]).jpeg({ quality: 95 }).toBuffer();
+    const instances: VerifyInstance[] = [{ key: "p", index: 0, name: "Pendant", role: "pendant_light", rect: { x: 320, y: 110, w: 68, h: 48 }, layer: { input: await lamp("#be7f6c"), left: 320, top: 110 } }];
+    const v = async (c: string) => (await verifyRender({ room: r, guide: await draw("#be7f6c"), result: await draw(c), width: W, height: H, instances })).instances[0]!;
+    expect((await v("#c98a76")).verdict).toBe("ok");
+    expect(await v("#d29a55")).toMatchObject({ verdict: "wrong_product", note: "its colour is different from the product photo" });
+  }, 60_000);
+});
+
+describe("what a correction clears away", () => {
+  const planned = { x: 300, y: 120, w: 60, h: 40 };
+  it("takes the same lamp in the wrong place away, seen by its cord, but not an object far from it", () => {
+    const cord = { rect: { x: 370, y: 20, w: 70, h: 70 } }, far = { rect: { x: 560, y: 60, w: 50, h: 90 } };
+    expect(standsThere({ verdict: "missing", drawn: null }, planned, [cord, far], true, W, H)).toEqual({ x: 370, y: 20, w: 70, h: 140 });
+    expect(standsThere({ verdict: "missing", drawn: null }, planned, [far], true, W, H)).toBeNull();
+  });
+  it("uses the drawn size of a wrong piece, never a guess for a missing one", () => {
+    const drawn = { x: 280, y: 110, w: 100, h: 60 };
+    expect(standsThere({ verdict: "wrong_size", drawn }, planned, [], false, W, H)).toEqual(drawn);
+    expect(standsThere({ verdict: "missing", drawn }, planned, [], false, W, H)).toBeNull();
+  });
 });
 
 describe("prompt", () => {

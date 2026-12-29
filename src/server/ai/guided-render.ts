@@ -161,11 +161,23 @@ export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit
   const full = await sharp(image).resize(W, H, { fit: "fill" }).composite([{ input: part, left: e.crop.x, top: e.crop.y }]).jpeg({ quality: 97 }).toBuffer();
   return putBack(await blendRegions(image, await matchLight(image, full, e.areas, W, H), e.areas, W, H, FEATHER), image, e.keep, W, H);
 }
+/** What has to go when a piece is drawn again: how it was drawn now, and an unplanned object right beside it (the same piece in the wrong place). */
+export function standsThere(b: { verdict: string; drawn: Rect | null }, planned: Rect, extras: { rect: Rect }[], hanging: boolean, W: number, H: number): Rect | null {
+  const place = grow(planned, 0.6, W, H);
+  if (hanging) { place.h += place.y; place.y = 0; } // its cord counts
+  const beside = extras.map((e) => e.rect).filter((r) => r.w <= W * 0.3 && hits(r, place));
+  const all = [...(b.verdict !== "missing" && b.drawn ? [b.drawn] : []), ...beside];
+  if (!all.length) return null;
+  const x = Math.min(...all.map((r) => r.x)), y = Math.min(...all.map((r) => r.y));
+  // The part of the misplaced piece that covers the planned place is not reported as unplanned, so the planned height counts too.
+  const bottom = Math.max(...all.map((r) => r.y + r.h), ...(beside.length ? [planned.y + planned.h] : []));
+  return { x, y, w: Math.max(...all.map((r) => r.x + r.w)) - x, h: bottom - y };
+}
 /** The correction for a checked picture: every missing, wrong or badly sized product, drawn again from the plan. */
 export async function repairEdit(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number): Promise<LocalEdit & { keys: string[]; instances: VerifyInstance[] }> {
   const bad = v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
   const keep = await keepMask(instances, new Set(bad.map(({ b }) => `${b.key}#${b.index}`)), W, H);
-  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: b.verdict === "missing" ? null : b.drawn, hanging: inst.role === "pendant_light" })), W, H, keep);
+  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: standsThere(b, inst.rect, v.extras, inst.role === "pendant_light", W, H), hanging: inst.role === "pendant_light" })), W, H, keep);
   return { ...e, keys: [...new Set(bad.map((x) => x.b.key))], instances: bad.map((x) => x.inst) };
 }
 

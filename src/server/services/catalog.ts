@@ -8,7 +8,7 @@
  */
 import { q } from "@/server/db";
 import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
-import { packUrls } from "@/server/ai/product-refs";
+import { packKeys } from "@/server/ai/product-refs";
 
 export type CandidateVariant = {
   id: string;
@@ -115,9 +115,9 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
   const rank = tsq ? `ts_rank(p.search, to_tsquery('simple', ${add(tsq)}))` : "0";
   const perRole = input.limitPerRole ?? 6;
   const limit = add(input.limit ?? 60);
-  const refs = packUrls();
-  const REF_READY = refs.length ? `exists (select 1 from product_images i where i.product_id = p.id and i.url = any(${add(refs)}::text[]))` : "false";
-  if (refs.length && !input.anyProduct && !input.productIds?.length && process.env.RENDERABLE_ONLY !== "0") where.push(`(${REF_READY} or ${MESH_READY})`);
+  const refs = packKeys();
+  const REF_READY = refs.urls.length ? `(p.slug = any(${add(refs.slugs)}::text[]) or exists (select 1 from product_images i where i.product_id = p.id and i.url = any(${add(refs.urls)}::text[])))` : "false";
+  if (refs.urls.length && !input.anyProduct && !input.productIds?.length && process.env.RENDERABLE_ONLY !== "0") where.push(`(${REF_READY} or ${MESH_READY})`);
 
   const rows = await q<Omit<Candidate, "variants" | "score"> & { score: number; rn: number }>(
     `select * from (
@@ -130,12 +130,12 @@ export async function retrieveCandidates(input: RetrievalInput): Promise<Candida
               ${REF_READY} as ref_ready,
               -- Within a role, products the AI photo can show (clean reference) and products with a validated 3-D model
               -- come first; all others stay eligible.
-              row_number() over (partition by p.design_role order by ${REF_READY} desc, ${MESH_READY} desc, ${rank} desc, pr.min_price_minor asc) as rn
+              row_number() over (partition by p.design_role order by ${REF_READY} desc, ${MESH_READY} desc, ${rank} desc, pr.min_price_minor asc, p.slug) as rn
          from products p join organizations o on o.id = p.merchant_org_id
          -- prices in the REQUESTED currency only (never converted)
          join ${priceView()} pr on pr.product_id = p.id and pr.currency = $1
         where ${where.join(" and ")}
-     ) x where x.rn <= ${perRole} order by x.score desc, x.ref_ready desc, x.mesh_ready desc, x.min_price_minor asc limit ${limit}`,
+     ) x where x.rn <= ${perRole} order by x.score desc, x.ref_ready desc, x.mesh_ready desc, x.min_price_minor asc, x.name, x.id limit ${limit}`,
     params,
   );
   if (!rows.length) return [];

@@ -31,6 +31,7 @@
     "catalog:import:sfd-egp": "tsx scripts/import-price-list.ts catalog-data/shaheen-farouk-designs/price-list-egp.csv --currency EGP",
     "catalog:process-images": "tsx scripts/process-product-images.ts",
     "catalog:export-refs": "tsx scripts/export-catalog-refs.ts",
+    "catalog:picked-refs": "tsx scripts/catalog-picked-refs.ts",
     "catalog:reconstruct-3d": "tsx scripts/reconstruct-3d.ts",
     "zip:demo": "mkdir -p dist-zip && git archive --format=zip --prefix=DecorateAI/ -o dist-zip/DecorateAI-demo.zip HEAD",
     "ar:build": "tsx scripts/ar/build.ts",

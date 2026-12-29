@@ -59,7 +59,7 @@ export function parseSize(text: string | null | undefined): { w: number | null; 
   const t = text.replace(/,(?=\d)/g, ".").replace(/[×*]/g, "x");
   const unitOf = (rest: string) => rest.match(/^\s*(mm|cm|m|in)\b/i)?.[1];
   const wl: number[] = []; // W and L values: the longer is the visible width, the shorter the depth
-  const tagged = [...t.matchAll(/\b(Width|W|Length|L|D1|D2|Diameter|Dia|Depth|D|Ø|Height|H)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|in)?/gi)];
+  const tagged = [...t.matchAll(/\b(Width|W|Length|L|D[12](?!\d)|Diameter|Dia|Depth|D|Ø|Height|H)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m|in)?/gi)];
   for (const m of tagged) {
     const tag = m[1]!.toLowerCase();
     const v = toCm(Number(m[2]), m[3] ?? unitOf(t.slice((m.index ?? 0) + m[0].length)));

@@ -8,6 +8,7 @@
  * Sources, in order: cut-outs made by `pnpm catalog:process-images --csv` (status ready, quality ok/completed), then a
  * plain-background cut-out of the merchant photo (studio shots only). Products with neither are listed as missing —
  * nothing is invented. The pack is keyed by the merchant photo URL + variant key (product ids differ per install).
+ * Cut-outs made by `pnpm catalog:picked-refs` (photos chosen by a person, refs-picked.json) are kept as they are.
  * Products listed in catalog-data/shaheen-farouk-designs/refs-review.json (operator visual review) are left out.
  */
 import "@/config/load-env";
@@ -20,30 +21,34 @@ import { getFile } from "@/lib/storage";
 import { ASSET_PIPELINE_VERSION } from "@/server/ai/product-assets";
 import { plainBackgroundCutout } from "@/server/ai/product-refs";
 
+type Entry = { url: string; variantKey: string; file: string; quality: string; method: string; product: string; slug: string };
 const i = process.argv.indexOf("--out");
 const out = i > 0 ? process.argv[i + 1]! : join("catalog-data", "shaheen-farouk-designs", "refs");
 mkdirSync(out, { recursive: true });
-for (const f of readdirSync(out)) if (f.endsWith(".webp")) rmSync(join(out, f));
+const old = existsSync(join(out, "manifest.json")) ? (JSON.parse(readFileSync(join(out, "manifest.json"), "utf8")) as { entries: Entry[] }).entries : [];
+const picked = old.filter((e) => e.method === "picked_photo");
+for (const f of readdirSync(out)) if (f.endsWith(".webp") && !picked.some((e) => e.file === f)) rmSync(join(out, f));
 
 const reviewFile = join("catalog-data", "shaheen-farouk-designs", "refs-review.json");
 const rejected: Record<string, string> = existsSync(reviewFile) ? JSON.parse(readFileSync(reviewFile, "utf8")).rejected ?? {} : {};
-const products = await q<{ id: string; name_en: string; images: string[] | null }>(
-  `select p.id, p.name_en, array(select i.url from product_images i where i.product_id = p.id order by i.position) as images
+const products = await q<{ id: string; name_en: string; slug: string; images: string[] | null }>(
+  `select p.id, p.name_en, p.slug, array(select i.url from product_images i where i.product_id = p.id order by i.position) as images
      from products p where p.id in (select product_id from csv_price_ranges) order by p.name_en`,
 );
-const entries: { url: string; variantKey: string; file: string; quality: string; method: string; product: string }[] = [];
+const entries: Entry[] = [...picked];
 const missing: string[] = [];
 let bytes = 0;
 const webp = async (png: Buffer) => sharp(png).resize(640, 640, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toBuffer();
-const write = async (png: Buffer, url: string, variantKey: string, quality: string, method: string, product: string) => {
+const write = async (png: Buffer, url: string, variantKey: string, quality: string, method: string, p: { name_en: string; slug: string }) => {
   const file = `${createHash("sha1").update(`${url}|${variantKey}`).digest("hex").slice(0, 16)}.webp`;
   const buf = await webp(png);
   writeFileSync(join(out, file), buf);
   bytes += buf.length;
-  entries.push({ url, variantKey, file, quality, method, product });
+  entries.push({ url, variantKey, file, quality, method, product: p.name_en, slug: p.slug });
 };
 
 for (const p of products) {
+  if (picked.some((e) => e.slug === p.slug)) continue;
   if (rejected[p.name_en]) {
     missing.push(p.name_en);
     console.log(`rejected ${p.name_en}: ${rejected[p.name_en]}`);
@@ -59,7 +64,7 @@ for (const p of products) {
     const path = a.completed_path ?? a.cutout_path;
     const png = path ? await getFile(path).catch(() => null) : null;
     if (!png) continue;
-    await write(png, a.source_url, a.variant_key ?? "", a.quality_status, "segmentation", p.name_en);
+    await write(png, a.source_url, a.variant_key ?? "", a.quality_status, "segmentation", p);
     n++;
   }
   if (!n) {
@@ -68,7 +73,7 @@ for (const p of products) {
       if (!r?.ok) continue;
       const cut = await plainBackgroundCutout(Buffer.from(await r.arrayBuffer())).catch(() => null);
       if (!cut) continue;
-      await write(cut.png, url, "", "plain_background", "plain_background", p.name_en);
+      await write(cut.png, url, "", "plain_background", "plain_background", p);
       n++;
       break;
     }
