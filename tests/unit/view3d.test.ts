@@ -1,21 +1,37 @@
 import { progressText } from "@/lib/progress-text";
-import { view3dUrl } from "@/lib/view3d";
+import { model3d, models3d, view3dUrl } from "@/lib/view3d";
+import { writeUsdz } from "@/lib/usdz";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fitGlb, latheGlb, measureGlb, outlineOf, readGlb } from "@/lib/glb";
 
 const root = join(process.cwd(), "public/view3d");
-const products = JSON.parse(readFileSync(join(root, "products.json"), "utf8")) as { slug: string; name: string; role: string; url: string; model: string; sha256: string; size_cm: { w: number; d: number; h: number } }[];
+type Rec = { id: string; slug: string; sku: string | null; name: string; role: string; variant: string; variant_id: string; url: string; placement: string; ar: boolean; model: string; usdz: string; bytes: number; usdz_bytes: number; sha256: string; outline_match: number; size_correction: number[]; limits: string[]; status: string; version: number; size_cm: { w: number; d: number; h: number } };
+const products = JSON.parse(readFileSync(join(root, "products.json"), "utf8")) as Rec[];
 
 describe("3-D / AR models", () => {
-  it("covers a side table, a coffee table and a planter from the approved store", () => {
-    expect(products.map((p) => p.role).sort()).toEqual(["coffee_table", "planter", "side_table"]);
+  it("covers at least ten real products of several kinds from the approved store", () => {
+    expect(new Set(products.map((p) => p.slug)).size).toBeGreaterThanOrEqual(10);
+    expect(new Set(products.map((p) => p.role)).size).toBeGreaterThanOrEqual(5);
+    expect(new Set(products.map((p) => p.id)).size).toBe(products.length);
     for (const p of products) expect(p.url).toMatch(/^https:\/\/shaheenfaroukdesigns\.com\/shop\//);
   });
-  it.each(products)("$name has its catalog size in metres and stands on the floor", (p) => {
+  it("keeps to the approval limits and never offers AR for a ceiling piece", () => {
+    for (const p of products) {
+      expect(p.status).toBe("approved");
+      expect(p.outline_match).toBeGreaterThanOrEqual(0.93);
+      for (const c of p.size_correction) expect(Math.abs(c - 1)).toBeLessThanOrEqual(0.12);
+      expect(p.ar).toBe(p.placement !== "ceiling");
+      expect(p.limits).toContain(p.placement === "wall" ? "wall_depth" : "back"); // what one photo cannot show is always said
+    }
+  });
+  it("ships no model file without a record, and no record without its files", () => {
+    expect(readdirSync(join(root, "models")).sort()).toEqual(products.flatMap((p) => [p.model, p.usdz]).map((f) => f.split("/")[1]!).sort());
+  });
+  it.each(products)("$id has its catalog size in metres and stands on the floor", (p) => {
     const file = readFileSync(join(root, p.model)), b = measureGlb(readGlb(file));
     expect(createHash("sha256").update(file).digest("hex")).toBe(p.sha256);
     [p.size_cm.w, p.size_cm.h, p.size_cm.d].forEach((cm, i) => expect(b.size[i]! * 100).toBeCloseTo(cm, 1));
@@ -24,12 +40,32 @@ describe("3-D / AR models", () => {
     expect(b.triangles).toBeLessThan(100_000);
     expect(file.length).toBeLessThan(5_000_000);
   });
+  it.each(products)("$id: the iPhone file is a readable USDZ package", (p) => {
+    const z = readFileSync(join(root, p.usdz));
+    expect(z.length).toBe(p.usdz_bytes);
+    // Apple's rules: a zip without compression whose files start at multiples of 64 bytes, the scene first.
+    let at = 0, n = 0;
+    while (z.readUInt32LE(at) === 0x04034b50) {
+      const size = z.readUInt32LE(at + 18), name = z.readUInt16LE(at + 26), extra = z.readUInt16LE(at + 28), data = at + 30 + name + extra;
+      expect(z.readUInt16LE(at + 8)).toBe(0);
+      expect(data % 64).toBe(0);
+      if (n++ === 0) {
+        const scene = z.subarray(data, data + size).toString("latin1");
+        expect(scene.slice(0, 5)).toBe("#usda");
+        expect(scene).toContain("metersPerUnit = 1");
+        expect(/planeAnchoring:alignment = "horizontal"/.test(scene)).toBe(p.placement !== "wall");
+      }
+      at = data + size;
+    }
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
   it("resizes and re-centres a model, and reads its outline back", () => {
     const glb = readGlb(latheGlb({ name: "x", profile: [[0.2, 0], [0.4, 0.3], [0.45, 0.4]], texture: Buffer.from([1, 2, 3]), textureMetres: 0.5, roughness: 1 }));
     const fit = readGlb(fitGlb(glb, [0.6, 0.5, 0.6]));
     expect(measureGlb(fit).size.map((x) => Math.round(x * 1000))).toEqual([600, 500, 600]);
     const o = outlineOf(fit, 4);
     expect(o[0]![0]).toBeLessThan(o[o.length - 1]![0]);
+    expect(writeUsdz(fit, { placement: "floor", note: "test" }).readUInt32LE(0)).toBe(0x04034b50);
     expect(() => readGlb(Buffer.from("not a model at all, really not"))).toThrow(/GLB/);
   });
 });
@@ -41,6 +77,11 @@ describe("link from a design", () => {
     expect(view3dUrl(url, "en", "Size: W 60cm H 40cm")).toBeNull();
     expect(view3dUrl("https://shaheenfaroukdesigns.com/shop/caldera-coffee-table/", "en")).toBeNull();
     expect(view3dUrl(null, "en")).toBeNull();
+  });
+  it("finds the right one of several sizes", () => {
+    const bolya = "https://shaheenfaroukdesigns.com/shop/bolya-planter-pot/", all = models3d(bolya);
+    expect(all.length).toBe(3);
+    for (const m of all) expect(model3d(bolya, m.variant)?.id).toBe(m.id);
   });
 });
 

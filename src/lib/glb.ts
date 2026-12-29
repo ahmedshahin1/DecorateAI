@@ -34,11 +34,22 @@ const boundsOf = (p: Float32Array, triangles: number): Bounds => {
 /** Real bounds from the points themselves (not from the numbers written in the file header). */
 export const measureGlb = (g: Glb) => boundsOf(floats(g, g.json.meshes[0]!.primitives[0]!.attributes.POSITION!), indices(g).length / 3);
 
+/** Everything a one-mesh file holds: points, normals, texture places, triangles, picture and material. */
+export function partsOf(g: Glb) {
+  const prim = g.json.meshes[0]!.primitives[0]! as { attributes: Record<string, number>; indices: number; material?: number }, a = prim.attributes;
+  if (a.NORMAL === undefined || a.TEXCOORD_0 === undefined) throw new Error("the model has no normals or no texture places");
+  const j = g.json as unknown as { materials: { pbrMetallicRoughness?: { baseColorTexture?: { index: number }; metallicFactor?: number; roughnessFactor?: number } }[]; textures: { source: number; sampler?: number }[]; samplers?: { wrapS?: number }[]; images: { bufferView: number; mimeType: string }[]; bufferViews: View[] };
+  const mat = j.materials[prim.material ?? 0]!.pbrMetallicRoughness ?? {}, t = j.textures[mat.baseColorTexture?.index ?? 0]!, im = j.images[t.source]!, v = j.bufferViews[im.bufferView]!, at = v.byteOffset ?? 0;
+  const positions = floats(g, a.POSITION!), idx = indices(g);
+  return { positions, normals: floats(g, a.NORMAL), uvs: floats(g, a.TEXCOORD_0), indices: idx, bounds: boundsOf(positions, idx.length / 3), image: g.bin.subarray(at, at + v.byteLength), mime: im.mimeType, roughness: mat.roughnessFactor ?? 1, metallic: mat.metallicFactor ?? 1, repeat: (j.samplers?.[t.sampler ?? 0]?.wrapS ?? 10497) !== 33071 };
+}
+
 /** The same model at exactly `size` metres (width x, height y, depth z), base on y = 0, centred, with smooth normals. */
-export function fitGlb(g: Glb, size: [number, number, number]): Buffer {
+export function fitGlb(g: Glb, size: [number, number, number], o: { /** the file already has exact normals */ keepNormals?: boolean; /** the back (not the middle) lies on z = 0, for pieces on a wall */ back?: boolean } = {}): Buffer {
   const prim = g.json.meshes[0]!.primitives[0]!, p = floats(g, prim.attributes.POSITION!), idx = indices(g), b = boundsOf(p, idx.length / 3);
-  const f = size.map((s, c) => s / b.size[c]!), off = [(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2];
+  const f = size.map((s, c) => s / b.size[c]!), off = [(b.min[0] + b.max[0]) / 2, b.min[1], o.back ? b.min[2] : (b.min[2] + b.max[2]) / 2];
   for (let i = 0; i < p.length; i++) p[i] = (p[i]! - off[i % 3]!) * f[i % 3]!;
+  if (o.keepNormals) return replaceGlb(g, p);
   // Normals: average of the faces around each point; points at the same place (texture seams) share one normal.
   const weld = new Map<string, number>(), id = new Uint32Array(p.length / 3);
   for (let i = 0; i < id.length; i++) { const k = `${Math.round(p[i * 3]! * 2e4)},${Math.round(p[i * 3 + 1]! * 2e4)},${Math.round(p[i * 3 + 2]! * 2e4)}`; if (!weld.has(k)) weld.set(k, weld.size); id[i] = weld.get(k)!; }
@@ -51,16 +62,24 @@ export function fitGlb(g: Glb, size: [number, number, number]): Buffer {
   }
   const normals = new Float32Array(p.length);
   for (let i = 0; i < id.length; i++) { const at = id[i]! * 3, l = Math.hypot(sum[at]!, sum[at + 1]!, sum[at + 2]!) || 1; for (let k = 0; k < 3; k++) normals[i * 3 + k] = l === 1 && !sum[at] && !sum[at + 1] && !sum[at + 2] ? +(k === 1) : sum[at + k]! / l; }
+  return replaceGlb(g, p, normals);
+}
+/** The file with other points (and normals). */
+function replaceGlb(g: Glb, p: Float32Array, normals?: Float32Array<ArrayBuffer>): Buffer {
+  const prim = g.json.meshes[0]!.primitives[0]!;
   const json = JSON.parse(JSON.stringify(g.json)) as Gltf, pos = json.accessors[prim.attributes.POSITION!]!, view = json.bufferViews[pos.bufferView]!;
   const pad = (b2: Buffer, fill: number) => Buffer.concat([b2, Buffer.alloc((4 - (b2.length % 4)) % 4, fill)]);
   const bin = pad(Buffer.from(g.bin), 0);
   Buffer.from(p.buffer).copy(bin, (view.byteOffset ?? 0) + (pos.byteOffset ?? 0));
   const nb = boundsOf(p, 0);
   pos.min = nb.min.map(Math.fround); pos.max = nb.max.map(Math.fround);
-  json.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: normals.byteLength });
-  json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5126, count: pos.count, type: "VEC3" });
-  json.meshes[0]!.primitives[0]!.attributes.NORMAL = json.accessors.length - 1;
-  const body = Buffer.concat([bin, Buffer.from(normals.buffer)]);
+  let body = bin;
+  if (normals) {
+    json.bufferViews.push({ buffer: 0, byteOffset: bin.length, byteLength: normals.byteLength });
+    json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5126, count: pos.count, type: "VEC3" });
+    json.meshes[0]!.primitives[0]!.attributes.NORMAL = json.accessors.length - 1;
+    body = Buffer.concat([bin, Buffer.from(normals.buffer)]);
+  }
   json.buffers = [{ byteLength: body.length }];
   const text = pad(Buffer.from(JSON.stringify(json)), 0x20);
   const head = Buffer.alloc(20), mid = Buffer.alloc(8);
@@ -90,6 +109,11 @@ export function latheGlb(o: { name: string; profile: [number, number][]; texture
     for (let s = 0; s <= seg; s++) { const t = (s / seg) * 2 * Math.PI, x = r * Math.cos(t), z = r * Math.sin(t); pos.push(x, y, z); nor.push(0, up, 0); uv.push(x / T, z / T); }
     for (let s = 0; s < seg; s++) idx.push(c0, up > 0 ? c0 + s + 2 : c0 + s + 1, up > 0 ? c0 + s + 1 : c0 + s + 2);
   }
+  return writeGlb({ name: o.name, pos, nor, uv, idx, texture: o.texture, roughness: o.roughness });
+}
+/** One textured mesh in metres → GLB 2.0. `repeat` = the surface picture repeats (false for a picture that holds several areas). */
+export function writeGlb(o: { name: string; pos: number[]; nor: number[]; uv: number[]; idx: number[]; texture: Buffer; roughness: number; repeat?: boolean }): Buffer {
+  const { pos, nor, uv, idx } = o, wrap = o.repeat === false ? 33071 : 10497;
   const pad = (b: Buffer, fill = 0) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
   const parts = [Buffer.from(new Uint32Array(idx).buffer), Buffer.from(new Float32Array(pos).buffer), Buffer.from(new Float32Array(nor).buffer), Buffer.from(new Float32Array(uv).buffer), o.texture];
   let at = 0;
@@ -99,7 +123,7 @@ export function latheGlb(o: { name: string; profile: [number, number][]; texture
     asset: { version: "2.0", generator: "Decorate AI" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: o.name, mesh: 0 }],
     meshes: [{ name: o.name, primitives: [{ attributes: { POSITION: 1, NORMAL: 2, TEXCOORD_0: 3 }, indices: 0, mode: 4, material: 0 }] }],
     accessors: [{ bufferView: 0, componentType: 5125, count: idx.length, type: "SCALAR" }, { bufferView: 1, componentType: 5126, count, type: "VEC3", min: b.min.map(Math.fround), max: b.max.map(Math.fround) }, { bufferView: 2, componentType: 5126, count, type: "VEC3" }, { bufferView: 3, componentType: 5126, count, type: "VEC2" }],
-    bufferViews, buffers: [{ byteLength: at }], images: [{ bufferView: 4, mimeType: "image/jpeg" }], samplers: [{ wrapS: 10497, wrapT: 10497, magFilter: 9729, minFilter: 9987 }], textures: [{ source: 0, sampler: 0 }],
+    bufferViews, buffers: [{ byteLength: at }], images: [{ bufferView: 4, mimeType: "image/jpeg" }], samplers: [{ wrapS: wrap, wrapT: wrap, magFilter: 9729, minFilter: 9987 }], textures: [{ source: 0, sampler: 0 }],
     materials: [{ name: o.name, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: o.roughness } }],
   };
   const text = pad(Buffer.from(JSON.stringify(json)), 0x20), body = Buffer.concat(parts.map((x) => pad(x)));

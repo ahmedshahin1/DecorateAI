@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- merchant images are hot-linked as published */
 import Link from "next/link";
-import { view3dUrl } from "@/lib/view3d";
+import { models3d, view3dSlugs } from "@/lib/view3d";
 import { DEFAULT_MARKET } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
 import { catalogCurrencies, catalogStrict, priceView } from "@/server/services/catalog";
@@ -10,7 +10,7 @@ import { localeFrom } from "@/server/page-helpers";
 import { roleName, wordName } from "@/lib/shown-text";
 import { getSetting } from "@/server/services/app-settings";
 
-export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string; material?: string; color?: string; min?: string; max?: string }> }) {
+export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string; material?: string; color?: string; min?: string; max?: string; ar?: string }> }) {
   const locale = await localeFrom(params);
   const t = dict(locale).catalog;
   const sp = await searchParams;
@@ -31,6 +31,11 @@ export default async function Catalog({ params, searchParams }: { params: Promis
   const cur = currencies.includes((sp.cur ?? "").toUpperCase()) ? sp.cur!.toUpperCase() : currencies[0] ?? "USD";
   const where = ["p.moderation_status='approved'", "p.is_demo=false", "pr.min_price_minor > 0"];
   const args: unknown[] = [cur];
+  const only3d = sp.ar === "1";
+  if (only3d) {
+    args.push(view3dSlugs);
+    where.push(`p.slug = any($${args.length}::text[])`);
+  }
   if (text) {
     args.push(text, `%${text.replace(/[%_]/g, "")}%`);
     where.push(`(p.search @@ plainto_tsquery('simple', $${args.length - 1}) or p.name_en ilike $${args.length})`);
@@ -67,7 +72,7 @@ export default async function Catalog({ params, searchParams }: { params: Promis
   const total = Number((rows[0] as unknown as { total?: number })?.total ?? 0);
   // First launch of the desktop app imports the catalog in the background: say so and refresh.
   const importing = (await getSetting<{ state?: string } | null>("catalog_import", null))?.state === "running";
-  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...(material ? { material } : {}), ...(color ? { color } : {}), ...(sp.min ? { min: sp.min } : {}), ...(sp.max ? { max: sp.max } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
+  const qs = (o: Record<string, string | number>) => `?${new URLSearchParams({ ...(text ? { q: text } : {}), ...(role ? { role } : {}), ...(material ? { material } : {}), ...(color ? { color } : {}), ...(sp.min ? { min: sp.min } : {}), ...(sp.max ? { max: sp.max } : {}), ...(only3d ? { ar: "1" } : {}), cur, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) })}`;
 
   const ar = locale === "ar";
   return (
@@ -102,19 +107,22 @@ export default async function Catalog({ params, searchParams }: { params: Promis
           <select className="input w-24" name="cur" defaultValue={cur} aria-label={ar ? "العملة" : "Currency"}>
             {currencies.map((c) => <option key={c}>{c}</option>)}
           </select>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="ar" value="1" defaultChecked={only3d} /> {t.only3d}</label>
           <button className="btn btn-primary">{t.search}</button>
         </form>
       </div>
       <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
         {rows.map((p) => (
           <li key={p.id} className="panel overflow-hidden">
-            {p.image && <img src={p.image} alt={p.name_en} className="aspect-square w-full object-cover" loading="lazy" />}
-            <div className="p-3 text-sm">
-              <div className="truncate font-medium">{p.name_en}</div>
+            <Link href={`/${locale}/catalog/${p.id}?cur=${cur}`} data-testid="product-link">
+              {p.image && <img src={p.image} alt={p.name_en} className="aspect-square w-full object-cover" loading="lazy" />}
+              <span className="block truncate px-3 pt-3 text-sm font-medium">{p.name_en}</span>
+            </Link>
+            <div className="p-3 pt-0 text-sm">
               <div className="text-muted">{t.from} {formatMoney(p.min_price_minor, p.currency, locale)}{p.variants > 1 ? ` · ${p.variants} ${t.variants}` : ""}</div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted">
                 <span className="truncate">{p.merchant}</span>
-                {view3dUrl(p.official_url, locale) && <a className="underline" href={view3dUrl(p.official_url, locale)!} target="_blank" rel="noopener" data-testid="view-3d">{t.view3d}</a>}
+                {models3d(p.official_url).length > 0 && <Link className="rounded bg-sage/15 px-1.5 py-0.5 text-sage" href={`/${locale}/catalog/${p.id}?cur=${cur}`} data-testid="view-3d">{t.in3d}</Link>}
                 {p.official_url && <a className="underline" href={`/api/out/${p.id}`} target="_blank" rel="noopener noreferrer">↗</a>}
               </div>
             </div>

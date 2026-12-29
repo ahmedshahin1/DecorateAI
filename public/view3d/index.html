@@ -2,31 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Decorate AI — 3D</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="view3d.css">
-<script type="module" src="vendor/model-viewer-4.4.0.min.js"></script>
+<link rel="stylesheet" href="viewer.css">
 <script type="module" src="view3d.js"></script>
 </head>
 <body>
 <header><strong id="brand">Decorate AI</strong><a id="lang" href="#"></a></header>
 <main>
   <nav id="tabs" role="tablist"></nav>
-  <!-- ar-scale="fixed": the piece always has its real size; visitors can move and turn it but not resize it. -->
-  <model-viewer id="viewer" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor" camera-controls touch-action="pan-y" shadow-intensity="1" shadow-softness="0.8" exposure="1" environment-image="neutral" tone-mapping="neutral" camera-orbit="25deg 74deg auto" min-camera-orbit="auto auto auto" interaction-prompt="none">
-    <!-- model-viewer shows this button only on devices that can really start AR. -->
-    <button slot="ar-button" id="ar" class="primary"></button>
-    <div slot="progress-bar" id="bar"></div>
-  </model-viewer>
-  <section id="info">
-    <h1 id="name"></h1>
-    <p id="size"></p>
-    <p id="status" role="status"></p>
-    <p id="how"></p>
-    <p id="note" class="muted"></p>
-    <a id="shop" class="secondary" target="_blank" rel="noopener"></a>
-  </section>
+  <h1 id="name"></h1>
+  <div id="stage"></div>
+  <a id="shop" class="secondary" target="_blank" rel="noopener"></a>
 </main>
 </body>
 </html>

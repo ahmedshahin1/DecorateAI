@@ -1,68 +1,571 @@
 [
  {
+  "id": "nero-side-table",
   "slug": "nero-side-table",
   "sku": "TB410019",
   "name": "Nero Side Table",
+  "name_ar": null,
   "role": "side_table",
+  "variant": "Size: W 38cm H 40cm",
+  "variant_id": "38858",
+  "url": "https://shaheenfaroukdesigns.com/shop/nero-side-table/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/tb4100020.jpg"
+  ],
   "size_cm": {
    "w": 38,
    "d": 38,
    "h": 40
   },
-  "variant": "Size: W 38cm H 40cm",
-  "url": "https://shaheenfaroukdesigns.com/shop/nero-side-table/",
+  "depth_from": "round shape",
+  "placement": "floor",
+  "ar": true,
   "model": "models/nero-side-table.glb",
+  "usdz": "models/nero-side-table.usdz",
   "bytes": 1211932,
+  "usdz_bytes": 2656152,
+  "triangles": 38400,
   "sha256": "942b970f8b9f4c5a8ddcac4bb0616ca23209a681104a7aad91951338f544c406",
+  "method": "mesh",
   "outline_match": 0.964,
   "size_correction": [
    1.01,
    1,
    1.01
-  ]
+  ],
+  "limits": [
+   "back"
+  ],
+  "status": "approved",
+  "version": 1
  },
  {
+  "id": "pilon-coffee-table",
   "slug": "pilon-coffee-table",
   "sku": "TB410065",
   "name": "Pilon Coffee Table",
+  "name_ar": null,
   "role": "coffee_table",
+  "variant": "Size: D 90cm H 45cm",
+  "variant_id": "43555",
+  "url": "https://shaheenfaroukdesigns.com/shop/pilon-coffee-table/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/TB410065.jpg"
+  ],
   "size_cm": {
    "w": 90,
    "d": 90,
    "h": 45
   },
-  "variant": "Size: D 90cm H 45cm",
-  "url": "https://shaheenfaroukdesigns.com/shop/pilon-coffee-table/",
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
   "model": "models/pilon-coffee-table.glb",
+  "usdz": "models/pilon-coffee-table.usdz",
   "bytes": 399984,
+  "usdz_bytes": 728497,
+  "triangles": 9408,
   "sha256": "50ebbe7b3c894dd93f494b3dddc4f0e576c49240aabdf6ba8ee2fe726934e8b0",
+  "method": "mesh",
   "outline_match": 0.962,
   "size_correction": [
    0.997,
    1,
    0.997
-  ]
+  ],
+  "limits": [
+   "back",
+   "tiles"
+  ],
+  "status": "approved",
+  "version": 1
  },
  {
+  "id": "capri-botanical-pot",
   "slug": "capri-botanical-pot",
   "sku": null,
   "name": "Capri Botanical Pot",
+  "name_ar": null,
   "role": "planter",
+  "variant": "Size: D 40cm H 60cm",
+  "variant_id": "45902",
+  "url": "https://shaheenfaroukdesigns.com/shop/capri-botanical-pot/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/09/Capri-Botanical-Pot-4.png"
+  ],
   "size_cm": {
    "w": 40,
    "d": 40,
    "h": 60
   },
-  "variant": "Size: D 40cm H 60cm",
-  "url": "https://shaheenfaroukdesigns.com/shop/capri-botanical-pot/",
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
   "model": "models/capri-botanical-pot.glb",
+  "usdz": "models/capri-botanical-pot.usdz",
   "bytes": 1397416,
+  "usdz_bytes": 3037220,
+  "triangles": 43008,
   "sha256": "7369aaf1b90c61451ce94a777404fbcd7294bd48ec7ebf1784e49a35707580f7",
+  "method": "mesh",
   "outline_match": 0.984,
   "size_correction": [
    0.934,
    1,
    0.934
-  ]
+  ],
+  "limits": [
+   "back"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "tiba-side-table",
+  "slug": "tiba-side-table",
+  "sku": "TB410007",
+  "name": "Tiba Side Table",
+  "name_ar": null,
+  "role": "side_table",
+  "variant": "Size: D 38cm H 70cm",
+  "variant_id": "38841",
+  "url": "https://shaheenfaroukdesigns.com/shop/tiba-side-table/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Tiba-Side-Table.jpeg"
+  ],
+  "size_cm": {
+   "w": 38,
+   "d": 38,
+   "h": 70
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/tiba-side-table.glb",
+  "usdz": "models/tiba-side-table.usdz",
+  "bytes": 435224,
+  "usdz_bytes": 609513,
+  "triangles": 4640,
+  "sha256": "1de2de8c2d8fbefa1637f141f70c3d358cbbd9d91579fa784407a0be322b7e24",
+  "method": "outline",
+  "outline_match": 0.955,
+  "size_correction": [
+   1,
+   0.925,
+   1
+  ],
+  "limits": [
+   "back"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "atlas-coffee-table",
+  "slug": "atlas-coffee-table",
+  "sku": "TB410054",
+  "name": "Atlas Coffee Table",
+  "name_ar": null,
+  "role": "coffee_table",
+  "variant": "Size: D 110cm H 45cm",
+  "variant_id": "43554",
+  "url": "https://shaheenfaroukdesigns.com/shop/atlas-coffee-table/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/wmremove-transformed.jpeg"
+  ],
+  "size_cm": {
+   "w": 110,
+   "d": 110,
+   "h": 45
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/atlas-coffee-table.glb",
+  "usdz": "models/atlas-coffee-table.usdz",
+  "bytes": 483620,
+  "usdz_bytes": 775664,
+  "triangles": 8160,
+  "sha256": "4ec020f252fbdb7d3529148cbd646ab132af1be2ccb6a7d39154cefcf343c8f8",
+  "method": "outline",
+  "outline_match": 0.944,
+  "size_correction": [
+   1,
+   1.043,
+   1
+  ],
+  "limits": [
+   "back",
+   "balls"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "nova-lamp-2",
+  "slug": "nova-lamp-2",
+  "sku": "710006",
+  "name": "Nova Lamp",
+  "name_ar": null,
+  "role": "table_lamp",
+  "variant": "Size: D 33cm H 55cm",
+  "variant_id": "43525",
+  "url": "https://shaheenfaroukdesigns.com/shop/nova-lamp-2/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Nova-Lamp-3.png"
+  ],
+  "size_cm": {
+   "w": 33,
+   "d": 33,
+   "h": 55
+  },
+  "depth_from": "catalog",
+  "placement": "table",
+  "ar": true,
+  "model": "models/nova-lamp-2.glb",
+  "usdz": "models/nova-lamp-2.usdz",
+  "bytes": 361736,
+  "usdz_bytes": 610119,
+  "triangles": 5920,
+  "sha256": "99e44adb268ca3b7fe3663e400e99dda4467eb63a2d8e75f93a57eff368c4fe0",
+  "method": "outline",
+  "outline_match": 0.978,
+  "size_correction": [
+   1,
+   1.014,
+   1
+  ],
+  "limits": [
+   "back",
+   "shade_light"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "terrazo-wall-light",
+  "slug": "terrazo-wall-light",
+  "sku": "510006",
+  "name": "Terrazo Wall Light",
+  "name_ar": null,
+  "role": "wall_light",
+  "variant": "Size: W 20cm X H 30cm",
+  "variant_id": "43534",
+  "url": "https://shaheenfaroukdesigns.com/shop/terrazo-wall-light/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/Terrazo-Wall-Light.png"
+  ],
+  "size_cm": {
+   "w": 20,
+   "d": 10,
+   "h": 30
+  },
+  "depth_from": "estimate",
+  "placement": "wall",
+  "ar": true,
+  "model": "models/terrazo-wall-light.glb",
+  "usdz": "models/terrazo-wall-light.usdz",
+  "bytes": 374680,
+  "usdz_bytes": 492820,
+  "triangles": 3200,
+  "sha256": "c2a712e4d94fd29d4d066470e55e0d2dfa82619da61f9cef210c4504a8d30e42",
+  "method": "outline",
+  "outline_match": 0.988,
+  "size_correction": [
+   1,
+   1.012,
+   1
+  ],
+  "limits": [
+   "wall_depth"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "fresco-planter-pot",
+  "slug": "fresco-planter-pot",
+  "sku": null,
+  "name": "Fresco Planter Pot",
+  "name_ar": null,
+  "role": "planter",
+  "variant": "Size: H 80cm D 45cm",
+  "variant_id": "45412",
+  "url": "https://shaheenfaroukdesigns.com/shop/fresco-planter-pot/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/08/Fresco-Planter-Pot-3.jpeg"
+  ],
+  "size_cm": {
+   "w": 45,
+   "d": 45,
+   "h": 80
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/fresco-planter-pot.glb",
+  "usdz": "models/fresco-planter-pot.usdz",
+  "bytes": 619468,
+  "usdz_bytes": 847953,
+  "triangles": 5920,
+  "sha256": "5baf495353e2cdb22b0f5ef9a962e4632f2be98a3c66aa7c3da31a99bbe40dfd",
+  "method": "outline",
+  "outline_match": 0.993,
+  "size_correction": [
+   1,
+   1.021,
+   1
+  ],
+  "limits": [
+   "back",
+   "inside"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "bolya-planter-pot-11505",
+  "slug": "bolya-planter-pot",
+  "sku": "P1365",
+  "name": "Bolya Planter Pot",
+  "name_ar": null,
+  "role": "planter",
+  "variant": "Size: H 50cm D40cm",
+  "variant_id": "11505",
+  "url": "https://shaheenfaroukdesigns.com/shop/bolya-planter-pot/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/147-copy-scaled.jpg"
+  ],
+  "size_cm": {
+   "w": 40,
+   "d": 40,
+   "h": 50
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/bolya-planter-pot-11505.glb",
+  "usdz": "models/bolya-planter-pot-11505.usdz",
+  "bytes": 793656,
+  "usdz_bytes": 1079152,
+  "triangles": 7840,
+  "sha256": "8f3e313488a687f4ce98f8b5f6a0c68d47c94b8ae133455febc8b5a2b374e6cb",
+  "method": "outline",
+  "outline_match": 0.968,
+  "size_correction": [
+   1,
+   1.058,
+   1
+  ],
+  "limits": [
+   "back",
+   "inside"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "bolya-planter-pot-11572",
+  "slug": "bolya-planter-pot",
+  "sku": "P1365",
+  "name": "Bolya Planter Pot",
+  "name_ar": null,
+  "role": "planter",
+  "variant": "Size: H 70cm D 60cm",
+  "variant_id": "11572",
+  "url": "https://shaheenfaroukdesigns.com/shop/bolya-planter-pot/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/147-copy-scaled.jpg"
+  ],
+  "size_cm": {
+   "w": 60,
+   "d": 60,
+   "h": 70
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/bolya-planter-pot-11572.glb",
+  "usdz": "models/bolya-planter-pot-11572.usdz",
+  "bytes": 773900,
+  "usdz_bytes": 1041878,
+  "triangles": 7360,
+  "sha256": "a4530363b4f4ae1a03cff2ed62cec02948f094ab36b2b89dba13e17dfc29d98d",
+  "method": "outline",
+  "outline_match": 0.976,
+  "size_correction": [
+   1,
+   0.987,
+   1
+  ],
+  "limits": [
+   "back",
+   "inside"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "bolya-planter-pot-11506",
+  "slug": "bolya-planter-pot",
+  "sku": "P1365",
+  "name": "Bolya Planter Pot",
+  "name_ar": null,
+  "role": "planter",
+  "variant": "Size: H 93cm D77cm",
+  "variant_id": "11506",
+  "url": "https://shaheenfaroukdesigns.com/shop/bolya-planter-pot/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/147-copy-scaled.jpg"
+  ],
+  "size_cm": {
+   "w": 77,
+   "d": 77,
+   "h": 93
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/bolya-planter-pot-11506.glb",
+  "usdz": "models/bolya-planter-pot-11506.usdz",
+  "bytes": 760940,
+  "usdz_bytes": 1018930,
+  "triangles": 7040,
+  "sha256": "5b12719772d170732ee3f381085db590e782f92806ca7f7e6e8b0a3fbcd632a4",
+  "method": "outline",
+  "outline_match": 0.976,
+  "size_correction": [
+   1,
+   1.022,
+   1
+  ],
+  "limits": [
+   "back",
+   "inside"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "ribora-sink",
+  "slug": "ribora-sink",
+  "sku": "S112",
+  "name": "Ribora Sink",
+  "name_ar": null,
+  "role": "sink",
+  "variant": "Size: D 55cm × H 83cm",
+  "variant_id": "43546",
+  "url": "https://shaheenfaroukdesigns.com/shop/ribora-sink/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2026/04/Ribora-Sink-2.png"
+  ],
+  "size_cm": {
+   "w": 55,
+   "d": 55,
+   "h": 83
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/ribora-sink.glb",
+  "usdz": "models/ribora-sink.usdz",
+  "bytes": 767892,
+  "usdz_bytes": 1115055,
+  "triangles": 9120,
+  "sha256": "69205042f3ddd9278f85e6790928dc9505f8b50b1acc9832fd265a12f6176d5a",
+  "method": "outline",
+  "outline_match": 0.949,
+  "size_correction": [
+   1,
+   1.06,
+   1
+  ],
+  "limits": [
+   "back",
+   "inside"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "conno-planter-pot",
+  "slug": "conno-planter-pot",
+  "sku": "P1322",
+  "name": "Conno Planter Pot",
+  "name_ar": null,
+  "role": "planter",
+  "variant": "Size: D 70cm H 60cm",
+  "variant_id": "43387",
+  "url": "https://shaheenfaroukdesigns.com/shop/conno-planter-pot/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P1322.jpg"
+  ],
+  "size_cm": {
+   "w": 70,
+   "d": 70,
+   "h": 60
+  },
+  "depth_from": "catalog",
+  "placement": "floor",
+  "ar": true,
+  "model": "models/conno-planter-pot.glb",
+  "usdz": "models/conno-planter-pot.usdz",
+  "bytes": 167276,
+  "usdz_bytes": 232283,
+  "triangles": 1760,
+  "sha256": "3012578d0b9ecd1c718c8d749fb9412b6eca4402b188905cdd2a275b8ac6a8aa",
+  "method": "outline",
+  "outline_match": 0.943,
+  "size_correction": [
+   1,
+   1.102,
+   1
+  ],
+  "limits": [
+   "back",
+   "inside"
+  ],
+  "status": "approved",
+  "version": 1
+ },
+ {
+  "id": "sandtone-trio-pendant",
+  "slug": "sandtone-trio-pendant",
+  "sku": "P410027",
+  "name": "Trio Pendant",
+  "name_ar": null,
+  "role": "pendant_light",
+  "variant": "Size: H30cm X D18cm",
+  "variant_id": "43463",
+  "url": "https://shaheenfaroukdesigns.com/shop/sandtone-trio-pendant/",
+  "photos": [
+   "https://shaheenfaroukdesigns.com/wp-content/uploads/2025/10/P410027.jpg"
+  ],
+  "size_cm": {
+   "w": 18,
+   "d": 18,
+   "h": 30
+  },
+  "depth_from": "catalog",
+  "placement": "ceiling",
+  "ar": false,
+  "model": "models/sandtone-trio-pendant.glb",
+  "usdz": "models/sandtone-trio-pendant.usdz",
+  "bytes": 201236,
+  "usdz_bytes": 378507,
+  "triangles": 4800,
+  "sha256": "b743e42e04f4c1ad6168f480c93d3af02e57658bb8ea124f36454d2977ae83e3",
+  "method": "outline",
+  "outline_match": 0.983,
+  "size_correction": [
+   1,
+   0.984,
+   1
+  ],
+  "limits": [
+   "back"
+  ],
+  "status": "approved",
+  "version": 1
  }
 ]

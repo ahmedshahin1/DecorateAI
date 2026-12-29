@@ -1,0 +1,15 @@
+.v3d { --v-line: #ddd6ca; --v-ink: #26221c; --v-muted: #6d655a; --v-accent: #7a4b2e; display: grid; gap: 8px; color: var(--v-ink); }
+.v3d model-viewer { width: 100%; height: min(62vh, 560px); background: #fff; border: 1px solid var(--v-line); border-radius: 12px; --poster-color: transparent; }
+.v3d-ar { position: absolute; inset-inline: 16px; bottom: 16px; font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 14px 20px; background: var(--v-accent); color: #fff; cursor: pointer; }
+.v3d-bar { position: absolute; top: 0; inset-inline-start: 0; height: 3px; width: 0; background: var(--v-accent); transition: width 0.2s; }
+.v3d-bar.done { opacity: 0; }
+.v3d p { margin: 0; }
+.v3d-size { font-weight: 600; }
+.v3d-note, .v3d-how { color: var(--v-muted); font-size: 0.9rem; }
+.v3d-status:empty, .v3d-sizes:empty { display: none; }
+.v3d-sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+.v3d-sizes button { font: inherit; border: 1px solid var(--v-line); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.v3d-sizes button[aria-pressed="true"] { background: var(--v-ink); color: #fff; border-color: var(--v-ink); }
+.v3d-qr { display: flex; align-items: center; gap: 16px; border: 1px solid var(--v-line); border-radius: 12px; padding: 12px; background: #fff; }
+.v3d-qr[hidden] { display: none; }
+.v3d-code { flex: 0 0 132px; } .v3d-code svg { width: 132px; height: 132px; display: block; }

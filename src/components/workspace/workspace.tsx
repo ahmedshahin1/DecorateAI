@@ -686,6 +686,11 @@ function AlternativesDialog({ t, locale, money, currency, title, initial, search
                     {p.variants.map((v) => <option key={v.id} value={v.id}>{v.label} — {money(v.price_minor)}</option>)}
                   </select>
                 )}
+                {(() => {
+                  // The size that would be added, never another one.
+                  const size = p.variants.find((v) => v.id === variantSel[p.id]) ?? (p.variants.length === 1 ? p.variants[0] : null), link = p.variants.length && !size ? null : view3dUrl(p.official_url, locale, size?.label);
+                  return link && <a className="mt-1 inline-block text-xs underline" href={link} target="_blank" rel="noopener" data-testid="alt-view-3d">{t.view3d}</a>;
+                })()}
               </div>
               <button className="btn btn-primary btn-sm self-center" onClick={() => onPick(p, variantSel[p.id] ?? null)} data-testid="pick-alternative">{t.select}</button>
             </li>

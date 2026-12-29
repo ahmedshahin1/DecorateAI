@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
     // Merchant product photos are hot-linked from the official store.
     remotePatterns: [{ protocol: "https", hostname: "shaheenfaroukdesigns.com" }],
   },
+  // iPhone and Android open a 3-D file only when it is announced as one.
+  headers: async () => [
+    { source: "/view3d/models/:file*.usdz", headers: [{ key: "Content-Type", value: "model/vnd.usdz+zip" }] },
+    { source: "/view3d/models/:file*.glb", headers: [{ key: "Content-Type", value: "model/gltf-binary" }] },
+  ],
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
 };
 
