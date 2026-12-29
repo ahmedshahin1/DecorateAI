@@ -60,6 +60,8 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
         saved: !!i.product_id && saved.has(i.product_id),
         variants: variants.filter((x) => x.product_id === i.product_id).map(({ product_id: _p, ...rest }) => rest),
         official_url: merchants.find((m) => m.id === i.product_id)?.official_url ?? null,
+        // The clean photo of the piece alone, the same one the AI picture is made from.
+        photo_url: i.product_id ? `/api/products/${i.product_id}/photo${i.variant_id ? `?v=${i.variant_id}` : ""}` : i.image_url_snapshot,
         out_url: i.product_id ? `/api/out/${i.product_id}${i.variant_id ? `?v=${i.variant_id}` : ""}` : null,
       })),
     };

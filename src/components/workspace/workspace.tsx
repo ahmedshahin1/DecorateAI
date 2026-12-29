@@ -17,6 +17,7 @@ import { MeshViewer } from "./mesh-viewer";
 import { RoomEditor3d, editorInputFrom, type EditorPiece } from "./room-editor-3d";
 import { saveBytes, saveExport, savePdf } from "@/lib/desktop";
 import { progressText } from "@/lib/progress-text";
+import { chatExamples, roleName, shownText } from "@/lib/shown-text";
 import { view3dUrl } from "@/lib/view3d";
 
 type T = Dict["ws"];
@@ -235,12 +236,12 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
             />
           )}
           {cur && <BudgetSummary key={cur.id} cur={cur} t={t} money={money} busy={busy} onOption={(kind) => edit({ action: "option", kind })} />}
-          <Versions state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
+          <Versions locale={locale} state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
         </div>
 
         <div className="space-y-4">
           <div className={tab === "chat" ? "" : "hidden lg:block"}>
-            <Chat state={state} t={t} busy={busy} onSend={send} hasImage={hasImage} />
+            <Chat state={state} t={t} locale={locale} busy={busy} onSend={send} hasImage={hasImage} />
           </div>
           <div className={tab === "products" ? "" : "hidden lg:block"}>
             {cur && (
@@ -264,7 +265,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
 
       {alts && (
         <AlternativesDialog
-          t={t}
+          t={t} locale={locale}
           money={money}
           currency={cur?.currency ?? state.room?.currency ?? "USD"}
           title={alts.title}
@@ -505,7 +506,7 @@ function BudgetSummary({ cur, t, money, busy, onOption }: { cur: NonNullable<Roo
   );
 }
 
-function Versions({ state, t, selected, onSelect, money, onRevoke }: { state: RoomState; t: T; selected: string | null; onSelect: (id: string) => void; money: (m: number | null) => string; onRevoke: (id: string) => void }) {
+function Versions({ locale, state, t, selected, onSelect, money, onRevoke }: { locale: Locale; state: RoomState; t: T; selected: string | null; onSelect: (id: string) => void; money: (m: number | null) => string; onRevoke: (id: string) => void }) {
   if (!state.versions.length) return null;
   return (
     <section className="panel p-4">
@@ -514,7 +515,7 @@ function Versions({ state, t, selected, onSelect, money, onRevoke }: { state: Ro
         {state.versions.map((v) => (
           <li key={v.id} className="flex items-center gap-3 py-2">
             <span className="w-10 font-medium">v{v.version_number}</span>
-            <span className="min-w-0 flex-1 truncate text-muted">{v.change_summary}</span>
+            <span className="min-w-0 flex-1 truncate text-muted">{shownText(v.change_summary, locale)}</span>
             <span className="text-xs">{money(v.subtotal_minor)}</span>
             {v.id === selected ? <span className="text-xs text-clay">{t.current}</span> : <button className="btn btn-ghost btn-sm" onClick={() => onSelect(v.id)}>{t.restore}</button>}
           </li>
@@ -531,15 +532,13 @@ function Versions({ state, t, selected, onSelect, money, onRevoke }: { state: Ro
   );
 }
 
-function Chat({ state, t, busy, onSend, hasImage }: { state: RoomState; t: T; busy: boolean; onSend: (s: string) => void; hasImage: boolean }) {
+function Chat({ state, t, locale, busy, onSend, hasImage }: { state: RoomState; t: T; locale: Locale; busy: boolean; onSend: (s: string) => void; hasImage: boolean }) {
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
   }, [state.messages.length]);
-  const suggestions = state.current
-    ? ["Replace the side table with a cheaper one", "Add a floor lamp", "Show me alternatives for the coffee table", "Keep the same design but reduce the total budget to 900"]
-    : ["Modern minimalist living room with natural stone and warm wood, budget 1500", "Japandi style with planters and soft lighting under 1000", "صالة مودرن بألوان بيج وخشب بميزانية 2000"];
+  const suggestions = chatExamples(state.current ? state.current.items.map((i) => i.design_role).filter((r): r is string => !!r) : null, locale);
   const submit = (v: string) => {
     const s = v.trim();
     if (!s || busy) return;
@@ -552,7 +551,7 @@ function Chat({ state, t, busy, onSend, hasImage }: { state: RoomState; t: T; bu
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm" data-testid="messages">
         {state.messages.length === 0 && <p className="text-muted">{t.start}</p>}
         {state.messages.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "ms-8 rounded-md bg-ink px-3 py-2 text-paper" : "me-8 whitespace-pre-line rounded-md bg-paper px-3 py-2"}>{m.content}</div>
+          <div key={m.id} className={m.role === "user" ? "ms-8 rounded-md bg-ink px-3 py-2 text-paper" : "me-8 whitespace-pre-line rounded-md bg-paper px-3 py-2"} dir="auto">{m.role === "user" ? m.content : shownText(m.content, locale)}</div>
         ))}
         <div ref={end} />
       </div>
@@ -583,7 +582,7 @@ function Products({ cur, t, locale, money, busy, onAlt, onRemove, onVariant, onQ
       <ul className="divide-y divide-line">
         {cur.items.map((i) => (
           <li key={i.id} className="flex gap-3 p-3" data-testid="product-item">
-            {i.image_url_snapshot ? <img src={i.image_url_snapshot} alt={i.name_snapshot} className="h-20 w-20 shrink-0 rounded object-cover" loading="lazy" /> : <div className="h-20 w-20 shrink-0 rounded bg-line" />}
+            {i.photo_url ? <img src={i.photo_url} alt={i.name_snapshot} className="h-20 w-20 shrink-0 rounded bg-white object-contain" loading="lazy" /> : <div className="h-20 w-20 shrink-0 rounded bg-line" />}
             <div className="min-w-0 flex-1 text-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -597,7 +596,7 @@ function Products({ cur, t, locale, money, busy, onAlt, onRemove, onVariant, onQ
                     return st === "missing" || st === "excluded" || (m?.products_missing ?? []).includes(i.name_snapshot)
                       ? <span className="mt-0.5 inline-block rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn" data-testid="not-in-picture">{t.notInPicture}</span> : null;
                   })()}
-                  <div className="truncate text-xs text-muted">{i.merchant} · {i.design_role?.replace(/_/g, " ")}</div>
+                  <div className="truncate text-xs text-muted">{roleName(i.design_role, locale)} · {i.merchant}</div>
                 </div>
                 <div className="shrink-0 text-end font-medium" data-testid="item-price">{money(i.unit_price_minor === null ? null : i.unit_price_minor * i.quantity)}</div>
               </div>
@@ -625,7 +624,7 @@ function Products({ cur, t, locale, money, busy, onAlt, onRemove, onVariant, onQ
                 {view3dUrl(i.official_url, locale, i.variant_label_snapshot) && <a className="btn btn-ghost btn-sm" href={view3dUrl(i.official_url, locale, i.variant_label_snapshot)!} target="_blank" rel="noopener" data-testid="view-3d">{t.view3d}</a>}
                 {i.out_url && <a className="btn btn-ghost btn-sm" href={i.out_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden /> {t.view}</a>}
               </div>
-              {i.rationale && <p className="mt-1 text-xs text-muted">{i.rationale}</p>}
+              {i.rationale && <p className="mt-1 text-xs text-muted">{shownText(i.rationale, locale)}</p>}
             </div>
           </li>
         ))}
@@ -634,8 +633,8 @@ function Products({ cur, t, locale, money, busy, onAlt, onRemove, onVariant, onQ
   );
 }
 
-function AlternativesDialog({ t, money, currency, title, initial, searchable, onClose, onPick }: {
-  t: T; money: (m: number | null) => string; currency: string; title: string; initial: Candidate[]; searchable: boolean; onClose: () => void; onPick: (p: Candidate, variantId: string | null) => void;
+function AlternativesDialog({ t, locale, money, currency, title, initial, searchable, onClose, onPick }: {
+  t: T; locale: Locale; money: (m: number | null) => string; currency: string; title: string; initial: Candidate[]; searchable: boolean; onClose: () => void; onPick: (p: Candidate, variantId: string | null) => void;
 }) {
   const [products, setProducts] = useState(initial);
   const [qText, setQ] = useState("");
@@ -676,10 +675,10 @@ function AlternativesDialog({ t, money, currency, title, initial, searchable, on
           {!loading && products.length === 0 && <li className="p-4 text-sm text-muted" data-testid="no-alternatives">{t.noAlternatives}</li>}
           {products.map((p) => (
             <li key={p.id} className="flex gap-3 p-3 text-sm">
-              {p.image_url && <img src={p.image_url} alt={p.name} className="h-16 w-16 shrink-0 rounded object-cover" loading="lazy" />}
+              {p.image_url && <img src={`/api/products/${p.id}/photo`} alt={p.name} className="h-16 w-16 shrink-0 rounded bg-white object-contain" loading="lazy" />}
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{p.name}{p.mesh_ready && <span className="ms-2 rounded bg-sage/15 px-1.5 py-0.5 text-[10px] font-medium text-sage" data-testid="mesh-ready">{t.meshReady}</span>}</div>
-                <div className="text-xs text-muted">{p.merchant_name} · {p.role?.replace(/_/g, " ")} · {money(p.min_price_minor)}{p.max_price_minor && p.max_price_minor !== p.min_price_minor ? ` – ${money(p.max_price_minor)}` : ""}</div>
+                <div className="text-xs text-muted">{roleName(p.role, locale)} · {p.merchant_name} · {money(p.min_price_minor)}{p.max_price_minor && p.max_price_minor !== p.min_price_minor ? ` – ${money(p.max_price_minor)}` : ""}</div>
                 {p.variants.length > 1 && (
                   <select className="input mt-1 py-1 text-xs" value={variantSel[p.id] ?? ""} onChange={(e) => setVariantSel((s) => ({ ...s, [p.id]: e.target.value }))} aria-label={t.variant}>
                     <option value="">{t.variant}…</option>
