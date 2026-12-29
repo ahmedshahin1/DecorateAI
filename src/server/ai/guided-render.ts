@@ -170,11 +170,9 @@ async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number,
         return calm.map((_, k) => { const w = calm.slice(Math.max(0, k - 2), k + 3); return w.reduce((m, v) => m + v, 0) / w.length; });
       });
     });
-    // Along a wall the brightness may change by 12 %, the colour by 3 %: trees behind a window must not tint the wall beside it.
-    const soft = perChannel[0]!.map((s0, n) => s0.map((_, k) => {
-      const v = perChannel.map((ch) => ch[n]![k]!), light = (v[0]! + v[1]! + v[2]!) / 3;
-      return v.map((q, c) => common[c]! * limit(light, 1.12) * limit(q / light, 1.03));
-    }));
+    // Along a wall the brightness may change by 12 %. The colour is matched once for the whole area: trees behind a window must
+    // not tint the wall or the product beside them.
+    const soft = perChannel[0]!.map((s0, n) => s0.map((_, k) => { const light = limit(perChannel.reduce((m, ch) => m + ch[n]![k]!, 0) / 3, 1.12); return common.map((g0) => g0 * light); }));
     const value = (l: number[][], u: number, c: number) => { const p = Math.min(l.length - 1, Math.max(0, u / step - 0.5)), k = Math.floor(p), q = l[k]![c]!; return q + (l[Math.min(l.length - 1, k + 1)]![c]! - q) * (p - k); };
     for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
       const w = [y, r.h - 1 - y, x, r.w - 1 - x].map((d) => 1 / (d + 6) ** 2), sum = w[0]! + w[1]! + w[2]! + w[3]!;
