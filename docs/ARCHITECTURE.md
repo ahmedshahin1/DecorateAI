@@ -36,6 +36,7 @@ Worker (workers/generation) ── claims generation_jobs ─┘──► AI pro
 - `ai/orchestration/pipeline.ts` connects the steps, saves the picture with its layout and verdicts, and never replaces a
   valid picture with a failed one. Image services are chosen in `ai/registry.ts`; the token stays on the server.
 - Step 6 only draws. Identity, price, quantity, size and position come from steps 1–5.
-- 3-D/AR: `lib/glb.ts`, `scripts/ar/build.ts` → `public/view3d` (static page + models + `products.json`), linked from the catalog.
+- 3-D/AR: `lib/glb.ts`, `scripts/ar/build.ts` → `public/view3d` (static page + models + `products.json`), linked from the catalog
+  and from a design (`lib/view3d.ts`: only when the chosen size is exactly the modelled one).
 - Optional 3-D render (local meshes, `local-ai/`, `ai/render3d/`): advanced, never needed.
 - Benchmark: `scripts/bench/` (cases, own-CPU runner, checks). Results: `BENCHMARKS.md`.

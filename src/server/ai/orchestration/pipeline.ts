@@ -454,7 +454,7 @@ const HARMONIZE_PROMPT =
   "Do not add, remove, replace or restyle any furniture. Keep the walls, windows, doors and floor unchanged.";
 
 /**
- * Real-product render (placement pipeline, see docs/AI_PIPELINE.md "Product placement"):
+ * Real-product render (placement pipeline, see docs/AI_PIPELINE.md):
  *   1. product references: each product photo is classified (isolated / staged scene / several pieces / set)
  *      and ONE piece is segmented (Grounding DINO + SAM + BiRefNet edges) → product_assets (cached);
  *   2. sizes: the chosen variant's catalog dimensions, validated and normalised (product-dims.ts);
