@@ -302,11 +302,13 @@ async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H:
       }
     }
     const { data: soft, info } = await sharp(mark, { raw: { width: W, height: H, channels: 1 } }).blur(9).raw().toBuffer({ resolveWithObject: true });
+    // A cord is only a pixel or two wide and would vanish in the wide soft edge: thin things get a narrow one.
+    const { data: thin, info: thinInfo } = await sharp(mark, { raw: { width: W, height: H, channels: 1 } }).blur(1.5).raw().toBuffer({ resolveWithObject: true });
     for (let y = big.y; y < big.y + big.h; y++) for (let x = big.x; x < big.x + big.w; x++) {
       const i = y * W + x;
       // Towards the border of the searched part it fades out; the picture's own border needs no fading.
       const side = Math.min(big.x > 0 ? x - big.x : 99, big.y > 0 ? y - big.y : 99, big.x + big.w < W ? big.x + big.w - 1 - x : 99, big.y + big.h < H ? big.y + big.h - 1 - y : 99);
-      const mask = smooth(soft[i * info.channels]! / 255, 0.05, 0.45);
+      const mask = Math.max(smooth(soft[i * info.channels]! / 255, 0.05, 0.45), smooth(thin[i * thinInfo.channels]! / 255, 0.03, 0.2));
       if (mask <= 0) continue;
       const use = mask * (1 - smooth(ownSoft[i * ownInfo.channels]!, 25, 130)) * (inside(x, y) ? 1 : smooth(side, 0, 24)) * share(x, y);
       for (let k = 0; k < 3; k++) out[i * 3 + k] = Math.round(c[i * 3 + k]! * use + out[i * 3 + k]! * (1 - use));
