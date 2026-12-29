@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -327,6 +327,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // Pieces a few patches wide: one patch of error is a large share, so the limit is wider for them (not for lamps, see outlineScale).
     const wide = Math.max(2, Math.round((inst.rect.w / W) * g.cols));
     if (scale.some((x) => x > (HANGING.test(inst.role) ? LIMITS.tooBig : Math.max(LIMITS.tooBig, 1 + 1.7 / wide)))) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.max(...scale).toFixed(1)}× its real size` };
+    // Too large in both directions is hardly a measuring error: right pieces reach 1.26 together (220 checked), a table drawn 1.4× had 1.34.
+    if (scale.length === 2 && Math.sqrt(scale[0]! * scale[1]!) > LIMITS.tooBigBoth) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.sqrt(scale[0]! * scale[1]!).toFixed(1)}× its real size` };
     if (scale.some((x) => x < LIMITS.tooSmall)) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.min(...scale).toFixed(1)}× its real size` };
     if (colourShift > LIMITS.colourUnsure) return { ...r, verdict: "uncertain", note: "its colour may differ from the product photo" };
     return { ...r, verdict: "ok", note: "" };

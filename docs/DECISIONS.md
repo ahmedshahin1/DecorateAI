@@ -139,3 +139,6 @@
 54. **Lamps: a part that turned much darker is wrong** (2026-12-29): a white floor lamp was drawn with a black foot and the check
     only said "uncertain", which is not corrected. Switching a lamp on never makes a part much darker, so that is now a wrong
     product (right lamps: at most 1 % of the area in about 80 checks; the black foot: 66 %; limit 10 %).
+55. **Too large in both directions is wrong from 1.3×** (2026-12-29): a small side table drawn 1.4× too large passed, because
+    small pieces have a wide tolerance (one step of the measurement is a large share of them). Width and height together are
+    a safer sign: right pieces reach at most 1.26, that table 1.34.
