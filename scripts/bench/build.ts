@@ -34,6 +34,9 @@ export const SETS: Record<string, [string, string, number][]> = {
   N1: [["Positano Coffe Table", "", 1], ["Kora Side Table", "", 1], ["Montara Floor Lamp", "", 1], ["Halo Pendant Light", "", 1], ["Capri Botanical Pot", "", 1], ["Perluna Wall Light", "", 1]],
   N2: [["Atlas Coffee Table", "", 1], ["Tabia Side Table", "", 1], ["Soluna Lamp", "", 1], ["Luna Pendant", "", 1], ["Axel Planter Pot", "", 2], ["Tuscan Wall Mirror", "", 1], ["Cube Chair", "", 1]],
   N3: [["Positano Coffe Table", "", 1], ["Strata Side Table", "", 1], ["Textura Lamp", "", 1], ["Brisa Wall Light", "", 2], ["Fresco Planter Pot", "", 1], ["Arc fountain", "", 1]],
+  /** hold-out: offered products no rule or limit was ever tried on; per category the first ones with a catalog width in the order of sha256("holdout-1" + name) */
+  H1: [["Greco Side Table", "", 1], ["Nova Modern Lamp", "", 1], ["Arvo Pendant", "", 1], ["Sultan Planter Pot", "", 1], ["Shella Wall Light", "", 1], ["Swirla fountain", "", 1]],
+  H2: [["Kheos Side Table", "", 1], ["Torvia Table Lamp", "", 1], ["Metro Minimal Pendant", "", 1], ["Formix Planter Pot", "", 2], ["Sandora Wall Light", "", 1], ["Petra Artisan Basin", "", 1]],
   P5Q: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 2], ["Orvix Planter Pot", "", 2], ["Weavora Pendant light", "", 1]],
   P8: [["Caldera Coffee Table", "", 1], ["Nero Side Table", "", 1], ["Tiba Side Table", "", 1], ["Torché Lamp", "", 1], ["Seashell Pendant", "", 1], ["Conno Planter Pot", "", 1], ["Hummingbird Planter Pot", "", 1], ["Arvella Mirror", "", 1]],
 };
