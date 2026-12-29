@@ -78,8 +78,12 @@ const ANCHOR = ["coffee_table", "dining_table"];
 
 type Placed = { key: string; role: string; inst: Instance; w: number; d: number; h: number };
 /** A piece can stand on a table top only if its footprint fits inside it (with a small margin). */
-export const fitsOnTop = (piece: { w: number; d: number }, top: { w: number; d: number }) =>
-  piece.w <= top.w * 0.9 && piece.d <= (top.d || top.w) * 0.9;
+export const fitsOnTop = (piece: { w: number; d: number }, top: { w: number; d: number }, share = 0.9) =>
+  piece.w <= top.w * share && piece.d <= (top.d || top.w) * share;
+/** From this height on a wash basin is a pedestal that stands on the floor; a lower one is a bowl for a counter. */
+const PEDESTAL_CM = 60;
+/** In a very deep room (a hall, an attic) the pieces are staged in its front part: metres away they are too small to see. */
+const STAGE_CM = 480;
 
 /**
  * Pixel size of an instance (px/cm comes from its depth in the room).
@@ -181,7 +185,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
   const start: 1 | -1 = (opts.variant ?? 0) % 2 ? 1 : -1;
   const warnings: string[] = [];
   const placed: Placed[] = [];
-  const span = g.wallZ - g.nearZ;
+  const span = Math.min(STAGE_CM, g.wallZ - g.nearZ);
   const doors = g.obstacles.filter((o) => /door/.test(o.label));
   const furniture = g.obstacles.filter((o) => !/door|window/.test(o.label) && o.y + o.h > g.floorY);
   const windows = g.obstacles.filter((o) => /window/.test(o.label));
@@ -321,6 +325,8 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           if ((g.openings ?? []).some((o) => rectOverlap(inst.rect, o) > 0)) pen += 30;
           // A lamp hanging in front of a mirror hides both.
           pen += 25 * placed.filter((p) => p.inst.mount === "ceiling").reduce((m, p) => { const lamp = grown(p.inst.rect, 0.2); return Math.max(m, rectOverlap(inst.rect, lamp) / Math.max(1, lamp.w * lamp.h)); }, 0);
+          // Two lamps right above each other read as one.
+          if (input.role === "wall_light" && placed.some((p) => p.inst.mount === "ceiling" && inst.rect.x < p.inst.rect.x + p.inst.rect.w * 1.3 && inst.rect.x + inst.rect.w > p.inst.rect.x - p.inst.rect.w * 0.3)) pen += 12;
           if (placed.some((p) => p.inst.mount === "wall" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 60;
           // Nor a floor lamp or a tall planter in front of it.
           pen += 40 * placed.filter((p) => p.inst.mount === "floor").reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect) / Math.max(1, Math.min(inst.rect.w * inst.rect.h, p.inst.rect.w * p.inst.rect.h))), 0);
@@ -348,6 +354,9 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
       instances.push(best);
       placed.push({ key: input.key, role: input.role, inst: best, w, d, h });
     }
+    if (input.role === "table_lamp" && instances.some((x) => x.mount === "floor")) warnings.push(`Placement: ${input.name} stands on the floor — it is a table lamp and no table in this design has a big enough top for it.`);
+    if ((input.role === "sink" || input.role === "bathroom") && instances.some((x) => x.mount === "wall")) warnings.push(`Placement: ${input.name} is a bowl — it needs a counter or a wall bracket, which is not in the catalog and not in the price.`);
+    if (g.wallZ - g.nearZ > STAGE_CM * 1.6 && instances.some((x) => x.mount === "wall")) warnings.push(`Placement: ${input.name} hangs on the far wall — in this deep room it looks small. A photo taken closer to the wall shows it better.`);
     const assetConf = input.asset ? input.asset.confidence : 0;
     const dimsConf = input.dims.approximate ? 0.5 : input.dims.source === "variant" ? 1 : 0.85;
     const placeConf = instances.length ? 1 - Math.min(0.6, instances.reduce((s, x) => s + x.penalty, 0) / instances.length / 150) : 0;
@@ -425,14 +434,15 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
   const { g, anchor, aW, aD, w, d } = c;
   const out: Cand[] = [];
   const ext = (Z: number) => floorExtentAt(g, Z) ?? { Xl: -g.backWallWidthCm / 2, Xr: g.backWallWidthCm / 2 };
-  const backZ = g.wallZ - d / 2 - 12;
+  const backZ = g.wallZ - d / 2 - 12, cornerZ = Math.min(backZ, g.nearZ + span(g) - d / 2 - 12);
   // Balance: the first unit of a piece goes to the visually lighter side of the group (footprint width × height of
   // what already stands there), the next unit mirrors it. Otherwise every product ends up on the left.
   const weight = c.placed.filter((p) => p.key !== c.input.key && p.inst.mount === "floor" && Math.abs(p.inst.X - anchor.X) > 15).reduce((s, p) => s + Math.sign(p.inst.X - anchor.X) * p.w * Math.max(30, p.h), 0);
   const first = weight < 0 ? 1 : weight > 0 ? -1 : c.start;
   const own = c.placed.filter((p) => p.key === c.input.key);
   const side = i === 0 ? first : i % 2 === 1 ? -Math.sign((own[own.length - 1]?.inst.X ?? 0) - anchor.X) || -first : first;
-  const orient: Instance["orientation"] = side > 0 ? "mirrored" : "front";
+  // Only a seat may be turned to face the group: a mirrored pattern or handle is not the product that is sold.
+  const orient: Instance["orientation"] = side > 0 && role === "seating" ? "mirrored" : "front";
   const floor = (X: number, Z: number, zone: string, pref: number, o: Instance["orientation"] = "front") => out.push({ mount: "floor", X, Z, elev: 0, zone, pref, orient: o });
   const nudges = (X: number, Z: number, zone: string, base: number, o: Instance["orientation"]) => {
     for (const [dx, dz, p] of [[0, 0, 0], [0, 25, 2], [0, -25, 3], [30 * -1, 0, 4], [30, 0, 4], [0, 60, 6], [60, 0, 7], [-60, 0, 7], [0, -60, 8]] as const) floor(X + dx, Z + dz, zone, base + p, o);
@@ -492,9 +502,9 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
     case "planter":
     case "fountain": {
       // Corners first (back), then front corners, then along the side walls, then beside the group.
-      const e = ext(backZ);
+      const e = ext(cornerZ);
       const spots: [number, number, string][] = [
-        [side < 0 ? e.Xl + w / 2 + 20 : e.Xr - w / 2 - 20, backZ, "back corner"],
+        [side < 0 ? e.Xl + w / 2 + 20 : e.Xr - w / 2 - 20, cornerZ, "back corner"],
         [side < 0 ? ext(g.nearZ + span(g) * 0.35).Xl + w / 2 + 20 : ext(g.nearZ + span(g) * 0.35).Xr - w / 2 - 20, g.nearZ + span(g) * 0.35, "side wall"],
         [side < 0 ? ext(g.nearZ + span(g) * 0.65).Xl + w / 2 + 20 : ext(g.nearZ + span(g) * 0.65).Xr - w / 2 - 20, g.nearZ + span(g) * 0.65, "side wall"],
         [anchor.X + side * ((aW || 120) / 2 + 110 + w / 2), anchor.Z + 30, "framing group"],
@@ -516,7 +526,12 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
     case "wall_light":
     case "sink":
     case "bathroom": {
-      const center = role === "wall_light" ? 165 : role === "sink" || role === "bathroom" ? 85 : 150;
+      const basin = role === "sink" || role === "bathroom";
+      if (basin && c.h >= PEDESTAL_CM) {
+        for (const shift of Array.from({ length: 31 }, (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 20)) floor(anchor.X + (i ? side * Math.ceil(i / 2) * (w + 20) : 0) + shift, g.wallZ - d / 2 - 2, "against back wall", Math.abs(shift) / 30);
+        break;
+      }
+      const center = role === "wall_light" ? 165 : basin ? 85 : 150;
       const elev = Math.max(0, center - c.h / 2);
       const gap = role === "wall_light" ? Math.max(aW, 120) / 2 + 40 : 15;
       // Wall lights flank the group; art / mirrors hang as a row centred over it.
@@ -542,7 +557,8 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
       const supports = role === "table_lamp" ? [...sides, ...tables] : [...tables, ...sides];
       supports.forEach((s, k) => {
         // Only on a top it actually fits on (an 80 cm piece never balances on a 40 cm side table).
-        if (!fitsOnTop({ w, d }, s)) return;
+        // A lamp shade may be as wide as the top: its foot is much smaller.
+        if (!fitsOnTop({ w, d }, s, role === "table_lamp" ? 1 : 0.9)) return;
         const onTop = c.placed.filter((p) => p.inst.supportKey === s.key + s.inst.index).length;
         const offX = (onTop % 2 ? 1 : -1) * Math.ceil(onTop / 2) * (w + 6) + (role === "decor" && ["coffee_table", "dining_table"].includes(s.role) ? -s.w * 0.15 : 0);
         out.push({ mount: "surface", X: s.inst.X + offX, Z: s.inst.Z, elev: s.h, zone: `on ${s.role.replace(/_/g, " ")}`, pref: k * 3 + onTop * 2, orient: "front", supportKey: s.key + s.inst.index, supportRect: s.inst.rect });
@@ -570,7 +586,7 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
   return out;
 }
 
-const span = (g: RoomGeometry) => g.wallZ - g.nearZ;
+const span = (g: RoomGeometry) => Math.min(STAGE_CM, g.wallZ - g.nearZ);
 
 function buildInstance(g: RoomGeometry, input: PlanInput, c: Cand, index: number): Instance | null {
   const d = input.dims.depthCm ?? 45, w = input.dims.widthCm ?? 50;

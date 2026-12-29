@@ -209,3 +209,13 @@
     `cloudflared --allowed-mail`); an address that would be open is closed at once; everything ends with the window. The program is one
     fixed official version, downloaded only after a yes and used only when its SHA-256 is right. Not tried over the internet yet: that
     starts on the founder's computer, by the founder.
+77. **The room gets its own colours back** (2026-12-29): the model "corrects" strongly coloured or dark rooms (an ochre wall came back
+    olive, a dark hall came back bright). One colour transform for the whole picture is measured on everything that is not a product and undone
+    (`room-tones.ts`); new shadows and lamp light stay. Median distance to the client's photo on four such rooms: 13–16 → 3–5. No AI call.
+78. **Furniture in the photo is told from doors and windows by its height** (2026-12-29): what stands in front of the wall and ends below about
+    1.6 m is furniture and is never covered; toys, mats and sun on the floor cost a little; a chest of drawers is no longer read as a window.
+79. **Only a seat may be mirrored** (2026-12-29): a mirrored pattern is not the product that is sold. A table lamp may be as wide as the table
+    top; pedestal sinks stand on the floor; a bowl sink says that it needs a counter; in a very deep room the pieces are staged in front.
+80. **The check looks at frames, feet and tints** (2026-12-29): a mirror frame in another colour is "wrong", a lamp foot or an unlit piece with
+    another tint is "not sure"; "not sure" pieces get the correction too, and only a better picture replaces the old one. All limits were
+    added, none was loosened.

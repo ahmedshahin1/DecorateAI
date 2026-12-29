@@ -46,6 +46,13 @@ describe("bringing a right piece to the colour of its photo", () => {
     expect(ab(await pixel(out!.image, 95, 70), beige)).toBeLessThan(3);
     for (const [x, y] of [[66, 70], [100, 36], [100, 104], [128, 70], [133, 70]] as const) expect(ab(await pixel(out!.image, x, y), pale)).toBeLessThan(2);
   });
+  it("a white lamp drawn beside its planned outline does not recolour the orange wall around it", async () => {
+    const ochre: Px = [205, 160, 100], white: Px = [205, 190, 175], lit: Px = [240, 228, 205], moved = (x: number, y: number) => box(x - 36, y) && y < 90;
+    const guide = await picture((x, y) => (box(x, y) ? white : ochre)), drawn = await picture((x, y) => (moved(x, y) ? lit : ochre));
+    const v = checked("ok"); v.instances[0]!.drawn = { x: 66, y: 36, w: 104, h: 70 };
+    const out = (await trueColours(drawn, guide, await lamp(), v, W, H))?.image ?? drawn;
+    for (const [x, y] of [[69, 60], [76, 60], [90, 60], [100, 96], [140, 98]] as const) expect(ab(await pixel(out, x, y), ochre)).toBeLessThan(4);
+  });
   it("a grey foot under a right shade gets the colour of the photo; the shade stays", async () => {
     const shade: Px = [236, 214, 196], foot: Px = [200, 188, 178], grey: Px = [118, 122, 128], two = (below: Px) => picture((x, y) => (box(x, y) ? (y < 70 ? shade : below) : wall));
     const guide = await two(foot), drawn = await two(grey), table = (await lamp()).map((l) => ({ ...l, role: "table_lamp" }));

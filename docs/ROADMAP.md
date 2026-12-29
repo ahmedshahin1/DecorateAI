@@ -18,13 +18,20 @@ Order is binding: finish the current phase's milestone before unrelated features
 - [x] Same list as "best value" or "premium", inside the budget
 ## Phase 3 — AR proof of concept
 - [x] 3 products (side table, coffee table, planter) at exact size, page in EN/AR, simulated phone checks
-- [ ] Test on a real Android phone and a real iPhone (needs a public https address: founder decision)
+- [ ] Test on a real iPhone and a real Android phone (`Test on my phone.cmd`, no hosting needed)
 ## Phase 4 — One asset library
-- [x] 3-D/AR button in a design and in the catalog, only when the chosen size has a checked model
-- [ ] Studio, 3-D planner and AR share products, variants, assets; QR handoff
+- [x] 12 products in 14 sizes with checked GLB + USDZ (`AR.md`), automatic size and outline checks, refused ones listed
+- [x] 3-D/AR button in the catalog, on the product, in a design and in the replace dialog, only when the chosen size has a checked model
+- [x] QR code to the phone (needs an address: the phone test sets one while it runs)
+- [ ] Studio and 3-D planner use the same checked models
 ## Phase 5 — Competition-ready prototype
 - [ ] Workspace polish, saved demo project, exports, quotation; hosted web version; evidence pack for grants
 
+## AR after the prototype
+1. **Several products at once:** one file per design made on our server from approved models only, in the arrangement of the design (Quick Look and
+   Scene Viewer show one file). First step without an app; the pieces cannot be moved one by one.
+2. **Move single pieces:** a small native ARKit/ARCore app, or WebXR on Android.
+3. **Room scanning:** Apple RoomPlan on iPhone Pro (LiDAR) in that app; measurements arrive as `device` in the existing room record.
+
 ## Later (do not build yet)
-Checkout/payments, shipping, automated store sync, merchant conversion tracking, designer approvals, room scanning,
-multi-product AR, smart fit check, more merchants, native apps, Supabase migration, white-label.
+Checkout/payments, shipping, automated store sync, merchant conversion tracking, designer approvals, smart fit check, more merchants, native apps, Supabase migration, white-label.

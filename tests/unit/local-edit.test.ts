@@ -54,6 +54,8 @@ describe("putting a correction back into the picture", () => {
     const out = await withoutExtras(image, room, v, at(lamp), W, H);
     expect(off(await pixel(out!, 75, 75), wall(75))).toBeLessThanOrEqual(4);
     expect(await withoutExtras(image, room, v, at({ x: 80, y: 60, w: 40, h: 40 }), W, H)).toBeNull();
+    const beside = await withoutExtras(image, room, v, at({ x: 94, y: 60, w: 40, h: 40 }), W, H); // only the margin meets the piece
+    for (const x of [62, 75, 88]) expect(off(await pixel(beside!, x, 75), wall(x))).toBeLessThanOrEqual(4);
   });
 
   it("a removed object takes its shadow and its wall-coloured middle with it", async () => {

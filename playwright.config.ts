@@ -6,9 +6,9 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "tests/e2e",
-  timeout: 180_000,
+  timeout: 420_000,
   use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000", viewport: { width: 1400, height: 1000 }, launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {} },
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : { command: "node scripts/dev.mjs", url: "http://localhost:3000/en", reuseExistingServer: true, timeout: 240_000, env: { IMAGE_PROVIDER: "mock" } },
+    : { command: "node scripts/dev.mjs", url: "http://localhost:3000/en", reuseExistingServer: true, timeout: 300_000, stdout: "pipe", env: { IMAGE_PROVIDER: "mock" } },
 });

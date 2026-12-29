@@ -35,9 +35,9 @@ limits: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
   `.github/workflows/desktop.yml`. Double-click, sign up, design. Everything runs on your computer.
   Optional: menu **AI → Install free local AI engine** (needs Python 3.10–3.13) for unlimited offline renders.
   The app is not code-signed yet: Windows SmartScreen → "More info" → "Run anyway"; macOS → right-click → Open.
-- **Website:** published automatically to a free Hugging Face Space once the repository secret `HF_TOKEN`
-  (a Hugging Face "write" token) is added under GitHub → Settings → Secrets and variables → Actions.
-  The address will be `https://<your-hf-username>-decorate-ai.hf.space`. The `Dockerfile` also runs on any Docker host.
+- **On the phone (3-D and AR):** double-click **Test on my phone** on the Windows computer. Only the product viewer and the approved
+  3-D models are shared, only with the e-mail addresses you type, and only while the window is open. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **Website:** not published. A closed online copy (invitation codes, daily limits) is prepared as a Docker image; it needs a host.
 - **From source** (developers): below.
 
 ## Run from source (Windows, macOS, Linux) — no Docker, no paid services

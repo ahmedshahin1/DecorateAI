@@ -21,8 +21,9 @@
 import sharp from "sharp";
 import type { ImageProvider } from "./types";
 import type { Rect } from "./placement";
+import { roomTones } from "./room-tones";
 import { trueColours } from "./true-colours";
-import { HANGING, toLab, verifyRender, type RenderVerification, type VerifyInstance } from "./verify-render";
+import { HANGING, toLab, verifyRender, type InstanceCheck, type RenderVerification, type VerifyInstance } from "./verify-render";
 
 export type GuidedProduct = { key: string; name: string; role: string; quantity: number; /** product photo, JPEG */ reference: Buffer; /** false = only a staged photo exists: described, not drawn in the guide */ drawn: boolean; /** e.g. "110 cm wide, 42 cm tall" */ size?: string; /** the one colour of a plain product (colour-words.ts) */ colour?: string | null };
 export type GuidedAttempt = { step: "generate" | "repair" | "edit" | "remove" | "restore_room" | "true_colours"; seed: number | null; ms: number; products: string[]; prompt?: string; verification: RenderVerification | null };
@@ -85,7 +86,11 @@ const hits = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b
 /** Higher is better: right products first, then no unplanned objects; a lost room is worst. */
 export const scoreOf = (v: RenderVerification | null) => (!v || !v.available ? 0 : v.correct - v.extras.length * 0.6 + v.instances.filter((i) => i.verdict === "uncertain" || i.verdict === "wrong_size").length * 0.5 - (v.room.kept ? 0 : 100));
 
-export const NEEDS_REPAIR = new Set(["missing", "wrong_product", "wrong_size"]);
+/** "uncertain" too: drawn again larger it is usually clear, and only a better picture replaces the old one. */
+export const NEEDS_REPAIR = new Set(["missing", "wrong_product", "wrong_size", "uncertain"]);
+/** Worth another try: not a piece that could not be checked at all (hidden, tiny, or only a staged photo to compare with). */
+export const needsRepair = (i: InstanceCheck, instances: Pick<VerifyInstance, "key" | "index" | "layer">[]) =>
+  NEEDS_REPAIR.has(i.verdict) && (i.verdict !== "uncertain" || (i.likeProduct > 0 && !!instances.find((x) => x.key === i.key && x.index === i.index)?.layer));
 /** Soft edge (px) when part of a picture is put back. */
 const FEATHER = 22;
 export type EditArea = { rect: Rect; grow: number; /** what stands there now: has to disappear completely */ old?: Rect | null; /** hanging lamp: include the cord up to the ceiling */ hanging?: boolean; /** wall light: a cord above it is a mistake of the model */ onWall?: boolean };
@@ -442,7 +447,7 @@ async function uncover(keep: Buffer | null, image: Buffer, guide: Buffer, olds: 
   return out;
 }
 /** The finished pieces as they were drawn, with a small margin. */
-const drawnPieces = (v: RenderVerification, W: number, H: number): Rect[] => (v.instances ?? []).flatMap((i) => (i.drawn && !NEEDS_REPAIR.has(i.verdict) ? [{ ...clip({ x: i.drawn.x - 4, y: i.drawn.y - 4, w: i.drawn.w + 8, h: i.drawn.h + 8 }, W, H) }] : []));
+const drawnPieces = (v: RenderVerification, W: number, H: number): Rect[] => (v.instances ?? []).flatMap((i) => (i.drawn && (i.verdict === "uncertain" || !NEEDS_REPAIR.has(i.verdict)) ? [{ ...clip({ x: i.drawn.x - 4, y: i.drawn.y - 4, w: i.drawn.w + 8, h: i.drawn.h + 8 }, W, H) }] : []));
 /** What has to go when a piece is drawn again: how it was drawn now, and an unplanned object right beside it (the same piece in the wrong place). */
 export function standsThere(b: { verdict: string; drawn: Rect | null }, planned: Rect, extras: { rect: Rect }[], hanging: boolean, W: number, H: number): Rect | null {
   const place = grow(planned, 0.6, W, H);
@@ -458,16 +463,28 @@ export function standsThere(b: { verdict: string; drawn: Rect | null }, planned:
 }
 /** The correction for a checked picture: every missing, wrong or badly sized product, drawn again from the plan. */
 export async function repairEdit(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number, room?: Buffer): Promise<LocalEdit & { keys: string[]; instances: VerifyInstance[] }> {
-  const bad = v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
+  const bad = v.instances.filter((i) => needsRepair(i, instances)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
   const olds = bad.flatMap(({ b, inst }) => (b.verdict === "missing" ? [] : [b.drawn ?? inst.rect]));
   const keep = await uncover(await keepMask(instances, new Set(bad.map(({ b }) => `${b.key}#${b.index}`)), W, H), image, guide, olds, W, H);
   const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: standsThere(b, inst.rect, v.extras, inst.role === "pendant_light", W, H), hanging: inst.role === "pendant_light", onWall: inst.role === "wall_light" })), W, H, keep, room, await solidMask(bad.map((x) => x.inst), W, H), drawnPieces(v, W, H));
   return { ...e, keys: [...new Set(bad.map((x) => x.b.key))], instances: bad.map((x) => x.inst) };
 }
 
+/** The area around an unwanted object without the pieces beside it; null when a piece covers more than a sliver of the object itself. */
+export function besides(object: Rect, area: Rect, pieces: Rect[]): Rect | null {
+  let r = area;
+  for (const p of pieces) {
+    if (!hits(r, p)) continue;
+    const cuts = [{ ...r, w: p.x - r.x }, { ...r, x: p.x + p.w, w: r.x + r.w - p.x - p.w }, { ...r, h: p.y - r.y }, { ...r, y: p.y + p.h, h: r.y + r.h - p.y - p.h }].filter((c) => c.w > 0 && c.h > 0);
+    r = cuts.sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? { ...r, w: 0, h: 0 };
+  }
+  const w = Math.min(r.x + r.w, object.x + object.w) - Math.max(r.x, object.x), h = Math.min(r.y + r.h, object.y + object.h) - Math.max(r.y, object.y);
+  return w > 0 && h > 0 && w * h >= object.w * object.h * 0.85 ? r : null;
+}
+
 /** Unplanned objects that do not touch a product: the client's own room is put back there, no AI needed. null = nothing to do. */
 export async function withoutExtras(image: Buffer, room: Buffer, v: RenderVerification, instances: VerifyInstance[], W: number, H: number): Promise<Buffer | null> {
-  const free = v.extras.map((e) => grow(e.rect, 0.12, W, H)).filter((r) => !instances.some((i) => hits(r, i.rect)));
+  const free = v.extras.map((e) => besides(e.rect, grow(e.rect, 0.12, W, H), instances.map((i) => i.rect))).filter((r): r is Rect => !!r);
   return free.length ? sharp(await emptied(image, room, free, W, H, await solidMask(instances, W, H), { pieces: drawnPieces(v, W, H), cleared: free })).jpeg({ quality: 96 }).toBuffer() : null;
 }
 
@@ -531,7 +548,7 @@ export async function guidedRender(
   while (generations < o.maxGenerations) {
     // What to do next: the first picture, a repair of the best one, or a fresh try when most of it is wrong.
     const cur = best as { image: Buffer; v: RenderVerification | null } | null;
-    const badKeys = cur?.v ? [...new Set(cur.v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((i) => i.key))] : [];
+    const badKeys = cur?.v ? [...new Set(cur.v.instances.filter((i) => needsRepair(i, o.instances)).map((i) => i.key))] : [];
     const repairable = !!cur?.v && o.products.filter((p) => badKeys.includes(p.key)).every((p) => p.drawn) && cur.v.room.kept && badKeys.length > 0 && cur.v.correct >= Math.ceil(cur.v.requested / 2);
     const edit = change ?? (repairable ? await repairEdit(cur.image, o.guide, o.instances, cur.v!, W, H, room) : null);
     const from = change ? o.start!.image : cur?.image;
@@ -555,8 +572,9 @@ export async function guidedRender(
     generations++;
     provider = out.provider; model = out.model;
     const answer = await sharp(out.bytes).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
-    const image = edit && from ? await applyLocalEdit(from, answer, edit, W, H) : answer;
     const ms = Date.now() - t;
+    // The whole picture is new: the client's room gets its own colours back first (a correction is fitted to the picture around it).
+    const image = edit && from ? await applyLocalEdit(from, answer, edit, W, H) : (await roomTones(answer, room, o.instances.map((i) => i.rect), W, H)).image ?? answer;
     await o.onProgress?.("Checking the picture against the plan");
     let v = await check(image);
     attempts.push({ step, seed, ms, products: products.map((p) => p.name), prompt, verification: v });
@@ -571,7 +589,7 @@ export async function guidedRender(
     if (v?.extras.length) ({ image: shown, v } = await restoreRoom(shown, v));
     consider(shown, v);
     if (!v || v.passed) break; // passed, or this computer cannot check (reported as unchecked)
-    if (!v.instances.some((i) => NEEDS_REPAIR.has(i.verdict)) && !v.extras.length && v.room.kept) break; // only "uncertain" left: for a person
+    if (!v.instances.some((i) => needsRepair(i, o.instances)) && !v.extras.length && v.room.kept) break;
   }
   let b = best as unknown as { image: Buffer; v: RenderVerification | null };
   const t = Date.now(), clean = b.v ? await withoutRemains(b.image, room, b.v, o.instances, W, H) : null;

@@ -32,7 +32,8 @@ test("customer designs a room with real catalog products", async ({ page }) => {
 
   await page.fill("[data-testid=chat-input]", "Modern minimalist living room with natural stone and warm wood, budget 60000");
   await page.click("[data-testid=chat-send]");
-  await expect(page.getByTestId("product-item").first()).toBeVisible({ timeout: 90_000 });
+  // The first design on a fresh start: the worker still loads and the pages are compiled for the first time.
+  await expect(page.getByTestId("product-item").first()).toBeVisible({ timeout: 240_000 });
   await expect(page.getByTestId("job-status")).toBeHidden({ timeout: 120_000 });
   const subtotal1 = await page.getByTestId("subtotal").textContent();
   expect(subtotal1).toMatch(/EGP|\$/);

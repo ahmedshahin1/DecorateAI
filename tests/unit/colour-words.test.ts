@@ -14,6 +14,7 @@ describe("colour of a product in one word", () => {
     expect(await word("Brisa Wall Light")).toBe("olive green");
     expect(await word("Seashell Pendant")).toBe("terracotta");
     expect(await word("Wildflower Sink")).toMatch(/black|dark grey/);
+    expect(await word("Basino bathroom set")).toBe("taupe"); // was "brown", and came back as brown wood
     expect(["cream", "white", "beige"]).toContain(await word("Kora Side Table"));
     expect(["cream", "beige"]).toContain(await word("Shella Wall Light")); // was "white", and came back pure white
   });

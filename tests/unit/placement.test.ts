@@ -169,10 +169,10 @@ describe("placement planner", () => {
     const chairs = item("chairs").instances.sort((a, b) => a.Z - b.Z);
     expect(chairs[0]!.rect.h).toBeGreaterThan(chairs[3]!.rect.h);
   });
-  it("arranges pairs symmetrically, mirrors the second, hangs pendants and puts decor on a table", () => {
+  it("arranges pairs symmetrically without mirroring the product, hangs pendants and puts decor on a table", () => {
     const [s1, s2] = item("sides").instances;
     expect(Math.sign(s1!.X - plan.anchor.X)).toBe(-Math.sign(s2!.X - plan.anchor.X));
-    expect(s2!.orientation).toBe("mirrored");
+    expect(s2!.orientation).toBe("front"); // a mirrored pattern would be another product
     for (const p of item("pendants").instances) expect(p.mount).toBe("ceiling");
     for (const a of item("art").instances) expect(a.rect.y + a.rect.h).toBeLessThan(g.floorY);
     expect(item("vase").instances[0]!.mount).toBe("surface");

@@ -212,7 +212,7 @@ export async function depthMap(room: Buffer, W: number, H: number): Promise<Floa
  * the floor line, what looks like neither is an object, and what continues upwards from it belongs to it. Side walls and
  * objects are taken out of `floorMask`; sun and glare on the floor stay floor (flat, and nothing rises from them).
  */
-async function measureTaken(room: Buffer, depth: Float32Array | null, W: number, H: number, fy: number, floorMask: Uint8Array): Promise<RoomGeometry["taken"]> {
+async function measureTaken(room: Buffer, depth: Float32Array | null, W: number, H: number, fy: number, pxPerCm: number, floorMask: Uint8Array): Promise<RoomGeometry["taken"]> {
   if (!denseFeaturesReady() || !depth) return undefined;
   const f = await denseFeatures(room, W >= H ? 5 : Math.max(2, Math.round((5 * W) / H)), W >= H ? Math.max(2, Math.round((5 * H) / W)) : 5);
   const { cols, rows } = f, n = cols * rows, pw = W / cols, ph = H / rows, first = Math.ceil(fy / ph);
@@ -256,10 +256,14 @@ async function measureTaken(room: Buffer, depth: Float32Array | null, W: number,
     if (part.length < 6) continue;
     const dev = part.map((j) => depth[py(j) * W + px(j)]! - rowDepth[Math.floor(j / cols)]!).filter((d) => !Number.isNaN(d)).sort((a, b) => a - b), rises = dev.length ? dev[dev.length >> 1]! : 0;
     const above = flood(joins.filter((j) => cls[j] === OBJECT), OBJECT, (j) => !below(j), up);
-    if (rises < 0.03 && above.length < 4) continue;
+    if (rises < 0.03 && above.length < 4) { for (const j of part) v[j] = LYING; continue; }
     notFloor.push(...part);
-    for (const j of part) v[j] = 1;
-    for (const j of above) v[j] = 1;
+    // Doors and glass reach far above eye height, a chest of drawers or a desk does not.
+    const rowsUp = above.map((j) => Math.floor(j / cols)).sort((x, y) => x - y), cm = (row: number | undefined) => (row === undefined ? 0 : (fy - row * ph) / pxPerCm);
+    const body = cm(rowsUp[Math.floor(rowsUp.length * 0.15)]); // without a plant or a lamp that stands on top of it
+    const kind = rowsUp.length && body < SKIRTING_CM ? LYING : body < FURNITURE_CM && cm(rowsUp[0]) < FURNITURE_CM + 40 ? SOLID : TAKEN;
+    for (const j of part) v[j] = kind;
+    for (const j of above) v[j] = kind;
   }
   for (const i of notFloor) {
     const x0 = Math.floor((i % cols) * pw), y0 = Math.max(fy, Math.floor(Math.floor(i / cols) * ph));
@@ -268,22 +272,29 @@ async function measureTaken(room: Buffer, depth: Float32Array | null, W: number,
   return { cols, rows, v };
 }
 
+/** Kinds of `taken` patches: something in or on the wall (glass, a door) or not sure; furniture; something flat on the floor (toys, a mat, sun). */
+const TAKEN = 1, SOLID = 2, LYING = 3, FURNITURE_CM = 160, SKIRTING_CM = 15;
+
 /** Share of a rectangle that would hide things standing in the room (windows and doors have their own rules). */
 export function takenShare(g: Pick<RoomGeometry, "W" | "H" | "taken" | "windows" | "openings">, r: { x: number; y: number; w: number; h: number }): number {
   const t = g.taken;
   if (!t || r.w <= 0 || r.h <= 0) return 0;
-  const pw = g.W / t.cols, ph = g.H / t.rows, clear = [...(g.windows ?? []), ...(g.openings ?? [])];
+  const pw = g.W / t.cols, ph = g.H / t.rows, open = g.openings ?? [], clear = [...(g.windows ?? []), ...open];
+  const under = (list: Box[], x: number, y: number) => list.some((o) => x > o.x - o.w * 0.1 && x < o.x + o.w * 1.1 && y > o.y);
   let hit = 0, all = 0;
   for (let gy = Math.max(0, Math.floor(r.y / ph)); gy < Math.min(t.rows, Math.ceil((r.y + r.h) / ph)); gy++) for (let gx = Math.max(0, Math.floor(r.x / pw)); gx < Math.min(t.cols, Math.ceil((r.x + r.w) / pw)); gx++) {
     const x = (gx + 0.5) * pw, y = (gy + 0.5) * ph;
     all++;
-    if (t.v[gy * t.cols + gx] && !clear.some((o) => x > o.x - o.w * 0.1 && x < o.x + o.w * 1.1 && y > o.y)) hit++;
+    const kind = t.v[gy * t.cols + gx]!;
+    if (!kind || under(open, x, y)) continue; // seen through a door or glass
+    if (kind === LYING) hit += 0.25; // walked over rather than walked around, but a clean spot is better
+    else if (kind === SOLID || !under(clear, x, y)) hit++;
   }
   return all ? hit / all : 0;
 }
 
 /** Bump when the analysis changes: cached results from an older analysis are then recomputed. */
-const GEOMETRY_VERSION = 5;
+const GEOMETRY_VERSION = 11;
 
 /**
  * Room analysis, cached per room photo + render size (storage/room-analysis). The same photo always gives the same
@@ -293,7 +304,22 @@ export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; heigh
   const g = await analyzeRoomCached(roomJpeg, size, opts);
   const wallDetail = await measureWallDetail(roomJpeg, g.W, g.H, g.floorY);
   const openings = findOpenings({ ...g, wallDetail });
-  return { ...g, wallDetail, openings, windows: findWindows({ ...g, wallDetail, openings }) };
+  // An opening was measured deeper than the wall, so nothing stands there; a "window" may be the front of a chest of drawers.
+  const inside = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) > a.w * a.h * 0.5;
+  const windows = findWindows({ ...g, wallDetail, openings }).filter((w) => openings.some((o) => inside(w, o)) || solidShare(g, w) < 0.35);
+  return { ...g, wallDetail, openings, windows };
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Share of a wall area in front of which furniture stands (a chest of drawers is no window). */
+export function solidShare(g: Pick<RoomGeometry, "W" | "H" | "taken">, r: Box): number {
+  const t = g.taken;
+  if (!t) return 0;
+  const pw = g.W / t.cols, ph = g.H / t.rows;
+  let hit = 0, all = 0;
+  for (let gy = Math.max(0, Math.floor(r.y / ph)); gy < Math.min(t.rows, Math.ceil((r.y + r.h) / ph)); gy++) for (let gx = Math.max(0, Math.floor(r.x / pw)); gx < Math.min(t.cols, Math.ceil((r.x + r.w) / pw)); gx++) { all++; if (t.v[gy * t.cols + gx] === SOLID) hit++; }
+  return all ? hit / all : 0;
 }
 
 /**
@@ -635,7 +661,7 @@ async function analyzeRoomUncached(roomJpeg: Buffer, size: { width: number; heig
   for (const o of obstacles) if (!/door|window/.test(o.label) && o.y + o.h > fy) {
     for (let y = Math.max(fy, Math.round(o.y)); y < Math.min(H, Math.round(o.y + o.h)); y++) for (let x = Math.max(0, Math.round(o.x)); x < Math.min(W, Math.round(o.x + o.w)); x++) floorMask[y * W + x] = 0;
   }
-  const taken = await measureTaken(room, depth, W, H, fy, floorMask).catch(() => undefined);
+  const taken = await measureTaken(room, depth, W, H, fy, (fy - yh) / cameraH, floorMask).catch(() => undefined);
   const floorRows: RoomGeometry["floorRows"] = [];
   for (let y = fy; y < H; y++) {
     let xl = -1, xr = -1;

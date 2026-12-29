@@ -79,7 +79,12 @@ export async function trueColours(image: Buffer, guide: Buffer, instances: Verif
     const cut = /lamp/i.test(inst.role) ? twoParts(whole.map((i) => ({ y: (i / W) | 0, lab: at(pic, i, none) })), mid) : null;
     for (const [top, end] of cut ? [[y0, cut], [cut, y1]] as const : [[y0, y1]] as const) {
     const own = whole.filter((i) => i >= top * W && i < end * W);
-    const real = own.map((i) => at(plan, i, gain)), drawn = own.map((i) => at(pic, i, none)), R = mid(real), D = mid(drawn);
+    if (own.length < 25) continue;
+    const real = own.map((i) => at(plan, i, gain)), R = mid(real);
+    // Drawn a little beside its planned outline, the outline also holds wall: that is not the piece's colour. Mostly wall: nothing can be said.
+    const apart = !!G && far(R, G) > 16, seen = own.map((i) => at(pic, i, none)), drawn = apart ? seen.filter((p) => far(p, G) > 8) : seen;
+    if (drawn.length < own.length * 0.6) continue;
+    const D = mid(drawn);
     // Plain in the product photo: three quarters of it lie close to the middle colour.
     if (real.filter((p) => Math.hypot(p[1] - R[1], p[2] - R[2]) < 9).length < real.length * 0.75) continue;
     const change = colourChange(R, D);
@@ -98,8 +103,10 @@ export async function trueColours(image: Buffer, guide: Buffer, instances: Verif
       const here = at(pic, i, none), [L, a, b] = here, chroma = Math.hypot(a, b);
       // A white piece on a white wall: beside the planned silhouette only what is nearer to the piece's colour than to the wall's.
       const notWall = !G ? 1 : mine(i) ? smooth(far(here, G), 3, 8) : smooth(far(here, G) - far(here, D), 0, 5);
+      // A coloured wall inside the outline of a lamp stays the wall.
+      const free = !apart || mine(i) ? 1 : smooth(far(here, G!) - far(here, D), -4, 4);
       const like = cd < 6 ? smooth(24 - Math.hypot(L - D[0], 2 * (a - D[1]), 2 * (b - D[2])), 0, 10) * notWall : smooth(chroma / cd, 0.15, 0.45) * smooth(55 - Math.abs(turn(hue(a, b) - hd)), 0, 25);
-      share[i] = Math.round(255 * w0 * Math.max(like, mine(i) && cd < 6 ? 0.8 * notWall : 0));
+      share[i] = Math.round(255 * w0 * free * Math.max(like, mine(i) && cd < 6 ? 0.8 * notWall : 0));
     }
     // Decided pixel by pixel, the edge would be ragged: a very small blur makes it as soft as the edges the model draws.
     const { data: fine, info: fi } = await sharp(share, { raw: { width: W, height: H, channels: 1 } }).blur(0.8).raw().toBuffer({ resolveWithObject: true });

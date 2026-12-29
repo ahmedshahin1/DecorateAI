@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { cutOff, LIMITS, objectInLight, outlineScale, patternLeft, shapeVerdict, wrongPart } from "@/server/ai/verify-render";
+import { cutOff, LIMITS, objectInLight, outlineScale, patternLeft, shapeVerdict, wrongPart, zoneColour } from "@/server/ai/verify-render";
 
 // A 100×100 picture of a product: a top (upper third), a dark body, and a lighter strip on its left side.
 const W = 100, H = 100, rect = { x: 0, y: 0, w: W, h: H };
@@ -31,6 +31,23 @@ describe("one wrong part of a product", () => {
   });
   it("does not judge a product that is almost completely hidden", () => {
     expect(wrongPart(draw(product), draw(() => 245), (i) => i % W < 2 && i < W * 20, rect, W, H)).toBe(0);
+  });
+});
+
+describe("colour of a frame and of a lamp's foot", () => {
+  const paint = (colour: (x: number, y: number) => [number, number, number]) => { const b = Buffer.alloc(W * H * 3); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b.set(colour(x, y), (y * W + x) * 3); return b; };
+  const beige: [number, number, number] = [190, 175, 140], brown: [number, number, number] = [95, 60, 42], glass: [number, number, number] = [150, 140, 115], sky: [number, number, number] = [205, 215, 220];
+  const mirror = (frame: [number, number, number], inside: [number, number, number]) => paint((x, y) => (x < 14 || y < 14 || x >= W - 14 || y >= H - 14 ? frame : inside));
+  const rim = (b: Buffer) => Math.hypot(...zoneColour(mirror(beige, glass), b, () => true, rect, W, H, "rim")!);
+  it("lets the glass reflect the room, but not the frame change", () => {
+    expect(rim(mirror(beige, sky))).toBeLessThan(LIMITS.frameColour);
+    expect(rim(mirror(brown, glass))).toBeGreaterThan(LIMITS.frameColour);
+  });
+  it("lets the shade light up, but not the foot change its tint", () => {
+    const lamp = (shade: [number, number, number], foot: [number, number, number]) => paint((_, y) => (y < 60 ? shade : foot));
+    const tint = (b: Buffer) => { const z = zoneColour(lamp([220, 215, 205], [175, 172, 168]), b, () => true, rect, W, H, "foot")!; return Math.hypot(z[1], z[2]); };
+    expect(tint(lamp([255, 230, 170], [185, 178, 168]))).toBeLessThan(LIMITS.footTint);
+    expect(tint(lamp([255, 230, 170], [180, 140, 95]))).toBeGreaterThan(LIMITS.footTint);
   });
 });
 

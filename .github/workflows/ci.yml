@@ -43,6 +43,9 @@ jobs:
       - name: Customer journey
         if: ${{ !cancelled() }}
         run: cp .env.example .env.local && pnpm exec playwright test prototype --output shots/journey
+      - name: What the page showed when it failed
+        if: failure()
+        run: find shots -name error-context.md -exec cat {} +
       - uses: actions/upload-artifact@v4
         if: always()
         with:

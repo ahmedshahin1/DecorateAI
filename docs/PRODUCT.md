@@ -24,7 +24,7 @@ pictures checked against the plan · deterministic budget · conversational edit
 | B Product intelligence | identity, variant, role, mount, size, look, clean reference, pieces per photo / per sale | `server/catalog/*`, `server/ai/product-refs.ts` |
 | C Layout planner | functional groups, positions in cm, clearances, collisions, orientation | `server/ai/placement.ts` |
 | D Budget optimiser | integer arithmetic, priorities, alternatives (best value / premium in budget) | `server/ai/budget-optimizer.ts` |
-| E Visualisation | drawn plan + authentic references → image model; local corrections and edits | `server/ai/guided-render.ts`, `providers/` |
+| E Visualisation | drawn plan + authentic references → image model; the room's own colours given back; local corrections and edits | `server/ai/guided-render.ts`, `room-tones.ts`, `true-colours.ts`, `providers/` |
 | F Verification + correction | compare the picture with the plan; repair, retry (bounded) or flag | `server/ai/verify-render.ts` |
 
 The image model never decides commercial facts, prices, identities, quantities or budgets.

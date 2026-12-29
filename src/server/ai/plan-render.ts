@@ -5,7 +5,7 @@
  *  - Pieces on a table are drawn right after the table they stand on.
  *  - Floor shadows are the product's real footprint projected onto the floor (perspective-correct
  *    quadrilateral, blurred) plus a darker contact line at the base.
- *  - The second of a pair is mirrored so pairs read as a designed arrangement.
+ *  - Only a seat may be mirrored (turned to face the group); any other product keeps the side its photo shows.
  *  - Pendants get a cord up to the ceiling. Wall pieces get a soft drop shadow.
  *  - Product colours are nudged toward the room's light (compose.ts matchColour).
  * The debug overlay shows what the planner saw: floor mask, horizon / floor / ceiling lines, a 50 cm floor

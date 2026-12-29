@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, patternPlan: 4.5, patternLeft: 0.3, shapeWrong: 0.7, shapeWrongSmall: 0.6, shapeSure: 0.76, shapePart: 0.12, shapeRest: 0.85, smallPiece: 45, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, patternPlan: 4.5, patternLeft: 0.3, shapeWrong: 0.7, shapeWrongSmall: 0.6, shapeSure: 0.76, shapePart: 0.12, shapeRest: 0.85, smallPiece: 45, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7, frameColour: 18, footTint: 13, tint: 17 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -227,6 +227,25 @@ export function wrongPart(guide: Buffer, result: Buffer, visible: (i: number) =>
     return top / idx.length;
   };
   return Math.min(share(plan), share(plan.map((_, i) => plan[((i / w) | 0) * w + (w - 1 - (i % w))]!)));
+}
+
+/**
+ * Median colour change (Lab) of one zone of a piece: the outer rim (a mirror's frame; its glass may show anything) or the lower
+ * third (a lamp's foot, which does not light up). The colour of the whole piece hides both: a beige frame drawn as brown wood and a
+ * light grey foot drawn honey-coloured both passed. null = the zone is too small to judge.
+ */
+export function zoneColour(guide: Buffer, result: Buffer, visible: (i: number) => boolean, r: Rect, W: number, H: number, zone: "rim" | "foot"): [number, number, number] | null {
+  const band = Math.max(2, Math.round(Math.min(r.w, r.h) * 0.12)), diff: number[][] = [[], [], []], plan: number[][] = [[], [], []];
+  const seen = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && visible(y * W + x);
+  const edge = (x: number, y: number, e: number) => !seen(x - e, y) || !seen(x + e, y) || !seen(x, y - e) || !seen(x, y + e);
+  for (let y = Math.max(0, zone === "foot" ? Math.floor(r.y + r.h * 0.67) : r.y); y < Math.min(H, r.y + r.h); y++) for (let x = Math.max(0, r.x); x < Math.min(W, r.x + r.w); x++) {
+    if (!seen(x, y) || edge(x, y, 2) || (zone === "rim" && !edge(x, y, band))) continue; // the outermost pixels are mixed with the room
+    const i = (y * W + x) * 3, a = toLab(guide[i]!, guide[i + 1]!, guide[i + 2]!), b = toLab(result[i]!, result[i + 1]!, result[i + 2]!);
+    for (let q = 0; q < 3; q++) { plan[q]!.push(a[q]!); diff[q]!.push(b[q]!); }
+  }
+  if (plan[0]!.length < 30) return null;
+  const mid = (l: number[]) => l.sort((x, y) => x - y)[l.length >> 1]!;
+  return [0, 1, 2].map((q) => mid(diff[q]!) - mid(plan[q]!)) as [number, number, number];
 }
 
 /**
@@ -445,6 +464,7 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
   const missing = o.instances.map((inst, k) => (masks[k] ? cutOff(roomPx, planPx, gotPx, visible(k), (i) => !masks.some((m) => m && m[i]! > 20), inst.rect, W, H) : null));
 
   const sharpPx = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer(), [planSharp, gotSharp] = await Promise.all([sharpPx(o.guide), sharpPx(o.result)]);
+  const zones = o.instances.map((inst, k) => (!masks[k] ? null : inst.role === "mirror" ? zoneColour(planPx, gotPx, visible(k), inst.rect, W, H, "rim") : /table_lamp|floor_lamp/.test(inst.role) ? zoneColour(planPx, gotPx, visible(k), inst.rect, W, H, "foot") : null));
   const patterns = o.instances.map((inst, k) => (masks[k] && inst.role !== "mirror" ? patternLeft(planSharp, gotSharp, visible(k), inst.rect, W, H) : null));
 
   // One after the other: each look is a run of the same model.
@@ -473,6 +493,9 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // Right products: at most 3 % of their area (about 200 checked), a black table drawn with a white top 21 %. Lamps: right ones
     // at most 1 %, a white foot drawn black 66 %.
     if (parts[k]! > LIMITS.partShare) return { ...r, verdict: "wrong_product", note: "a part of it has a different colour than in the product photo" };
+    // Right frames change by at most 9 (18 checked), a beige one drawn as brown wood by 32.
+    const zone = zones[k];
+    if (zone && inst.role === "mirror" && Math.hypot(...zone) > LIMITS.frameColour) return { ...r, verdict: "wrong_product", note: "its frame has a different colour than in the product photo" };
     // Right pieces keep at least 45 % of their pattern (160 checked), a speckled lamp drawn smooth 13 %.
     if (r.pattern !== null && r.pattern < LIMITS.patternLeft) return { ...r, verdict: "wrong_product", note: "its surface pattern is missing" };
     const scale = r.size ?? [];
@@ -489,6 +512,10 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // Small wall lights of another shape reached 0.58, 0.63 and 0.64; right products 0.71 and more (one tiny pendant 0.66).
     if (sg < LIMITS.sameUnsure) return { ...r, verdict: "uncertain", note: "too small or too different to be sure that it is the same product" };
     if (colourShift > LIMITS.colourUnsure) return { ...r, verdict: "uncertain", note: "its colour may differ from the product photo" };
+    // Right feet change their tint by at most 10 (40 lamps), a light grey one drawn honey-coloured by 16.
+    if (zone && inst.role !== "mirror" && Math.hypot(zone[1], zone[2]) > LIMITS.footTint) return { ...r, verdict: "uncertain", note: "the colour of its foot may differ from the product photo" };
+    // Pieces that give no light keep their tint: right ones changed it by at most 13 (220 checked), a navy pattern drawn brown by 17.
+    if (!/lamp|light|chandelier|mirror/.test(inst.role) && Math.hypot(a[1] - b[1], a[2] - b[2]) > LIMITS.tint) return { ...r, verdict: "uncertain", note: "its colour may differ from the product photo" };
     return { ...r, verdict: "ok", note: "" };
   });
 

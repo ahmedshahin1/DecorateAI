@@ -1,0 +1,511 @@
+{
+ "what": "Second independent hold-out: 30 products (31 pieces) and 6 rooms never used before, engine frozen at dd28a0d before the first picture, one fixed seed, no picture left out. Judged by eye by Claude from enlarged comparisons with the product photos, one reviewer.",
+ "ai_cost_usd": 0,
+ "model": "FLUX.2-klein-4B on 4 processor cores",
+ "ai_calls": 8,
+ "failed_ai_calls": 0,
+ "totals": {
+  "n": 31,
+  "id": 27,
+  "geo": 29,
+  "col": 22,
+  "pla": 25,
+  "right": 22,
+  "first": 20,
+  "falseok": 6,
+  "ok": 27,
+  "alarm": 1
+ },
+ "scenes": [
+  {
+   "scene": "G-J1",
+   "room_photo": "https://www.flickr.com/photos/chop/8415043585",
+   "seconds_first": 386,
+   "seconds_correction": null,
+   "check_first": {
+    "passed": false,
+    "right": 4,
+    "of": 5,
+    "room": 0.91,
+    "extras": 1,
+    "pieces": {
+     "cactra-wall-light#1": "ok",
+     "toora-planter-pot#1": "ok",
+     "stoneza-lamp#1": "wrong_size",
+     "axis-side-table#1": "ok",
+     "tawlaa-pendant#1": "ok"
+    }
+   },
+   "check_after_correction": null,
+   "right_by_eye_first": 5,
+   "added_objects_by_eye": 1,
+   "added_note": "a second wall light that nobody asked for",
+   "room_by_eye": "walls, floor, window kept; plants, a vase and a toy bus of the client removed",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "axis-side-table",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "toora-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "stands in front of the drawers"
+    },
+    {
+     "product": "tawlaa-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "cactra-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "a little darker"
+    },
+    {
+     "product": "stoneza-lamp",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "on the floor among the toys"
+    }
+   ]
+  },
+  {
+   "scene": "H-J2",
+   "room_photo": "https://www.flickr.com/photos/gromgull/5460533515",
+   "seconds_first": 344,
+   "seconds_correction": null,
+   "check_first": {
+    "passed": true,
+    "right": 6,
+    "of": 6,
+    "room": 0.87,
+    "extras": 0,
+    "pieces": {
+     "terracotta-whisper#1": "ok",
+     "helia-side-table#1": "ok",
+     "rustica-lamp#1": "ok",
+     "verona-olive-planter#1": "ok",
+     "verona-olive-planter#2": "ok",
+     "umbra-pendant#1": "ok"
+    }
+   },
+   "check_after_correction": null,
+   "right_by_eye_first": 5,
+   "added_objects_by_eye": 0,
+   "room_by_eye": "kept, but clearly brighter than the photo",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "helia-side-table",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "umbra-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "lit"
+    },
+    {
+     "product": "verona-olive-planter",
+     "pieces": 2,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "two pieces, both right"
+    },
+    {
+     "product": "terracotta-whisper",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "rustica-lamp",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "foot honey-coloured instead of light grey"
+    }
+   ]
+  },
+  {
+   "scene": "I-J3",
+   "room_photo": "https://www.flickr.com/photos/fuzzcat/5818757665/",
+   "seconds_first": 353,
+   "seconds_correction": null,
+   "check_first": {
+    "passed": false,
+    "right": 4,
+    "of": 5,
+    "room": 0.84,
+    "extras": 1,
+    "pieces": {
+     "coralia-wall-light#1": "uncertain",
+     "canara-fountain#1": "ok",
+     "noura-planter-pot#1": "ok",
+     "nordic-grain-pendant-piece-#1": "ok",
+     "bar-stool-piece-#1": "ok"
+    }
+   },
+   "check_after_correction": null,
+   "right_by_eye_first": 4,
+   "added_objects_by_eye": 0,
+   "room_by_eye": "kept, but the orange-brown walls became olive",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "bar-stool-piece-",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "nordic-grain-pendant-piece-",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "canara-fountain",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "coralia-wall-light",
+     "pieces": 1,
+     "identity": 0,
+     "shape_and_size": 0,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "its round black opening is gone"
+    },
+    {
+     "product": "noura-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "scene": "J-J4",
+   "room_photo": "https://www.flickr.com/photos/juhansonin/318623998",
+   "seconds_first": 340,
+   "seconds_correction": 217,
+   "check_first": {
+    "passed": false,
+    "right": 2,
+    "of": 5,
+    "room": 0.87,
+    "extras": 1,
+    "pieces": {
+     "terrazo-wall-light#1": "wrong_product",
+     "cavo-bathroom-set#1": "missing",
+     "anthill-pendant#1": "ok",
+     "calma-fountain#1": "wrong_product",
+     "riviera-lemon-pot#1": "ok"
+    }
+   },
+   "check_after_correction": {
+    "passed": true,
+    "right": 5,
+    "of": 5,
+    "room": 0.87,
+    "extras": 0,
+    "pieces": {
+     "terrazo-wall-light#1": "ok",
+     "cavo-bathroom-set#1": "ok",
+     "anthill-pendant#1": "ok",
+     "calma-fountain#1": "ok",
+     "riviera-lemon-pot#1": "ok"
+    }
+   },
+   "right_by_eye_first": 1,
+   "added_objects_by_eye": 0,
+   "room_by_eye": "kept, brighter; a grey rectangle behind the hanging lamp, made by our own colour step",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "calma-fountain",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "blue instead of dark grey"
+    },
+    {
+     "product": "terrazo-wall-light",
+     "pieces": 1,
+     "identity": 0,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 0,
+     "right": 0,
+     "note": "plain brown, speckles gone; over the small door"
+    },
+    {
+     "product": "riviera-lemon-pot",
+     "pieces": 1,
+     "identity": 0,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "stripes grey-brown instead of navy, lemons gone"
+    },
+    {
+     "product": "cavo-bathroom-set",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "half over the small door"
+    },
+    {
+     "product": "anthill-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    }
+   ]
+  },
+  {
+   "scene": "K-J5",
+   "room_photo": "https://www.flickr.com/photos/oh-berlin/7092840045",
+   "seconds_first": 301,
+   "seconds_correction": 358,
+   "check_first": {
+    "passed": false,
+    "right": 3,
+    "of": 5,
+    "room": 0.82,
+    "extras": 0,
+    "pieces": {
+     "cascaro-sink#1": "wrong_product",
+     "terrava-sink#1": "ok",
+     "arvela-wall-light#1": "wrong_size",
+     "lirra-planter-pot#1": "ok",
+     "hedra-pendant#1": "ok"
+    }
+   },
+   "check_after_correction": {
+    "passed": false,
+    "right": 4,
+    "of": 5,
+    "room": 0.82,
+    "extras": 1,
+    "pieces": {
+     "cascaro-sink#1": "ok",
+     "terrava-sink#1": "ok",
+     "arvela-wall-light#1": "wrong_size",
+     "lirra-planter-pot#1": "ok",
+     "hedra-pendant#1": "ok"
+    }
+   },
+   "right_by_eye_first": 3,
+   "added_objects_by_eye": 0,
+   "room_by_eye": "kept, but much brighter than the photo",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "lirra-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "terrava-sink",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "the mirror of this product page"
+    },
+    {
+     "product": "hedra-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "lit"
+    },
+    {
+     "product": "arvela-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "rough surface drawn smooth, darker"
+    },
+    {
+     "product": "cascaro-sink",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 0,
+     "right": 1,
+     "note": "bowl sink without a counter"
+    }
+   ]
+  },
+  {
+   "scene": "L-J6",
+   "room_photo": "https://www.flickr.com/photos/davidcjones/5862419127",
+   "seconds_first": 358,
+   "seconds_correction": null,
+   "check_first": {
+    "passed": false,
+    "right": 4,
+    "of": 5,
+    "room": 0.89,
+    "extras": 1,
+    "pieces": {
+     "wildflower-sink#1": "uncertain",
+     "basino-bathroom-set#1": "ok",
+     "stellara-wall-light#1": "ok",
+     "torche-planter-pot#1": "ok",
+     "trio-pendant#1": "ok"
+    }
+   },
+   "check_after_correction": null,
+   "right_by_eye_first": 2,
+   "added_objects_by_eye": 0,
+   "room_by_eye": "the client's dark TV panel became a bright window",
+   "fully_right": false,
+   "by_eye": [
+    {
+     "product": "torche-planter-pot",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": ""
+    },
+    {
+     "product": "trio-pendant",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 1,
+     "placement": 1,
+     "right": 1,
+     "note": "lit"
+    },
+    {
+     "product": "stellara-wall-light",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "dark brown instead of taupe"
+    },
+    {
+     "product": "basino-bathroom-set",
+     "pieces": 1,
+     "identity": 1,
+     "shape_and_size": 1,
+     "colour_and_material": 0,
+     "placement": 1,
+     "right": 0,
+     "note": "frame brown wood instead of beige"
+    },
+    {
+     "product": "wildflower-sink",
+     "pieces": 1,
+     "identity": 0,
+     "shape_and_size": 0,
+     "colour_and_material": 0,
+     "placement": 0,
+     "right": 0,
+     "note": "smooth black bowl instead of rough stone; without a counter"
+    }
+   ]
+  }
+ ]
+}
