@@ -60,6 +60,9 @@ Overall sizes are the merchant's. The surface colour comes from one photo, so re
 
 ## Checklist for the first test on a real iPhone (10 minutes)
 
+Quickest look without a computer: open a `.usdz` file from `public/view3d/models/` in the iPhone's Files app and choose AR (points 1, 2, 4; here Apple lets
+you resize the piece, so point 3 does not apply; 100 % is the true size).
+
 Start: double-click `Test on my phone.cmd` on the Windows computer, type your e-mail address, scan the code, enter the PIN from the e-mail. Needed: a
 tape measure and a well-lit floor with some pattern (a plain shiny floor is hard for every phone).
 

@@ -149,7 +149,7 @@ jobs:
           make_latest: ${{ needs.e2e-windows.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.make_latest == true }}
           prerelease: ${{ !(needs.e2e-windows.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.make_latest == true) }}
           body: |
-            Decorate AI ${{ steps.ver.outputs.version }} — standalone desktop prototype. Everything runs on your computer: no API keys, no paid services, room photos stay on this PC.
+            Decorate AI ${{ steps.ver.outputs.version }} — desktop prototype. No API keys, no paid services. Projects and room photos are kept on this PC; the realistic picture is made by a free online AI service, and only after you allow it.
 
             **Packaged-app test on a clean Windows runner (silent install → first launch → in-app AI setup → design → 3-D render → exports → quit): ${{ needs.e2e-windows.result }}.** The report and screenshots are in the workflow run's "desktop-e2e-windows" artifact.
 
@@ -157,16 +157,18 @@ jobs:
             1. Download `DecorateAI-Windows-${{ steps.ver.outputs.version }}.exe` (installer) — or the `.zip` (portable).
             2. Optional: check it against `SHA256SUMS.txt` (PowerShell: `Get-FileHash .\DecorateAI-Windows-${{ steps.ver.outputs.version }}.exe`).
             3. Run it. **The installer is not code-signed** (no paid certificate), so Windows SmartScreen shows "Windows protected your PC": click **More info → Run anyway**. Nothing in Windows security needs to be turned off.
-            4. On first launch the app opens its **AI setup**: it checks your hardware and downloads the free local AI engine (Python runtime, PyTorch, open 3-D/vision models; about 4 GB, plus 5.7 GB if you add the optional photo-refinement pack; every file SHA-256-verified; resume and repair built in). No terminal, Python or developer tools needed.
+            4. The app opens directly. **Nothing else has to be downloaded** for designs, products, budget, quotation, the 3-D viewer and the realistic picture (the picture needs internet, your consent, and free quota: a few pictures a day).
+               Optional: Settings → Local AI engine downloads about 4 GB of free models for building 3-D models and the 3-D room render on this computer (every file SHA-256-verified).
             5. Create your account (the first account on the computer is its owner), then open Projects, 3-D Assets or Settings.
 
             ### Hardware
-            - Windows 10/11 64-bit, 4+ CPU cores, **16 GB RAM recommended** (8 GB minimum, slower), ~12 GB free disk.
+            - Windows 10/11 64-bit, about 3 GB free disk for the app. Only for the optional local 3-D engine: 4+ CPU cores, **16 GB RAM recommended**, ~12 GB free disk.
             - NVIDIA GPU (CUDA) optional — much faster 3-D model builds; without one everything runs on the CPU (minutes per product, longer for a first room).
-            - Internet only for the one-time AI setup and the catalog (product list and photos); designs and renders run locally.
+            - Internet for the catalog (product list and photos) and for the realistic picture.
 
             ### Privacy
-            - Room photos and projects stay on your computer. Free online AI services (better chat planning; light blending in 2D Preview) are **off** until you turn on "Allow free online AI services" in Settings, which says exactly what would be sent where.
+            - Room photos and projects stay on your computer. Free online AI services are **off** until you allow them; the app says before the first picture what is sent where (the room photo and product photos).
+            - Known limit: on products and rooms it had never seen, 22 of 31 products in the AI picture were right (strict check by eye). Look at a picture before it goes to a client.
             - Known limit: 3-D product models are built on the CPU from a single product photo; models that fail the quality checks (shape vs the photo, size vs the catalog) are listed by name with the reason and left out of the 3-D picture rather than shown wrong.
 
             ### Also

@@ -26,8 +26,9 @@ Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING 
 | Phone test without hosting (`Test on my phone.cmd`, only for the e-mail addresses typed in) | IMPLEMENTED BUT UNVERIFIED: tested with a stand-in for Cloudflare's program | `DEPLOYMENT.md` |
 | Several products at once in AR, room scanning | NOT IMPLEMENTED; path in `ROADMAP.md` | |
 | Closed online copy of the whole app (invitation codes, daily limits, owner account) | IMPLEMENTED, tested locally; BLOCKED for the internet: no free host fits | `DEPLOYMENT.md` |
-| Demo zip (Node.js needed) | VERIFIED WORKING on Linux and on GitHub's Windows machine up to the consent question | workflow "Demo zip on Windows" |
-| Windows installer | VERIFIED WORKING on GitHub's Windows machine (installed, set up, used, closed); unsigned; pre-release, "latest" is still the older build 53 | workflow "Desktop apps" |
+| Demo zip (Node.js needed) | VERIFIED WORKING on Linux and on GitHub's Windows machine up to the consent question; on 2026-12-29 the free quota was used up, the app said so and offered to retry | workflow "Demo zip on Windows" |
+| Windows installer | VERIFIED WORKING on GitHub's Windows machine, 14/14 steps (build 136, app code of `a3dba8a`: installed, set up, used, closed); online AI was off in that test; unsigned; pre-release, "latest" is still the older build 53 | workflow "Desktop apps" |
+| macOS app | IMPLEMENTED BUT UNVERIFIED; none in build 136 (GitHub had no free Mac); last one is in build 133 | releases |
 | Optional 3-D render with local models | PARTIALLY WORKING (about half of the products pass the 3-D checks) | archive, update 13 |
 
 ## Known limits
