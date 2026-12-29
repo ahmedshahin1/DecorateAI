@@ -250,6 +250,19 @@ export function findOpenings(g: Pick<RoomGeometry, "W" | "floorY" | "horizonY" |
   return out;
 }
 
+/**
+ * The client measured the room: the whole scene is rescaled to the real size (one photo fixes the shape of the room, a
+ * single known length fixes its size). The wall width wins; the ceiling height alone also gives the scale.
+ */
+export function applyMeasurements(g: RoomGeometry, m: { wall_width_cm?: number | null; ceiling_height_cm?: number | null } | null | undefined): RoomGeometry {
+  if (!m?.wall_width_cm && !m?.ceiling_height_cm) return g;
+  const seenHeight = g.ceilingY === null ? null : (g.floorY - g.ceilingY) / ppcAt(g, g.floorY);
+  const k = m.wall_width_cm ? m.wall_width_cm / g.backWallWidthCm : seenHeight ? m.ceiling_height_cm! / seenHeight : 1;
+  if (!(k > 0.4 && k < 2.5)) return { ...g, warnings: [...g.warnings, "Placement: the room size you entered does not fit this photo, so the estimate was kept — please check the numbers."] };
+  return { ...g, cameraHeightCm: g.cameraHeightCm * k, nearZ: g.nearZ * k, wallZ: g.wallZ * k, backWallWidthCm: Math.round(g.backWallWidthCm * k), ceilingHeightCm: m.ceiling_height_cm ?? g.ceilingHeightCm * (seenHeight ? k : 1),
+    cameraSource: "measured", confidence: Math.max(g.confidence, 0.95), method: `${g.method}; the client's measurements`, warnings: g.warnings.filter((w) => !/scale|implausible/i.test(w)) };
+}
+
 /** Windows: floor-length glass, or a large part of the wall between sill and lintel height that is not plain wall and not a door. */
 export function findWindows(g: Pick<RoomGeometry, "W" | "floorY" | "horizonY" | "cameraHeightCm" | "wallDetail" | "openings">): { x: number; y: number; w: number; h: number }[] {
   const d = g.wallDetail, C = DETAIL_CELL, ppc = ppcAt(g, g.floorY), openings = g.openings ?? [];

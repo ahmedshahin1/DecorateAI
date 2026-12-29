@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { normalizeDims, parseSize, piecesPerUnit } from "@/server/catalog/product-dims";
 import { aspectDeviation, aspectRange, assetConfidence, classifyPhoto, nms, pickBest, type ProductAsset } from "@/server/ai/product-assets";
-import { backWallWidth, findOpenings, findWindows, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt } from "@/server/ai/room-geometry";
+import { applyMeasurements, backWallWidth, findOpenings, findWindows, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt } from "@/server/ai/room-geometry";
 import { planPlacement, sizeInstance, validatePlan, wallBusyShare, wallDetailShare, type Place, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
 import { reapplyProducts } from "@/server/ai/compose";
@@ -275,6 +275,25 @@ describe("pieces on table tops", () => {
     expect(fitsOnTop({ w: 80, d: 80 }, { w: 40, d: 40 })).toBe(false);
     expect(fitsOnTop({ w: 15, d: 15 }, { w: 40, d: 40 })).toBe(true);
     expect(fitsOnTop({ w: 30, d: 30 }, { w: 120, d: 0 })).toBe(true); // unknown depth: use the width
+  });
+});
+
+describe("the client's own room measurements", () => {
+  const g = geometryFromLines({ W: 1024, H: 768, floorY: 500, horizonY: 300, cameraHeightCm: 140 }), at = (x: typeof g) => floorToImage(x, 100, x.wallZ);
+  it("a wider room makes every product smaller in the picture, in proportion", () => {
+    const wide = applyMeasurements(g, { wall_width_cm: Math.round(g.backWallWidthCm * 1.5) });
+    expect(wide.backWallWidthCm).toBeCloseTo(g.backWallWidthCm * 1.5, -1);
+    expect((at(wide).x - 512) / (at(g).x - 512)).toBeCloseTo(1 / 1.5, 2); // one metre on the back wall
+    expect(wide.floorY).toBe(g.floorY);
+    expect(wide.cameraSource).toBe("measured");
+  });
+  it("uses the ceiling height when only that is known, and refuses numbers that cannot fit the photo", () => {
+    const seen = { ...g, ceilingY: 100 }, est = (500 - 100) / ((500 - 300) / 140);
+    expect(applyMeasurements(seen, { ceiling_height_cm: est * 1.2 }).cameraHeightCm).toBeCloseTo(168, 0);
+    const bad = applyMeasurements(g, { wall_width_cm: g.backWallWidthCm * 6 });
+    expect(bad.cameraHeightCm).toBe(g.cameraHeightCm);
+    expect(bad.warnings.join()).toContain("does not fit this photo");
+    expect(applyMeasurements(g, null)).toBe(g);
   });
 });
 

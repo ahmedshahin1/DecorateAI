@@ -5,6 +5,7 @@
  * versions. All state comes from GET /api/rooms/:id/state (polled while
  * a job runs). Every edit calls the API, which returns a NEW version id.
  */
+import { RoomSize, type Measurements } from "./room-size";
 import { RenderStatus, metaObject } from "./render-status";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ExternalLink, Heart, ImageUp, Loader2, Minus, Plus, RefreshCw, Search, Send, Share2, Trash2, X } from "lucide-react";
@@ -222,6 +223,14 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
               })
             }
           />
+          {hasImage && (
+            <RoomSize
+              locale={locale}
+              value={((state.room?.preferences ?? {}) as { measurements?: Measurements }).measurements ?? null}
+              busy={busy}
+              onSave={(m) => run(async () => { await callJson(`/api/rooms/${roomId}/size`, { method: "PUT", body: JSON.stringify(m) }); await refresh(versionId ?? undefined); setToast(t.sizeSaved); })}
+            />
+          )}
           {cur && <BudgetSummary cur={cur} t={t} money={money} />}
           <Versions state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
         </div>

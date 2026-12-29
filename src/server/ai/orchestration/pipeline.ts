@@ -14,7 +14,7 @@ import { mergeLightPass, productAlignmentError, reapplyProducts } from "../compo
 import { planPlacement, validatePlan, type Instance, type Place, type PlanInput, type Rect } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
-import { analyzeRoom as analyzeRoomGeometry, type RoomGeometry } from "../room-geometry";
+import { analyzeRoom as analyzeRoomGeometry, applyMeasurements, type RoomGeometry } from "../room-geometry";
 import { releaseModel } from "../vision-models";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
@@ -585,7 +585,7 @@ async function renderWithRealProducts(
   // Free each photo model as soon as its step is done: detector + segmenter + depth held together peaked at
   // ~7 GB in the worker (the desktop app's main process). Reloading costs seconds; running out of memory costs the job.
   await releaseModel("sam");
-  const geometry = await analyzeRoomGeometry(room, size);
+  const geometry = applyMeasurements(await analyzeRoomGeometry(room, size), await measurementsOf(job.room_id));
   await releaseModel("depth");
   await releaseModel("detector");
   await reportProgress(job.id, 88, "Placing every product at its real size");
@@ -977,7 +977,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     diag.stage = "placement";
     await reportProgress(job.id, 84, "Placing every product at its real size");
     const room = await sharp(await getFile(image.storage_path)).rotate().jpeg().toBuffer();
-    const geometry = await analyzeRoomGeometry(room, size, { detectObjects: false });
+    const geometry = applyMeasurements(await analyzeRoomGeometry(room, size, { detectObjects: false }), await measurementsOf(version.room_id));
     // An edited design whose earlier version has a checked picture: unchanged pieces keep their exact place and pixels.
     const edit = refEditor ? await editOfPicture(version, image.id, geometry, inputs, items) : null;
     const variant = Math.floor(Math.random() * 2); // "Try another look": the arrangement may be mirrored
@@ -1116,6 +1116,9 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     return saveRenderFailure(versionId, diag, e);
   }
 }
+
+/** Optional measurements the client typed in (cm). */
+const measurementsOf = async (roomId: string) => (await q1<{ m: { wall_width_cm?: number | null; ceiling_height_cm?: number | null } | null }>("select preferences->'measurements' as m from rooms where id=$1", [roomId]))?.m;
 
 /** Where every piece stands in a picture, kept with the picture so that an edit can leave the rest alone. */
 export type SavedLayout = { room_image_id: string; camera: string; items: { key: string; product_id: string; variant_id: string | null; role: string; /** the client's wish this position already follows */ moved_at?: number | null; instances: Instance[] }[] };
