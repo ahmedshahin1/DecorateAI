@@ -307,6 +307,16 @@ describe("windows and doors read from the photo (no model)", () => {
     const rect = (k: string) => plan.items.find((i) => i.key === k)!.instances[0]!.rect;
     for (const r of [WINDOW, DOOR, rect("lamp")]) expect(meet(rect("mirror"), r)).toBe(false);
   });
+  it("leaves pinned pieces where they are and puts a replacement in the old spot", async () => {
+    const g = await make();
+    const first = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("side", "side_table", 40, 40, 45), item("pot", "planter", 50, 50, 60)]);
+    const at = (p: typeof first, k: string) => p.items.find((i) => i.key === k)!.instances;
+    const old = at(first, "side")[0]!;
+    const next = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("new", "side_table", 45, 45, 50), item("pot", "planter", 50, 50, 60)], { variant: 1, pinned: new Map([["table", at(first, "table")], ["pot", at(first, "pot")]]), prefer: new Map([["new", [{ X: old.X, Z: old.Z }]]]) });
+    expect(at(next, "table")[0]!.rect).toEqual(at(first, "table")[0]!.rect);
+    expect(at(next, "pot")[0]!.rect).toEqual(at(first, "pot")[0]!.rect);
+    expect(at(next, "new")[0]).toMatchObject({ X: old.X, Z: old.Z });
+  });
   it("keeps the floor in front of a door free and a pair of planters symmetric", async () => {
     const g = await make();
     const plan = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("pot", "planter", 50, 50, 60, 2)]);

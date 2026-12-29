@@ -11,10 +11,10 @@
 import sharp from "sharp";
 import { bestCutout, productInstanceCutout } from "../cutout";
 import { mergeLightPass, productAlignmentError, reapplyProducts } from "../compose";
-import { planPlacement, validatePlan, type PlanInput } from "../placement";
+import { planPlacement, validatePlan, type Instance, type PlanInput, type Rect } from "../placement";
 import { prepareCutout, renderPlan } from "../plan-render";
 import { dimsFor, getProductAsset } from "../product-assets";
-import { analyzeRoom as analyzeRoomGeometry } from "../room-geometry";
+import { analyzeRoom as analyzeRoomGeometry, type RoomGeometry } from "../room-geometry";
 import { releaseModel } from "../vision-models";
 import { engineStatus } from "../local-engine";
 import { renderScene } from "../scene-render";
@@ -29,7 +29,7 @@ import { q, q1 } from "@/server/db";
 import { QUALITY, qualityPreset } from "@/server/services/app-settings";
 import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
-import { createVersion, getItems, getVersion, selectionToItem, type ItemRow } from "@/server/services/designs";
+import { createVersion, getItems, getVersion, selectionToItem, type ItemRow, type VersionRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
 import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
 import { guidedRender, photoPriority, type GuidedProduct, type GuidedResult } from "../guided-render";
@@ -976,8 +976,10 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     await reportProgress(job.id, 84, "Placing every product at its real size");
     const room = await sharp(await getFile(image.storage_path)).rotate().jpeg().toBuffer();
     const geometry = await analyzeRoomGeometry(room, size, { detectObjects: false });
+    // An edited design whose earlier version has a checked picture: unchanged pieces keep their exact place and pixels.
+    const edit = refEditor ? await editOfPicture(version, image.id, geometry, inputs, items) : null;
     const variant = Math.floor(Math.random() * 2); // "Try another look": the arrangement may be mirrored
-    const plan = planPlacement(geometry, inputs, { variant });
+    const plan = planPlacement(geometry, inputs, { variant, pinned: edit?.pinned, prefer: edit?.prefer });
     for (const pi of plan.items) {
       const it = items.find((x) => x.id === pi.key)!;
       const o = outcomes.find((x) => x.item_id === pi.key);
@@ -1030,7 +1032,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       let r: GuidedResult;
       let pct = 86;
       try {
-        r = await guidedRender(refEditor, { room, guide: guide.image, instances: vi, products, width: size.width, height: size.height, seed: Math.floor(Math.random() * 1_000_000), maxGenerations: env().AI_MAX_GENERATIONS, onProgress: (m) => reportProgress(job.id, (pct = Math.min(97, pct + 2)), m) });
+        r = await guidedRender(refEditor, { room, guide: guide.image, instances: vi, products, width: size.width, height: size.height, seed: Math.floor(Math.random() * 1_000_000), maxGenerations: env().AI_MAX_GENERATIONS, start: edit ? { image: edit.image, gone: edit.gone, fresh: new Set(vi.map((i) => `${i.key}#${i.index}`).filter((id) => !edit.kept.has(id))) } : undefined, onProgress: (m) => reportProgress(job.id, (pct = Math.min(97, pct + 2)), m) });
       } catch (e) {
         const msg = (e as Error).message;
         if (diag.renderer) diag.renderer.reason = msg.slice(0, 300);
@@ -1085,6 +1087,8 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       products_placed: verification ? verification.correct : guide.drawn, products_missing: outcomes.filter((o) => o.status === "missing" || o.status === "excluded").map((o) => o.name), ms: Date.now() - started, guide_path: guidePath,
       product_refs: [...refs.entries()].map(([k, r]) => ({ item_id: k, method: r.method, source: r.sourceUrl, note: r.note })),
       geometry: { method: geometry.method, confidence: geometry.confidence, floor_y: geometry.floorY },
+      layout: { room_image_id: image.id, camera: cameraOf(geometry), items: plan.items.map((p) => ({ key: p.key, product_id: p.productId, variant_id: items.find((x) => x.id === p.key)?.variant_id ?? null, role: p.role, instances: p.instances })) } satisfies SavedLayout,
+      edited_from: edit ? { version: edit.versionNumber, changed: edit.changed, removed: edit.removed } : null,
       placement: plan.items.map((p) => ({ name: p.name, role: p.role, rects: p.instances.map((i) => ({ ...i.rect, mount: i.mount, penalty: Math.round(i.penalty ?? 0) })) })),
       partial: outcomes.some((o) => ["excluded", "missing", "wrong"].includes(o.status) || o.placed < o.quantity),
       render_products: outcomes,
@@ -1105,6 +1109,66 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     return saveRenderFailure(versionId, diag, e);
   }
 }
+
+/** Where every piece stands in a picture, kept with the picture so that an edit can leave the rest alone. */
+export type SavedLayout = { room_image_id: string; camera: string; items: { key: string; product_id: string; variant_id: string | null; role: string; instances: Instance[] }[] };
+const cameraOf = (g: RoomGeometry) => [g.W, g.H, Math.round(g.floorY), Math.round(g.horizonY), Math.round(g.cameraHeightCm)].join("/");
+
+/**
+ * What an edit has to change in the last checked picture of this design (null = make the whole picture: first render,
+ * "Try another look", another room photo, or more than half of the design changed).
+ */
+export function editPlan(layout: SavedLayout, inputs: { key: string; productId: string; role: string; quantity: number; variantId: string | null }[]) {
+  const pinned = new Map<string, Instance[]>(), prefer = new Map<string, { X: number; Z: number }[]>(), keyOf = new Map<string, string>(), left = new Map(layout.items.map((i) => [i.key, [...i.instances]]));
+  for (const n of inputs) {
+    const old = layout.items.find((i) => i.product_id === n.productId && i.variant_id === n.variantId && !keyOf.has(i.key));
+    if (!old) continue;
+    keyOf.set(old.key, n.key);
+    pinned.set(n.key, old.instances.slice(0, n.quantity));
+    left.set(old.key, old.instances.slice(n.quantity));
+  }
+  // A piece on a table stays only if its table stays; table keys differ between versions.
+  for (const [key, list] of pinned) {
+    const ok = list.flatMap((i) => {
+      if (!i.supportKey) return [i];
+      const table = layout.items.find((t) => t.instances.some((x) => t.key + x.index === i.supportKey)), now = table && keyOf.get(table.key);
+      const index = table && i.supportKey.slice(table.key.length);
+      return now && pinned.get(now)?.some((x) => String(x.index) === index) ? [{ ...i, supportKey: now + index }] : [];
+    });
+    if (ok.length < list.length) { const old = [...keyOf].find(([, n]) => n === key)![0]; left.get(old)!.push(...list.filter((i) => !ok.some((x) => x.index === i.index))); }
+    pinned.set(key, ok);
+  }
+  const removed = layout.items.flatMap((i) => (left.get(i.key) ?? []).map((inst) => ({ item: i, inst })));
+  // A replacement stands where the old piece of the same kind stood.
+  for (const n of inputs) if (!pinned.get(n.key)?.length) prefer.set(n.key, removed.filter((r) => r.item.role === n.role && r.inst.mount !== "surface").map((r) => ({ X: r.inst.X, Z: r.inst.Z })));
+  const kept = [...pinned.values()].reduce((s, l) => s + l.length, 0), wanted = inputs.reduce((s, n) => s + n.quantity, 0);
+  return { pinned, prefer, removed, kept, fresh: wanted - kept };
+}
+
+async function editOfPicture(version: VersionRow, roomImageId: string, g: RoomGeometry, inputs: PlanInput[], items: (ItemRow & { id: string })[]) {
+  if (version.image_status === "current") return null; // "Try another look"
+  let from: VersionRow | null = version;
+  for (let i = 0; i < 12 && from?.parent_id; i++) {
+    from = await getVersion(from.parent_id);
+    const meta = from?.image_meta as { layout?: SavedLayout; verification?: { available?: boolean; instances?: { key: string; index: number; drawn: Rect | null }[] } } | null;
+    if (!from || from.image_status !== "current" || !from.image_path) continue;
+    if (!meta?.layout || !meta.verification?.available || meta.layout.room_image_id !== roomImageId || meta.layout.camera !== cameraOf(g)) return null;
+    const p = editPlan(meta.layout, inputs.map((i) => ({ key: i.key, productId: i.productId, role: i.role, quantity: i.quantity, variantId: items.find((x) => x.id === i.key)?.variant_id ?? null })));
+    if (!p.kept || p.kept < p.fresh || p.kept < p.removed.length) return null;
+    const drawn = (key: string, index: number) => meta.verification!.instances?.find((x) => x.key === key && x.index === index)?.drawn ?? null;
+    const image = await getFile(from.image_path).catch(() => null);
+    if (!image) return null;
+    const name = (id: string) => inputs.find((i) => i.key === id)?.name ?? "";
+    return {
+      image, pinned: p.pinned, prefer: p.prefer, versionNumber: from.version_number,
+      kept: new Set([...p.pinned].flatMap(([key, l]) => l.map((_, i) => `${key}#${i}`))),
+      gone: p.removed.map(({ item, inst }) => union(inst.rect, drawn(item.key, inst.index))),
+      changed: inputs.filter((i) => (p.pinned.get(i.key)?.length ?? 0) < i.quantity).map((i) => name(i.key)), removed: p.removed.length,
+    };
+  }
+  return null;
+}
+const union = (a: Rect, b: Rect | null): Rect => { if (!b) return a; const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
 /** Turns the per-instance verdicts into one state per selected product. */
 export function applyVerification(outcomes: ProductOutcome[], v: GuidedResult["verification"]) {

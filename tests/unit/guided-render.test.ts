@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import sharp, { type OverlayOptions } from "sharp";
 import { buildGuidedPrompt, guidedRender, NEEDS_REPAIR, type GuidedProduct } from "@/server/ai/guided-render";
 import { verifyRender, type InstanceVerdict, type VerifyInstance } from "@/server/ai/verify-render";
-import { applyVerification, unacceptable, type ProductOutcome } from "@/server/ai/orchestration/pipeline";
+import { applyVerification, editPlan, unacceptable, type ProductOutcome, type SavedLayout } from "@/server/ai/orchestration/pipeline";
 import type { ImageProvider, ImageRequest } from "@/server/ai/types";
 
 const W = 640, H = 480;
@@ -149,5 +149,69 @@ describe("item states", () => {
     expect(unacceptable(v([inst("a", "ok"), inst("b", "missing"), inst("c", "missing")]))).toMatch(/1 of 3/);
     expect(unacceptable(v([inst("a", "ok")], { room: { kept: false, similarity: 0.2 } }))).toMatch(/room/);
     expect(unacceptable(v([inst("a", "ok")], { extras: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, area: 9, note: "" }] }))).toMatch(/not in your list/);
+  });
+});
+
+describe("editing a finished picture", () => {
+  const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
+  /** Largest mean colour difference inside a rectangle. */
+  const change = async (a: Buffer, b: Buffer, r: { x: number; y: number; w: number; h: number }) => {
+    const [p, q] = await Promise.all([raw(a), raw(b)]);
+    let s = 0, n = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) for (let c = 0; c < 3; c++) { s += Math.abs(p[(y * W + x) * 3 + c]! - q[(y * W + x) * 3 + c]!); n++; }
+    return s / n;
+  };
+
+  it("removes a product by putting the client's room back, without calling the AI", async () => {
+    const s = await scene(), lamp = s.instances[0]!, table = s.instances[1]!;
+    const e = editor([new Error("must not be called")]);
+    const r = await guidedRender(e, { ...base, room: s.room, guide: await s.draw([lamp]), instances: [lamp], products: s.products.slice(0, 1), start: { image: s.guide, fresh: new Set(), gone: [table.rect] } });
+    expect(e.calls).toHaveLength(0);
+    expect(r.generations).toBe(0);
+    expect(r.attempts.map((a) => a.step)).toEqual(["remove"]);
+    expect(r.verification!.passed).toBe(true);
+    expect(await change(r.image, s.room, table.rect)).toBeLessThan(4);
+    expect(await change(r.image, s.guide, lamp.rect)).toBeLessThan(2);
+  }, 60_000);
+
+  it("adds a product by changing only its own area", async () => {
+    const s = await scene(), lamp = s.instances[0]!, table = s.instances[1]!;
+    const before = await s.draw([lamp]), e = editor(["same"]);
+    const r = await guidedRender(e, { ...base, ...s, start: { image: before, fresh: new Set(["table#0"]), gone: [] } });
+    expect(r.attempts.map((a) => a.step)).toEqual(["edit"]);
+    expect(r.verification!.passed).toBe(true);
+    expect(e.calls[0]!.prompt).toContain("Black Table");
+    expect(e.calls[0]!.prompt).not.toContain("Red Lamp");
+    expect(e.calls[0]!.referenceImages).toHaveLength(1);
+    expect(await change(r.image, before, lamp.rect)).toBeLessThan(2);
+    expect(await change(r.image, before, { x: 0, y: 0, w: 200, h: 480 })).toBeLessThan(2);
+  }, 60_000);
+});
+
+describe("what an edit changes", () => {
+  const inst = (index: number, X: number, extra = {}) => ({ index, X, Z: 300, mount: "floor", rect: { x: X, y: 0, w: 10, h: 10 }, ...extra }) as never;
+  const layout: SavedLayout = { room_image_id: "r", camera: "c", items: [
+    { key: "a", product_id: "table", variant_id: null, role: "coffee_table", instances: [inst(0, 0)] },
+    { key: "b", product_id: "side", variant_id: "v1", role: "side_table", instances: [inst(0, -100), inst(1, 100)] },
+    { key: "c", product_id: "bowl", variant_id: null, role: "decor", instances: [inst(0, 0, { mount: "surface", supportKey: "a0" })] },
+  ] };
+  const want = (key: string, productId: string, role: string, quantity = 1, variantId: string | null = null) => ({ key, productId, role, quantity, variantId });
+
+  it("keeps the rest in place and puts a replacement where the old piece stood", () => {
+    const p = editPlan(layout, [want("1", "table", "coffee_table"), want("2", "new-side", "side_table", 2), want("3", "bowl", "decor")]);
+    expect(p.pinned.get("1")).toHaveLength(1);
+    expect((p.pinned.get("3")![0] as unknown as { supportKey: string }).supportKey).toBe("10"); // the table's key in the new version
+    expect(p.prefer.get("2")).toEqual([{ X: -100, Z: 300 }, { X: 100, Z: 300 }]);
+    expect(p).toMatchObject({ kept: 2, fresh: 2 });
+    expect(p.removed).toHaveLength(2);
+  });
+  it("handles quantity changes, another colour and pieces that lose their table", () => {
+    const fewer = editPlan(layout, [want("1", "table", "coffee_table"), want("2", "side", "side_table", 1, "v1"), want("3", "bowl", "decor")]);
+    expect(fewer).toMatchObject({ kept: 3, fresh: 0 });
+    expect(fewer.removed).toHaveLength(1);
+    expect(editPlan(layout, [want("2", "side", "side_table", 2, "v2")]).pinned.has("2")).toBe(false);
+    const noTable = editPlan(layout, [want("2", "side", "side_table", 2, "v1"), want("3", "bowl", "decor")]);
+    expect(noTable.pinned.get("3")).toHaveLength(0);
+    expect(noTable.removed.map((r) => r.item.key).sort()).toEqual(["a", "c"]);
   });
 });

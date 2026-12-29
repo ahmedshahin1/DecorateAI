@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fitGlb, latheGlb, measureGlb, outlineOf, readGlb } from "@/lib/glb";
@@ -28,5 +29,12 @@ describe("3-D / AR models", () => {
     const o = outlineOf(fit, 4);
     expect(o[0]![0]).toBeLessThan(o[o.length - 1]![0]);
     expect(() => readGlb(Buffer.from("not a model at all, really not"))).toThrow(/GLB/);
+  });
+});
+
+describe("repository", () => {
+  it.skipIf(!existsSync(".git"))("does not ignore any source file (an ignored route once shipped as a dead link)", () => {
+    const ignored = execFileSync("git", ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "src", "public", "scripts", "supabase", "catalog-data"], { encoding: "utf8" });
+    expect(ignored.split("\n").filter((f) => f && !/__pycache__|\.DS_Store/.test(f))).toEqual([]);
   });
 });

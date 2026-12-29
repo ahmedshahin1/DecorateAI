@@ -166,7 +166,7 @@ export function wallBusyShare(g: RoomGeometry, r: { x: number; y: number; w: num
   return hit / (r.w * r.h);
 }
 
-export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[]; variant?: number } = {}): PlacementPlan {
+export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[]; variant?: number; /** pieces that stay exactly where they are (an edit of an existing design), by item key */ pinned?: Map<string, Instance[]>; /** preferred spots, e.g. of the piece this one replaces */ prefer?: Map<string, { X: number; Z: number }[]> } = {}): PlacementPlan {
   // "Try another look": odd variants mirror the arrangement (all products and sizes stay the same).
   const start: 1 | -1 = (opts.variant ?? 0) % 2 ? 1 : -1;
   const warnings: string[] = [];
@@ -244,7 +244,8 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
     return r === "seating" ? 1 : r === "side_table" ? 2 : r === "floor_lamp" ? 3 : ANCHOR.includes(r) ? 3.5 : CEILING.has(r) ? 6 : WALL.has(r) ? 7 : SURFACE.has(r) ? 8 : 4;
   };
   const items: ItemPlan[] = [];
-  for (const input of [...inputs].sort((a, b) => order(a) - order(b))) {
+  const pins = (x: PlanInput) => opts.pinned?.get(x.key) ?? [];
+  for (const input of [...inputs].sort((a, b) => Number(!!pins(b).length) - Number(!!pins(a).length) || order(a) - order(b))) {
     const itemWarnings: string[] = [...input.dims.issues.filter((i) => !i.startsWith("no dimensions"))];
     const n = Math.max(1, Math.min(input.quantity, MAX_INSTANCES_RENDERED));
     if (input.quantity > MAX_INSTANCES_RENDERED) itemWarnings.push(`quantity ${input.quantity}: ${MAX_INSTANCES_RENDERED} shown in the picture`);
@@ -252,8 +253,15 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
     const instances: Instance[] = [];
     let fit: ItemPlan["fit"] = "height";
     let conflict: string | null = null;
-    for (let i = 0; i < n; i++) {
+    for (const p of pins(input).slice(0, n)) {
+      const inst = { ...p, index: instances.length };
+      instances.push(inst);
+      placed.push({ key: input.key, role: input.role, inst, w, d, h });
+    }
+    for (let i = instances.length; i < n; i++) {
       const cands = candidatesFor(input.role, i, { g, anchor, aW, aD, w, d, h, placed, input, isAnchor: input.key === anchorItem?.key, start });
+      const spot = opts.prefer?.get(input.key)?.[i], like = spot && cands.find((c) => c.mount !== "surface");
+      if (spot && like) cands.unshift({ ...like, X: spot.X, Z: spot.Z, zone: "same place", pref: 0 });
       let best: Instance | null = null;
       for (const c of cands) {
         const inst = buildInstance(g, input, c, i);

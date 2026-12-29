@@ -1,6 +1,6 @@
 node_modules/
 .next/
-out/
+/out/
 .data/
 storage/
 .env
@@ -15,7 +15,7 @@ coverage/
 dist/
 desktop/stage/
 desktop/release/
-data/
+/data/
 desktop/shell-stage/
 __pycache__/
 dist-zip/
