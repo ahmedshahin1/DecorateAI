@@ -20,7 +20,7 @@
 import sharp from "sharp";
 import type { ImageProvider } from "./types";
 import type { Rect } from "./placement";
-import { verifyRender, type RenderVerification, type VerifyInstance } from "./verify-render";
+import { HANGING, verifyRender, type RenderVerification, type VerifyInstance } from "./verify-render";
 
 export type GuidedProduct = { key: string; name: string; role: string; quantity: number; /** product photo, JPEG */ reference: Buffer; /** false = only a staged photo exists: described, not drawn in the guide */ drawn: boolean; /** e.g. "110 cm wide, 42 cm tall" */ size?: string };
 export type GuidedAttempt = { step: "generate" | "repair" | "restore_room"; seed: number | null; ms: number; products: string[]; prompt?: string; verification: RenderVerification | null };
@@ -29,6 +29,10 @@ export type GuidedResult = { image: Buffer; verification: RenderVerification | n
 const ROLE_WORD: Record<string, string> = { pendant_light: "pendant light", side_table: "side table", coffee_table: "coffee table", dining_table: "dining table", floor_lamp: "floor lamp", wall_light: "wall light", table_lamp: "table lamp", wall_art: "wall art" };
 const word = (role: string) => ROLE_WORD[role] ?? role.replace(/_/g, " ");
 const sideOf = (r: Rect, W: number) => { const c = (r.x + r.w / 2) / W; return c < 0.36 ? "on the left" : c > 0.64 ? "on the right" : "in the centre"; };
+
+/** Which products get their own reference photo first when the service takes fewer photos than there are products (main pieces first). */
+const PHOTO_ORDER = ["coffee_table", "dining_table", "seating", "console", "side_table", "floor_lamp", "planter", "pendant_light", "lighting", "wall_light", "mirror", "wall_art", "fountain", "fireplace", "table_lamp", "decor"];
+export const photoPriority = (role: string) => { const i = PHOTO_ORDER.indexOf(role); return i < 0 ? PHOTO_ORDER.length : i; };
 
 /** The instruction. `only` = repair: just these products are flat in the picture, everything else is finished. */
 export function buildGuidedPrompt(o: { products: GuidedProduct[]; instances: VerifyInstance[]; width: number; references: string[]; repair?: boolean }): string {
@@ -41,15 +45,18 @@ export function buildGuidedPrompt(o: { products: GuidedProduct[]; instances: Ver
   const lines = o.products.filter((p) => p.drawn).map(line);
   const extra = o.products.filter((p) => !p.drawn).map((p) => `${line(p)}${p.size ? `, ${p.size}` : ""} — take only the ${word(p.role)} from that photo`);
   const also = extra.length ? `Also place, as real objects: ${extra.join("; ")}. ` : "";
+  // The model draws small hanging lamps up to twice too big unless it is told how small they are (docs/BENCHMARKS.md).
+  const small = o.products.filter((p) => p.drawn && HANGING.test(p.role)).map((p) => ({ p, share: Math.max(0, ...o.instances.filter((i) => i.key === p.key).map((i) => i.rect.w / o.width)) })).filter((x) => x.share > 0 && x.share < 0.12);
+  const sizes = small.map(({ p, share }) => `The ${word(p.role)} is small: only ${Math.max(1, Math.round(share * 100))}% of the picture width. Keep it that small. `).join("");
   const n = o.products.reduce((s, p) => s + o.instances.filter((i) => i.key === p.key).length, 0);
   const copy = o.references.length ? "Copy each product's exact design, shape, material and colour from its reference image. " : "Keep each product's exact design, shape, material and colour. ";
   const volume = "Give them true volume, correct perspective, natural light from the room and soft contact shadows; remove white edges and cut-out borders. ";
   if (o.repair)
     return `Image 1 is an interior photograph in which ${n === 1 ? "one product was" : `${n} products were`} pasted as flat cut-outs: ${lines.join("; ")}. Turn only the pasted cut-outs into real solid objects in exactly the same place and at exactly the same size. ` +
-      copy + volume + "Keep everything else in image 1 exactly as it is: all other furniture and lamps, walls, windows, doors, ceiling, floor and camera angle. Do not add or remove anything. All surfaces stay empty.";
+      copy + sizes + volume + "Keep everything else in image 1 exactly as it is: all other furniture and lamps, walls, windows, doors, ceiling, floor and camera angle. Do not add or remove anything. All surfaces stay empty.";
   return `Image 1 is a photo of a room where flat product cut-outs were pasted to show the layout. Turn it into one realistic interior photograph. ` +
     `Each pasted cut-out becomes a real solid object in exactly the same place and at exactly the same size as in image 1: ${lines.join("; ")}. ` + also + copy +
-    `There are exactly ${n} products in total, each one fully visible. ` + volume +
+    `There are exactly ${n} products in total, each one fully visible. ` + sizes + volume +
     "Keep the room itself unchanged: same walls, windows, doors, ceiling, floor and camera angle. Do not add any other furniture, rug, plant, artwork or object. All surfaces stay empty.";
 }
 

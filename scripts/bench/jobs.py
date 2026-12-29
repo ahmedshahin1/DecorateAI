@@ -30,6 +30,8 @@ for c in cases:
               +f"There are exactly {n} products in total, each one fully visible. Give them true volume, correct perspective, natural light from the room and soft contact shadows on the floor; remove white edges and cut-out borders. "
               f"Keep the room itself unchanged: same walls, windows, doors, ceiling, floor and camera angle. Do not add any other furniture, rug, plant, artwork or object. All surfaces stay empty.")
             ims=[d+'/guide.jpg']+(refs if m=='G1' else [])
+            if m=='G1' and 'g1' in j:  # the prompt the app itself sends
+                prompt=j['g1']['prompt']; ims=[d+'/guide.jpg']+[small(f"{d}/ref-{k}.jpg",384) for k in j['g1']['refs']]
         elif m=='R1':
             prompt=(f"Image 1 is a photo of an empty room. Image 2 is the layout plan: the same room with product cut-outs at their exact positions and sizes. Furnish the room of image 1 exactly as planned in image 2: {'; '.join(L)}. "
               f"Copy each product's exact design, shape, material and colour from its reference image; put it in the same place and at the same size as in image 2. There are exactly {n} products in total, each one fully visible. "

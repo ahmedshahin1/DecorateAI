@@ -32,7 +32,7 @@ import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
 import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
-import { guidedRender, type GuidedProduct, type GuidedResult } from "../guided-render";
+import { guidedRender, photoPriority, type GuidedProduct, type GuidedResult } from "../guided-render";
 import type { VerifyInstance } from "../verify-render";
 import { fetchReferencePhoto, getProductRef, refOnWhite, type ProductRef } from "../product-refs";
 import { DEFAULT_ROLES, rulesBrief } from "../rules";
@@ -1128,10 +1128,6 @@ export function unacceptable(v: NonNullable<GuidedResult["verification"]>): stri
   if (usable * 2 < v.requested) return `only ${usable} of ${v.requested} products came out right, so the picture was not used`;
   return null;
 }
-
-/** Which products get their own reference photo first when the service takes fewer photos than there are products (main pieces first). */
-const PHOTO_ORDER = ["coffee_table", "dining_table", "seating", "console", "side_table", "floor_lamp", "planter", "pendant_light", "lighting", "wall_light", "mirror", "wall_art", "fountain", "fireplace", "table_lamp", "decor"];
-const photoPriority = (role: string) => { const i = PHOTO_ORDER.indexOf(role); return i < 0 ? PHOTO_ORDER.length : i; };
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;

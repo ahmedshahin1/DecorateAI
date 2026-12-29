@@ -19,7 +19,7 @@
  *      dimensions → per-item confidence and warnings that are shown to the user.
  */
 import type { Dims } from "@/server/catalog/product-dims";
-import { floorExtentAt, imageToFloor, pointAt, type RoomGeometry } from "./room-geometry";
+import { DETAIL_CELL, floorExtentAt, imageToFloor, pointAt, type RoomGeometry } from "./room-geometry";
 
 export const MAX_INSTANCES_RENDERED = 8;
 
@@ -140,6 +140,16 @@ export type Footprint = { x0: number; x1: number; z0: number; z1: number };
  * @param opts.reserved floor footprints (cm) already taken by something that is not a catalog product (e.g. an
  *   illustrative sofa in "complete interior" mode); catalog pieces avoid them like placed furniture.
  */
+/** How much of a wall rectangle is not plain wall (0–1), read from the photo (0 when not measured). */
+export function wallDetailShare(g: RoomGeometry, r: Rect): number {
+  if (!g.wallDetail) return 0;
+  const cols = Math.ceil(g.W / DETAIL_CELL), rows = Math.floor(g.wallDetail.length / cols);
+  let sum = 0, n = 0;
+  for (let gy = Math.max(0, Math.floor(r.y / DETAIL_CELL)); gy <= Math.min(rows - 1, Math.floor((r.y + r.h) / DETAIL_CELL)); gy++)
+    for (let gx = Math.max(0, Math.floor(r.x / DETAIL_CELL)); gx <= Math.min(cols - 1, Math.floor((r.x + r.w) / DETAIL_CELL)); gx++) { sum += g.wallDetail[gy * cols + gx]!; n++; }
+  return n ? sum / n / 100 : 0;
+}
+
 /** Share of a wall rectangle covered by wall cells the depth map shows as taken (0 without a depth map). */
 export function wallBusyShare(g: RoomGeometry, r: { x: number; y: number; w: number; h: number }): number {
   const G = g.wallGrid, busy = g.wallBusy;
@@ -176,7 +186,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
   // Walk-through zones only for door-shaped boxes that reach the floor: the detector sometimes calls a window or
   // a whole wall "door" — those still keep wall art off them, but must not block the floor in front of the wall.
   const walkDoors = doors.filter((o) => o.y + o.h >= g.floorY - g.H * 0.06 && o.w < g.W * 0.45 && o.h / Math.max(1, o.w) > 1.2);
-  const doorZones = walkDoors.map((o) => {
+  const doorZones = [...walkDoors, ...(g.openings ?? [])].map((o) => {
     const a = imageToFloor(g, o.x, Math.max(g.floorY + 1, o.y + o.h)), b = imageToFloor(g, o.x + o.w, Math.max(g.floorY + 1, o.y + o.h));
     return { x0: Math.min(a.X, b.X) - 10, x1: Math.max(a.X, b.X) + 10, z0: g.wallZ - 130, z1: g.wallZ + 50 };
   });
@@ -231,7 +241,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
   const order = (x: PlanInput) => {
     const r = x.role;
     if (x.key === anchorItem?.key) return 0;
-    return r === "seating" ? 1 : r === "side_table" ? 2 : r === "floor_lamp" ? 3 : ANCHOR.includes(r) ? 3.5 : WALL.has(r) ? 6 : CEILING.has(r) ? 7 : SURFACE.has(r) ? 8 : 4;
+    return r === "seating" ? 1 : r === "side_table" ? 2 : r === "floor_lamp" ? 3 : ANCHOR.includes(r) ? 3.5 : CEILING.has(r) ? 6 : WALL.has(r) ? 7 : SURFACE.has(r) ? 8 : 4;
   };
   const items: ItemPlan[] = [];
   for (const input of [...inputs].sort((a, b) => order(a) - order(b))) {
@@ -281,6 +291,12 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           if ([...windows, ...doors].some((o) => rectOverlap(inst.rect, o) > 0.15 * inst.rect.w * inst.rect.h)) pen += 30;
           if (wallBlockers.some((o) => rectOverlap(inst.rect, o) > 0.1 * inst.rect.w * inst.rect.h)) pen += 50;
           if (wallBusyShare(g, inst.rect) > 0.25) pen += 50;
+          // Plain wall, not a window, a door or a picture (measured in the photo, so it works without the detector).
+          const detail = wallDetailShare(g, grown(inst.rect, 0.05));
+          if (detail > 0.04) pen += 10 + 100 * detail;
+          if ((g.openings ?? []).some((o) => rectOverlap(inst.rect, o) > 0)) pen += 30;
+          // A lamp hanging in front of a mirror hides both.
+          pen += 25 * placed.filter((p) => p.inst.mount === "ceiling").reduce((m, p) => { const lamp = grown(p.inst.rect, 0.2); return Math.max(m, rectOverlap(inst.rect, lamp) / Math.max(1, lamp.w * lamp.h)); }, 0);
           if (placed.some((p) => p.inst.mount === "wall" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 60;
         }
         if (inst.mount === "ceiling" && placed.some((p) => p.inst.mount === "ceiling" && rectOverlap(inst.rect, p.inst.rect) > 0)) pen += 40;
@@ -390,8 +406,10 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
         [side < 0 ? ext(g.nearZ + span(g) * 0.65).Xl + w / 2 + 20 : ext(g.nearZ + span(g) * 0.65).Xr - w / 2 - 20, g.nearZ + span(g) * 0.65, "side wall"],
         [anchor.X + side * ((aW || 120) / 2 + 110 + w / 2), anchor.Z + 30, "framing group"],
       ];
-      const round = Math.floor(i / 2);
-      spots.forEach(([X, Z, zone], k) => nudges(X, Z, zone, Math.abs(k - round) * 6, orient));
+      const round = Math.floor(i / 2), twin = i % 2 ? own[own.length - 1]?.inst : undefined;
+      // The second of a pair stands opposite the first one, wherever that ended up (a door may have moved it).
+      if (twin) nudges(2 * anchor.X - twin.X, twin.Z, twin.zone, 0, orient);
+      spots.forEach(([X, Z, zone], k) => nudges(X, Z, zone, Math.abs(k - round) * 6 + (twin ? 5 : 0), orient));
       break;
     }
     case "console":
@@ -411,7 +429,7 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
       // Wall lights flank the group; art / mirrors hang as a row centred over it.
       const nOnWall = Math.min(c.input.quantity, MAX_INSTANCES_RENDERED);
       const k = role === "wall_light" ? (i % 2 ? 1 : -1) * (gap + Math.floor(i / 2) * 60) : (i - (nOnWall - 1) / 2) * (w + gap);
-      for (const shift of [0, 60, -60, 120, -120, 180, -180, 240, -240, 300, -300]) out.push({ mount: "wall", X: anchor.X + k + shift, Z: g.wallZ - 1, elev, zone: "back wall", pref: Math.abs(shift) / 30, orient: "front" });
+      for (const shift of Array.from({ length: 45 }, (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 15)) out.push({ mount: "wall", X: anchor.X + k + shift, Z: g.wallZ - 1, elev, zone: "back wall", pref: Math.abs(shift) / 30, orient: "front" });
       break;
     }
     case "pendant_light":
@@ -500,6 +518,8 @@ function finishRect(g: RoomGeometry, inst: Instance, s: { w: number; h: number }
   }
   void role;
 }
+
+const grown = (r: Rect, f: number): Rect => ({ x: r.x - r.w * f, y: r.y - r.h * f, w: r.w * (1 + 2 * f), h: r.h * (1 + 2 * f) });
 
 function rectOverlap(a: Rect, b: { x: number; y: number; w: number; h: number }) {
   return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));

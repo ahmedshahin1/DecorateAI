@@ -167,7 +167,13 @@ export async function renderPlan(
     } else if (d.inst.mount === "surface") {
       shadow.push(`<ellipse cx="${r.x + r.w / 2}" cy="${d.inst.baseY}" rx="${r.w * 0.45}" ry="${Math.max(2, r.w * 0.07)}" fill="black" fill-opacity="0.35"/>`);
     } else if (d.inst.mount === "wall") {
-      shadow.push(`<rect x="${r.x + 4}" y="${r.y + 6}" width="${r.w}" height="${r.h}" fill="black" fill-opacity="0.18"/>`);
+      // The shadow has the outline of the piece (a rectangle showed as a grey board behind round mirrors).
+      const alpha = await sharp(img).ensureAlpha().extractChannel(3).linear(0.3, 0).toBuffer();
+      const dark = await sharp({ create: { width: Math.max(3, r.w), height: Math.max(3, r.h), channels: 3, background: "#000" } }).joinChannel(alpha).png().toBuffer();
+      const pad = Math.max(4, Math.round(r.w / 14));
+      const soft = await sharp(dark).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } }).blur(Math.max(1.5, r.w / 40)).png().toBuffer();
+      const s = await clipped(soft, r.x - pad + 4, r.y - pad + 6, r.w + 2 * pad, r.h + 2 * pad, W, H);
+      if (s) layers.push(s);
     } else if (d.inst.mount === "ceiling") {
       const top = pointAt(g, d.inst.X, d.inst.Z, g.ceilingHeightCm);
       const cx = r.x + r.w / 2;
@@ -220,7 +226,7 @@ export async function debugOverlay(image: Buffer, g: RoomGeometry, plan: Placeme
   line(g.horizonY, "#ff4d4d", `horizon (camera ${Math.round(g.cameraHeightCm)} cm, ${g.cameraSource})`);
   line(g.floorY, "#ffd400", `floor line · wall ${Math.round(g.wallZ)} cm away · width ≈${g.backWallWidthCm} cm`);
   if (g.ceilingY !== null) line(g.ceilingY, "#4da6ff", "ceiling line");
-  for (const o of g.obstacles) {
+  for (const o of [...g.obstacles, ...(g.openings ?? []).map((x) => ({ ...x, label: "door / opening" }))]) {
     s.push(`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#ff9900" stroke-width="2"/>`);
     s.push(`<text x="${o.x + 3}" y="${o.y + 14}" fill="#ff9900" font-size="13" font-family="sans-serif">${esc(o.label)}</text>`);
   }

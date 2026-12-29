@@ -39,7 +39,7 @@ export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
 
-const HANGING = /pendant|chandelier|lighting/;
+export const HANGING = /pendant|chandelier|lighting/;
 
 /**
  * Width of a hanging lamp in the result ÷ in the plan, from its outline: the pixels around it that differ from the empty

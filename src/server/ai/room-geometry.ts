@@ -48,6 +48,10 @@ export type RoomGeometry = {
   /** Wall cells (`wallGrid` px, rows 0..floorY) whose depth is clearly nearer than the wall: something stands there. */
   wallBusy?: Uint8Array;
   wallGrid?: number;
+  /** Per 16-px cell above the floor line: how much of it is NOT plain wall (0–100) — windows, doors, frames, pictures. */
+  wallDetail?: Uint8Array;
+  /** Doors and floor-length glass seen in the photo: the floor in front of them stays free. */
+  openings?: { x: number; y: number; w: number; h: number }[];
   backWallWidthCm: number;
   nearZ: number; // floor distance at the bottom edge (cm)
   wallZ: number; // distance of the back wall (cm)
@@ -202,6 +206,82 @@ const GEOMETRY_VERSION = 3;
  * result, so a re-render or a second design for the same room skips the depth model and the detector.
  */
 export async function analyzeRoom(roomJpeg: Buffer, size: { width: number; height: number }, opts: { detectObjects?: boolean } = {}): Promise<RoomGeometry> {
+  const g = await analyzeRoomCached(roomJpeg, size, opts);
+  const wallDetail = await measureWallDetail(roomJpeg, g.W, g.H, g.floorY);
+  return { ...g, wallDetail, openings: findOpenings({ ...g, wallDetail }) };
+}
+
+/**
+ * Doors and floor-length glass, from the plain-wall map: something that is not wall from the floor up to about door
+ * height, either wide enough to walk through or as two door posts with a top edge between them.
+ */
+export function findOpenings(g: Pick<RoomGeometry, "W" | "floorY" | "horizonY" | "cameraHeightCm" | "wallDetail">): { x: number; y: number; w: number; h: number }[] {
+  const d = g.wallDetail, C = DETAIL_CELL, ppc = ppcAt(g, g.floorY);
+  if (!d) return [];
+  const cols = Math.ceil(g.W / C), rows = Math.floor(d.length / cols), busy = (gx: number, gy: number) => d[gy * cols + gx]! >= 25;
+  const bottom = rows - 1 - Math.ceil((12 * ppc) / C), top = Math.max(0, Math.round((g.floorY - 165 * ppc) / C));
+  if (bottom - top < 3) return [];
+  const posts: { a: number; b: number }[] = [];
+  for (let gx = 0; gx < cols; gx++) {
+    let n = 0;
+    for (let gy = top; gy <= bottom; gy++) if (busy(gx, gy)) n++;
+    if (n / (bottom - top + 1) < 0.8) continue;
+    const last = posts[posts.length - 1];
+    if (last && gx - last.b <= 1) last.b = gx; else posts.push({ a: gx, b: gx });
+  }
+  const cm = (a: number, b: number) => ((b - a + 1) * C) / ppc;
+  const box = (a: number, b: number) => ({ x: a * C, y: top * C, w: (b - a + 1) * C, h: g.floorY - top * C });
+  const out = posts.filter((p) => cm(p.a, p.b) >= 60).map((p) => box(p.a, p.b));
+  for (let i = 1; i < posts.length; i++) {
+    const l = posts[i - 1]!, r = posts[i]!, wide = cm(l.a, r.b);
+    if (wide < 65 || wide > 150) continue;
+    // A top edge somewhere between 165 and 290 cm joins the two posts (the scale is an estimate).
+    let joined = false;
+    for (let gy = Math.max(0, Math.round((g.floorY - 290 * ppc) / C)); gy <= top && !joined; gy++) {
+      let n = 0;
+      for (let gx = l.a; gx <= r.b; gx++) if (busy(gx, gy)) n++;
+      joined = n / (r.b - l.a + 1) >= 0.75;
+    }
+    if (joined) out.push(box(l.a, r.b));
+  }
+  return out;
+}
+
+export const DETAIL_CELL = 16;
+/**
+ * Where the wall is plain, read from the photo itself (no model): a cell is plain when it has the wall's colour and no
+ * edges. The wall colour is taken per side of the picture, because side walls are lit differently from the back wall.
+ */
+export async function measureWallDetail(roomJpeg: Buffer, W: number, H: number, floorY: number): Promise<Uint8Array> {
+  const px = await sharp(roomJpeg).rotate().resize(W, H, { fit: "cover" }).blur(0.8).removeAlpha().raw().toBuffer();
+  const C = DETAIL_CELL, cols = Math.ceil(W / C), rows = Math.max(1, Math.ceil(floorY / C));
+  const lum = (i: number) => px[i * 3]! * 0.299 + px[i * 3 + 1]! * 0.587 + px[i * 3 + 2]! * 0.114;
+  type Cell = { edge: number; l: number; r: number; b: number };
+  const cells: Cell[] = [];
+  for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
+    let edge = 0, n = 0, l = 0, r = 0, b = 0;
+    for (let y = gy * C; y < Math.min(H - 1, gy * C + C); y++) for (let x = gx * C; x < Math.min(W - 1, gx * C + C); x++) {
+      const i = y * W + x, v = lum(i);
+      if (Math.abs(lum(i + 1) - v) + Math.abs(lum(i + W) - v) > 9) edge++;
+      n++; l += v; r += px[i * 3]! - px[i * 3 + 1]!; b += px[i * 3 + 2]! - px[i * 3 + 1]!;
+    }
+    n = Math.max(1, n);
+    cells.push({ edge: edge / n, l: l / n, r: r / n, b: b / n });
+  }
+  const mid = (a: number[]) => { a.sort((x, y) => x - y); return a.length ? a[a.length >> 1]! : 0; };
+  const third = (gx: number) => Math.min(2, Math.floor((gx * 3) / cols));
+  const wall = [0, 1, 2].map((t) => {
+    const smooth = (own: boolean) => cells.filter((c, i) => c.edge < 0.03 && i >= cols * Math.floor(rows * 0.2) && (!own || third(i % cols) === t));
+    const a = smooth(true).length >= 12 ? smooth(true) : smooth(false);
+    return { l: mid(a.map((c) => c.l)), r: mid(a.map((c) => c.r)), b: mid(a.map((c) => c.b)) };
+  });
+  return Uint8Array.from(cells, (c, i) => {
+    const w = wall[third(i % cols)]!, tint = Math.hypot(c.r - w.r, c.b - w.b), dark = Math.abs(c.l - w.l);
+    return Math.round(100 * Math.min(1, Math.max(c.edge * 5, (tint - 8) / 12, (dark - 30) / 30, 0)));
+  });
+}
+
+async function analyzeRoomCached(roomJpeg: Buffer, size: { width: number; height: number }, opts: { detectObjects?: boolean } = {}): Promise<RoomGeometry> {
   const dir = resolve(appEnv().STORAGE_DIR, "room-analysis");
   const key = createHash("sha1").update(roomJpeg).update(`${size.width}x${size.height}|${opts.detectObjects !== false}|v${GEOMETRY_VERSION}`).digest("hex");
   const file = join(dir, `${key}.json`);

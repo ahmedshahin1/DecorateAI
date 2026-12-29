@@ -17,6 +17,7 @@ import { getProductRef, refOnWhite } from "@/server/ai/product-refs";
 import { analyzeRoom } from "@/server/ai/room-geometry";
 import { planPlacement, type PlanInput } from "@/server/ai/placement";
 import { debugOverlay, prepareCutout, renderPlan } from "@/server/ai/plan-render";
+import { buildGuidedPrompt, photoPriority } from "@/server/ai/guided-render";
 import { buildReferencePrompt, promptLayout } from "@/server/ai/reference-render";
 import { assetVariant, productSemantics } from "@/server/catalog/product-semantics";
 
@@ -75,7 +76,10 @@ for (const rf of rooms) {
     const five = plan.items.filter((i) => i.quantityPlaced).slice(0, 5);
     const where = promptLayout(five.map((i) => ({ key: i.key, role: i.role, mount: i.instances[0]!.mount })), 0);
     const m0 = { refs: five.map((i) => i.key), prompt: buildReferencePrompt(five.map((i) => { const p = products.find((x) => x.key === i.key) as { colors: string[] | null; materials: string[] | null }; return { key: i.key, name: i.name, role: i.role, quantity: i.quantityPlaced, dims: inputs.find((x) => x.key === i.key)!.dims, look: [...(p.colors ?? []), ...(p.materials ?? [])].slice(0, 3).join(", "), where: where.get(i.key)!, photoUrl: "" }; }), { roomType: "living_room", keepExisting: false }) };
-    writeFileSync(join(dir, "case.json"), JSON.stringify({ id, room: rf, set: sn, size, m0, products, plan: plan.items.map((i) => ({ key: i.key, role: i.role, requested: i.quantityRequested, placed: i.quantityPlaced, instances: i.instances.map((x) => ({ rect: x.rect, mount: x.mount, zone: x.zone, X: x.X, Z: x.Z, penalty: x.penalty, orientation: x.orientation })) })) }, null, 1));
+    // The method of the app now: its own prompt, with the layout guide and every product photo.
+    const shown = plan.items.filter((i) => i.quantityPlaced).sort((x, y) => photoPriority(x.role) - photoPriority(y.role));
+    const g1 = { refs: shown.map((i) => i.key), prompt: buildGuidedPrompt({ width: size.width, references: shown.map((i) => i.key), products: shown.map((i) => ({ key: i.key, name: i.name, role: i.role, quantity: i.quantityPlaced, reference: Buffer.alloc(0), drawn: true })), instances: shown.flatMap((i) => i.instances.map((x) => ({ key: i.key, index: x.index, name: i.name, role: i.role, rect: x.rect, layer: null }))) }) };
+    writeFileSync(join(dir, "case.json"), JSON.stringify({ id, room: rf, set: sn, size, m0, g1, products, plan: plan.items.map((i) => ({ key: i.key, role: i.role, requested: i.quantityRequested, placed: i.quantityPlaced, instances: i.instances.map((x) => ({ rect: x.rect, mount: x.mount, zone: x.zone, X: x.X, Z: x.Z, penalty: x.penalty, orientation: x.orientation })) })) }, null, 1));
     console.log(`  ${id}: ${plan.items.map((i) => `${i.name} ${i.quantityPlaced}/${i.quantityRequested}${i.instances.some((x) => x.penalty >= 40) ? "!" : ""}`).join(", ")}`);
   }
 }

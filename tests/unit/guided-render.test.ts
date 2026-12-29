@@ -69,6 +69,18 @@ describe("the size of a hanging lamp", () => {
   }, 60_000);
 });
 
+describe("prompt", () => {
+  it("states the size of small hanging lamps only", () => {
+    const p = (key: string, role: string): GuidedProduct => ({ key, name: key, role, quantity: 1, reference: Buffer.alloc(0), drawn: true });
+    const i = (key: string, role: string, w: number) => ({ key, index: 0, name: key, role, rect: { x: 10, y: 10, w, h: 40 }, layer: null });
+    const make = (w: number, repair = false) => buildGuidedPrompt({ products: [p("table", "coffee_table"), p("bell", "pendant_light")], instances: [i("table", "coffee_table", 60), i("bell", "pendant_light", w)], width: 1000, references: ["table", "bell"], repair });
+    expect(make(34)).toContain("The pendant light is small: only 3% of the picture width");
+    expect(make(34, true)).toContain("only 3%");
+    expect(make(200)).not.toContain("is small");
+    expect(make(34)).not.toContain("coffee table is small");
+  });
+});
+
 describe("guided render", () => {
   it("draws every product in the guide, so more products than reference photos still go through", async () => {
     const s = await scene();

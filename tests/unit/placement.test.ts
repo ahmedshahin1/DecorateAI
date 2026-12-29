@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { normalizeDims, parseSize, piecesPerUnit } from "@/server/catalog/product-dims";
 import { aspectDeviation, aspectRange, assetConfidence, classifyPhoto, nms, pickBest, type ProductAsset } from "@/server/ai/product-assets";
-import { backWallWidth, floorToImage, geometryFromLines, imageToFloor, pickDoor, pointAt } from "@/server/ai/room-geometry";
-import { planPlacement, sizeInstance, validatePlan, wallBusyShare, type PlanInput } from "@/server/ai/placement";
+import { backWallWidth, findOpenings, floorToImage, geometryFromLines, imageToFloor, measureWallDetail, pickDoor, pointAt } from "@/server/ai/room-geometry";
+import { planPlacement, sizeInstance, validatePlan, wallBusyShare, wallDetailShare, type PlanInput } from "@/server/ai/placement";
 import { prepareCutout, renderPlan } from "@/server/ai/plan-render";
 import { reapplyProducts } from "@/server/ai/compose";
 
@@ -275,5 +275,45 @@ describe("pieces on table tops", () => {
     expect(fitsOnTop({ w: 80, d: 80 }, { w: 40, d: 40 })).toBe(false);
     expect(fitsOnTop({ w: 15, d: 15 }, { w: 40, d: 40 })).toBe(true);
     expect(fitsOnTop({ w: 30, d: 30 }, { w: 120, d: 0 })).toBe(true); // unknown depth: use the width
+  });
+});
+
+describe("windows and doors read from the photo (no model)", () => {
+  const W = 1024, H = 768, floorY = 500, WINDOW = { x: 400, y: 150, w: 230, h: 190 }, DOOR = { x: 90, y: 185, w: 120, h: 315 };
+  const photo = sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <rect width="${W}" height="${floorY}" fill="#e8e2d8"/><rect y="${floorY}" width="${W}" height="${H - floorY}" fill="#a9774a"/>
+    <rect x="400" y="150" width="230" height="190" fill="#7fb2e5" stroke="#fff" stroke-width="10"/>
+    <rect x="96" y="191" width="108" height="306" fill="#e6e0d6" stroke="#8a8378" stroke-width="12"/></svg>`)).jpeg({ quality: 95 }).toBuffer();
+  const make = async () => {
+    const g = geometryFromLines({ W, H, floorY, horizonY: 300, cameraHeightCm: 140 });
+    const wallDetail = await measureWallDetail(await photo, W, H, g.floorY);
+    return { ...g, wallDetail, openings: findOpenings({ ...g, wallDetail }) };
+  };
+  const item = (key: string, role: string, w: number, d: number, h: number, quantity = 1): PlanInput => ({ key, productId: key, name: key, role, quantity,
+    dims: { widthCm: w, depthCm: d, heightCm: h, source: "variant", approximate: false, issues: [], raw: null } as unknown as PlanInput["dims"], asset: { aspect: h / w, widthPx: 100, heightPx: Math.round((100 * h) / w), classification: "isolated", status: "ready", confidence: 0.9 } as unknown as PlanInput["asset"] });
+  const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+  it("tells plain wall from a window and finds the door", async () => {
+    const g = await make();
+    expect(wallDetailShare(g, WINDOW)).toBeGreaterThan(0.8);
+    expect(wallDetailShare(g, { x: 700, y: 150, w: 200, h: 200 })).toBeLessThan(0.04);
+    expect(g.openings).toHaveLength(1);
+    expect(meet(g.openings[0]!, DOOR)).toBe(true);
+    expect(g.openings[0]!.w).toBeLessThan(180);
+  });
+  it("hangs a mirror on plain wall, not over the window, the door or behind the lamp", async () => {
+    const g = await make();
+    const plan = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("lamp", "pendant_light", 35, 35, 25), item("mirror", "mirror", 80, 4, 100)]);
+    const rect = (k: string) => plan.items.find((i) => i.key === k)!.instances[0]!.rect;
+    for (const r of [WINDOW, DOOR, rect("lamp")]) expect(meet(rect("mirror"), r)).toBe(false);
+  });
+  it("keeps the floor in front of a door free and a pair of planters symmetric", async () => {
+    const g = await make();
+    const plan = planPlacement(g, [item("table", "coffee_table", 120, 70, 40), item("pot", "planter", 50, 50, 60, 2)]);
+    const [a, b] = plan.items.find((i) => i.key === "pot")!.instances, table = plan.items.find((i) => i.key === "table")!.instances[0]!;
+    const o = g.openings[0]!, X0 = imageToFloor(g, o.x, g.floorY + 1).X, X1 = imageToFloor(g, o.x + o.w, g.floorY + 1).X;
+    for (const p of [a!, b!]) expect(p.footprint!.x0 < X1 && p.footprint!.x1 > X0 && p.footprint!.z1 > g.wallZ - 130).toBe(false);
+    expect(a!.X + b!.X - 2 * table.X).toBeCloseTo(0, 0);
+    expect(a!.Z).toBeCloseTo(b!.Z, 0);
   });
 });
