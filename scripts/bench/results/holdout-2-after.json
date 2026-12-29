@@ -10,7 +10,7 @@
    "seconds_correction": null,
    "check": "PASS 5/5",
    "added_objects_by_eye": 0,
-   "room_by_eye": "the client's own photo away from the products; belongings kept",
+   "room_by_eye": "the client's own photo away from the products; the large pot stands where the toys lie and hides them",
    "fully_right": true,
    "by_eye": [
     {
@@ -31,7 +31,7 @@
      "colour_and_material": 1,
      "placement": 0,
      "right": 1,
-     "note": "stands in front of the drawers"
+     "note": "stands where the toys lie, in front of the drawers"
     },
     {
      "product": "tawlaa-pendant",

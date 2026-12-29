@@ -50,7 +50,7 @@ Judged with the same strictness; data: `scripts/bench/results/holdout-2-after.js
 | Shape and size | 29/31 | 29/31 |
 | Colour and material | 22/31 | 25/31 |
 | Well placed | 25/31 | 26/31 |
-| Room, belongings and colours kept | 2/6 | **6/6** |
+| Room, belongings and colours kept | 2/6 | **6/6** (in one room a large pot is placed on top of toys and hides them) |
 | Objects nobody asked for | 1 | 0 |
 | Wrong pieces the check let pass | 6 | 3 (2 of them in one scene that "passed") |
 | Time for a design, one correction included | median 349 s | 431–682 s (two test programs shared the processor) |
