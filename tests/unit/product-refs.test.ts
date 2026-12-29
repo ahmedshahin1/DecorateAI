@@ -54,11 +54,18 @@ describe("floor-skirt cleanup", () => {
 });
 
 describe("catalog reference pack", () => {
+  it("gives every colour of a product its own photo, and the page name the first one", async () => {
+    const { packRef } = await import("@/server/ai/product-refs");
+    const at = "https://shaheenfaroukdesigns.com/wp-content/uploads/", blue = `${at}2025/10/P1279.jpg`, red = `${at}2026/09/WhatsApp-Image-2026-09-03-at-11.15.02-AM.jpeg`;
+    expect((await packRef([red, blue], "", "noura-planter-pot"))!.sourceUrl).toBe(red);
+    expect((await packRef([blue], "", "noura-planter-pot"))!.sourceUrl).toBe(blue);
+    expect((await packRef([], "", "noura-planter-pot"))!.sourceUrl).toBe(blue);
+  });
   it("finds a product by its photo address, and by its page name when the shop changed its photos", async () => {
     const { packKeys, packRef } = await import("@/server/ai/product-refs");
     const { urls, slugs } = packKeys();
     expect(urls.length).toBeGreaterThan(30);
-    expect(slugs.length).toBe(urls.length);
+    expect(slugs.length).toBeGreaterThanOrEqual(urls.length - 1); // one product has two colours
     const caldera = slugs.find((s) => s.includes("caldera"))!;
     const byName = await packRef(["https://shaheenfaroukdesigns.com/a-new-photo.jpg"], "", caldera);
     expect(byName?.sourceUrl).toMatch(/Caldera/);

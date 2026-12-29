@@ -147,7 +147,7 @@ function loadPack() {
     if (existsSync(join(dir, "manifest.json"))) {
       for (const e of JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).entries as PackEntry[]) {
         byKey.set(`${e.url}|${e.variantKey}`, e);
-        if (e.slug) bySlug.set(`${e.slug}|${e.variantKey}`, e);
+        if (e.slug && !bySlug.has(`${e.slug}|${e.variantKey}`)) bySlug.set(`${e.slug}|${e.variantKey}`, e);
       }
     }
   } catch {

@@ -5,7 +5,8 @@
  *
  * catalog-data/shaheen-farouk-designs/refs-picked.json lists, per product, the merchant photo that shows ONE piece alone and
  * complete, and (optional) the part of the photo to look at: crop [left, top, right, bottom] as shares of the photo;
- * fill: true keeps what is inside the outline (the glass of a mirror).
+ * fill: true keeps what is inside the outline (the glass of a mirror). A product sold in several colours has one line per colour,
+ * with that colour's own photo.
  * The object is cut out on this computer (BiRefNet, free, no upload). Every new cut-out must be looked at by a person before
  * it is committed; a bad one is removed from the list. Existing entries are kept; the script can be re-run.
  */
@@ -23,7 +24,8 @@ const dir = join("catalog-data", "shaheen-farouk-designs"), file = join(dir, "re
 const manifest = JSON.parse(readFileSync(file, "utf8")) as { entries: Entry[]; missing: string[]; rejected: Record<string, string> };
 const picked = JSON.parse(readFileSync(join(dir, "refs-picked.json"), "utf8")) as { slug: string; url: string; crop?: [number, number, number, number]; fill?: boolean }[];
 const products = await q<{ slug: string; name_en: string; url: string | null }>(
-  "select p.slug, p.name_en, i.url from products p left join product_images i on i.product_id = p.id where p.id in (select product_id from csv_price_ranges)",
+  `select p.slug, p.name_en, i.url from products p left join product_images i on i.product_id = p.id where p.id in (select product_id from csv_price_ranges)
+   union select p.slug, p.name_en, v.image_url from products p join product_variants v on v.product_id = p.id where v.image_url is not null and p.id in (select product_id from csv_price_ranges)`,
 );
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
 
@@ -67,7 +69,7 @@ for (const p of picked) {
   if (!cut) continue;
   const png = p.fill ? await fillInside(cut.png) : cut.png;
   writeFileSync(join(dir, "refs", out), await sharp(png).resize(640, 640, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toBuffer());
-  manifest.entries = [...manifest.entries.filter((e) => e.slug !== p.slug), { url: p.url, variantKey: "", file: out, quality: "ok", method: "picked_photo", product: name, slug: p.slug }];
+  manifest.entries = [...manifest.entries.filter((e) => e.slug !== p.slug || (e.url !== p.url && picked.some((x) => x.slug === e.slug && x.url === e.url))), { url: p.url, variantKey: "", file: out, quality: "ok", method: "picked_photo", product: name, slug: p.slug }];
   made++;
   save();
   console.log(`cut out ${name} (${cut.width} × ${cut.height})`);
