@@ -27,6 +27,20 @@ describe("plain-background product cut-out", () => {
 });
 
 describe("floor-skirt cleanup", () => {
+  it("removes the photo studio's floor, never a white body or a white band of it", async () => {
+    const { trimStudioFloor } = await import("@/server/ai/plan-render");
+    const W = 200, H = 200;
+    const make = (paint: (x: number, y: number) => [number, number, number] | null) => { const d = Buffer.alloc(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = paint(x, y); if (c) d.set([...c, 255], (y * W + x) * 4); } return d; };
+    const alpha = (d: Buffer, x: number, y: number) => d[(y * W + x) * 4 + 3];
+    const floor: [number, number, number] = [238, 238, 236], dark: [number, number, number] = [60, 50, 45];
+    const bowl = make((x, y) => (x > 50 && x < 150 && y < 190 ? dark : y > 180 && x > 25 && x < 175 ? floor : null));
+    expect(trimStudioFloor(bowl, W, H)).toBe(true);
+    expect([alpha(bowl, 35, 185), alpha(bowl, 100, 196), alpha(bowl, 100, 170)]).toEqual([0, 0, 255]);
+    const whitePot = make((x) => (x > 50 && x < 150 ? floor : null));
+    expect(trimStudioFloor(whitePot, W, H)).toBe(false);
+    const banded = make((x, y) => (x > 50 && x < 150 ? (y > 140 && y < 160 ? floor : dark) : null));
+    expect(trimStudioFloor(banded, W, H)).toBe(false);
+  });
   it("removes a white studio-floor patch beside the base but keeps the product", async () => {
     const { trimFloorSkirt } = await import("@/server/ai/plan-render");
     const W = 100, H = 100, d = Buffer.alloc(W * H * 4);

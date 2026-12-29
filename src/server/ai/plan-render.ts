@@ -48,7 +48,7 @@ export async function prepareCutout(role: string, png: Buffer): Promise<{ png: B
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height;
   if (role !== "pendant_light" && role !== "lighting") {
-    const skirt = trimFloorSkirt(data, W, H);
+    const skirt = [trimFloorSkirt(data, W, H), trimStudioFloor(data, W, H)].some(Boolean);
     const fringe = defringe(data, W, H);
     if (!skirt && !fringe) return { png, width: W, height: H, trimmedTop: 0 };
     const out = await sharp(data, { raw: { width: W, height: H, channels: 4 } }).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 1 }).png().toBuffer();
@@ -102,6 +102,87 @@ export function trimFloorSkirt(data: Buffer, W: number, H: number): boolean {
     if (mx > 185 && mx - mn < 40) { data[i + 3] = 0; removed++; }
   }
   return removed > W * 0.5;
+}
+
+/**
+ * A smooth, near-white patch at the very bottom of the cut-out that ends before the product's own surface begins is the
+ * photo studio's floor (seen under rough stone pieces and as a separate slab under wall mirrors). When the patch runs on
+ * into the body it is the product itself (white cone, white pot) and stays. Mutates `data`; true when something was removed.
+ */
+export function trimStudioFloor(data: Buffer, W: number, H: number): boolean {
+  const zone = Math.floor(H * 0.6), at = (x: number, y: number) => (y * W + x) * 4;
+  const light = (i: number) => Math.max(data[i]!, data[i + 1]!, data[i + 2]!);
+  const pale = (i: number) => { const mx = light(i); return data[i + 3]! > 24 && mx > 205 && mx - Math.min(data[i]!, data[i + 1]!, data[i + 2]!) < 24; };
+  const clear = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || data[at(x, y) + 3]! <= 24;
+  const step = Math.max(1, Math.round(H / 400)), soft = Math.max(1, 450 / H); // small photos have steeper shadows
+  const flat = (x: number, y: number) => {
+    const i = at(x, y);
+    for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) if (!clear(x + dx, y + dy) && Math.abs(light(at(x + dx, y + dy)) - light(i)) > 9 * soft) return false;
+    return true;
+  };
+  const seen = new Uint8Array(W * H), drop: number[] = [];
+  let opaque = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) opaque++;
+  for (let y0 = zone + 1; y0 < H; y0++) for (let x0 = 0; x0 < W; x0++) {
+    if (seen[y0 * W + x0] || !clear(x0, y0 + 1) || !pale(at(x0, y0)) || !flat(x0, y0)) continue;
+    const q = [y0 * W + x0], part: number[] = [];
+    let intoBody = false;
+    seen[q[0]!] = 1;
+    while (q.length) {
+      const p = q.pop()!, x = p % W, y = (p / W) | 0;
+      part.push(p);
+      if (y <= zone) { intoBody = true; continue; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx, ny = y + dy, n = ny * W + nx;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[n] || !pale(n * 4) || !flat(nx, ny)) continue;
+        seen[n] = 1; q.push(n);
+      }
+    }
+    // Floor lies wide and low; a white foot or leg does not.
+    let l = W, r = 0, t = H, b = 0;
+    for (const p of part) { const x = p % W, y = (p / W) | 0; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+    // Floor has nothing of the product below it; a white band of the body does.
+    const low = new Int32Array(r - l + 1).fill(-1);
+    for (const p of part) { const x = p % W, y = (p / W) | 0; if (y > low[x - l]!) low[x - l] = y; }
+    let over = 0;
+    for (let x = l; x <= r; x++) { let n = 0; for (let y = low[x - l]! + 1; low[x - l]! >= 0 && y < H; y++) if (!clear(x, y)) n++; if (n > H * 0.02) over++; }
+    if (over > 0.15 * (r - l + 1)) continue;
+    if (!intoBody && part.length > opaque * 0.001 && part.length < opaque * 0.14 && r - l > 1.5 * (b - t)) drop.push(...part);
+  }
+  if (drop.length < opaque * 0.004) return false;
+  const gone = new Uint8Array(W * H);
+  for (const p of drop) gone[p] = 1;
+  // The product's soft shadow on that floor: grey, colourless, getting darker slowly. If it runs on into the body, only the pale part goes.
+  const grey = (i: number) => { const mx = light(i); return data[i + 3]! > 24 && mx > 120 && mx - Math.min(data[i]!, data[i + 1]!, data[i + 2]!) < 26; };
+  const q = [...drop], shade: number[] = [], tried = new Uint8Array(gone);
+  let intoBody = false;
+  while (q.length && !intoBody) {
+    const p = q.pop()!, x = p % W, y = (p / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + dx, ny = y + dy, n = ny * W + nx;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || tried[n] || !grey(n * 4) || Math.abs(light(n * 4) - light(p * 4)) > 12 * soft) continue;
+      tried[n] = 1; shade.push(n); q.push(n);
+      if (ny <= zone || shade.length > opaque * 0.14) intoBody = true;
+    }
+  }
+  if (!intoBody) for (const p of shade) gone[p] = 1;
+  for (let p = 0; p < gone.length; p++) if (gone[p]) data[p * 4 + 3] = 0;
+  // Crumbs of the patch that are left: small loose parts below the line.
+  const mark = new Uint8Array(W * H);
+  for (let y0 = zone; y0 < H; y0++) for (let x0 = 0; x0 < W; x0++) {
+    if (mark[y0 * W + x0] || clear(x0, y0)) continue;
+    const part: number[] = [], w = [y0 * W + x0];
+    let body = false;
+    mark[w[0]!] = 1;
+    while (w.length) {
+      const p = w.pop()!, x = p % W, y = (p / W) | 0;
+      part.push(p);
+      if (y <= zone) body = true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const nx = x + dx, ny = y + dy; if (ny >= zone && !clear(nx, ny) && !mark[ny * W + nx]) { mark[ny * W + nx] = 1; w.push(ny * W + nx); } }
+    }
+    if (!body && part.length < opaque * 0.01) for (const p of part) data[p * 4 + 3] = 0;
+  }
+  return true;
 }
 
 /**
