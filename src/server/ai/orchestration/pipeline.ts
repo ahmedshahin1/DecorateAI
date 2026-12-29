@@ -1112,7 +1112,7 @@ export function applyVerification(outcomes: ProductOutcome[], v: GuidedResult["v
     if (o.status === "excluded" || !o.placed) continue;
     if (!v) { Object.assign(o, { status: "unchecked", stage: "checking the picture", reason: "this picture was not checked automatically" }); continue; }
     const own = v.instances.filter((i) => i.key === o.item_id);
-    const bad = own.filter((i) => i.verdict === "missing"), wrong = own.filter((i) => i.verdict === "wrong_product"), unsure = own.filter((i) => i.verdict === "uncertain");
+    const bad = own.filter((i) => i.verdict === "missing"), wrong = own.filter((i) => i.verdict === "wrong_product" || i.verdict === "wrong_size"), unsure = own.filter((i) => i.verdict === "uncertain");
     o.placed = own.length - bad.length - wrong.length;
     if (bad.length) Object.assign(o, { status: "missing", stage: "checking the picture", reason: own.length > 1 ? `${bad.length} of ${own.length} missing in the AI picture` : "missing in the AI picture" });
     else if (wrong.length) Object.assign(o, { status: "wrong", stage: "checking the picture", reason: wrong[0]!.note });
@@ -1124,7 +1124,7 @@ export function applyVerification(outcomes: ProductOutcome[], v: GuidedResult["v
 export function unacceptable(v: NonNullable<GuidedResult["verification"]>): string | null {
   if (!v.room.kept) return "the AI changed your room, so its picture was not used";
   if (v.extras.length) return "the AI added something that is not in your list, so its picture was not used";
-  const usable = v.instances.filter((i) => i.verdict === "ok" || i.verdict === "uncertain").length;
+  const usable = v.instances.filter((i) => ["ok", "uncertain", "wrong_size"].includes(i.verdict)).length;
   if (usable * 2 < v.requested) return `only ${usable} of ${v.requested} products came out right, so the picture was not used`;
   return null;
 }

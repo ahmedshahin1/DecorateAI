@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sharp, { type OverlayOptions } from "sharp";
-import { buildGuidedPrompt, guidedRender, type GuidedProduct } from "@/server/ai/guided-render";
-import { verifyRender, type VerifyInstance } from "@/server/ai/verify-render";
+import { buildGuidedPrompt, guidedRender, NEEDS_REPAIR, type GuidedProduct } from "@/server/ai/guided-render";
+import { verifyRender, type InstanceVerdict, type VerifyInstance } from "@/server/ai/verify-render";
 import { applyVerification, unacceptable, type ProductOutcome } from "@/server/ai/orchestration/pipeline";
 import type { ImageProvider, ImageRequest } from "@/server/ai/types";
 
@@ -24,10 +24,11 @@ async function scene() {
   const products: GuidedProduct[] = instances.map((i) => ({ key: i.key, name: i.name, role: i.role, quantity: 1, reference: Buffer.from("x"), drawn: true }));
   return { room: r, guide: await draw(instances), instances, products, draw };
 }
-const editor = (outputs: (Buffer | Error)[], refs = 5): ImageProvider & { calls: ImageRequest[] } => {
+/** "same" = the model returns exactly the picture it was given (a correction gets a zoomed part, not the whole room). */
+const editor = (outputs: (Buffer | Error | "same")[], refs = 5): ImageProvider & { calls: ImageRequest[] } => {
   const calls: ImageRequest[] = [];
   return { calls, info: { id: "fake", label: "fake", model: "fake", isMock: true, capabilities: { imageInput: true, imageOutput: true, imageEditing: true, multipleReferenceImages: refs, structuredOutput: false } } as unknown as ImageProvider["info"],
-    async render(req) { calls.push(req); const o = outputs[Math.min(calls.length - 1, outputs.length - 1)]!; if (o instanceof Error) throw o; return { bytes: o, mime: "image/jpeg", fidelity: "reference_edit", provider: "fake", model: "fake", referencesUsed: req.referenceImages?.length ?? 0 }; } };
+    async render(req) { calls.push(req); const o = outputs[Math.min(calls.length - 1, outputs.length - 1)]!; if (o instanceof Error) throw o; return { bytes: o === "same" ? Buffer.from(req.roomImageDataUri!.split(",")[1]!, "base64") : o, mime: "image/jpeg", fidelity: "reference_edit", provider: "fake", model: "fake", referencesUsed: req.referenceImages?.length ?? 0 }; } };
 };
 const base = { width: W, height: H, seed: 1, maxGenerations: 2 };
 
@@ -41,9 +42,30 @@ describe("checking a picture against the plan", () => {
     expect(missing.instances.find((i) => i.key === "table")!.verdict).toBe("missing");
     const swapped = await v(await s.draw([s.instances[0]!], [{ input: await sharp(await png("lamp")).resize(120, 120, { fit: "fill" }).png().toBuffer(), left: 260, top: 300 }]));
     expect(swapped.instances.find((i) => i.key === "table")!.verdict).toBe("wrong_product");
+    const lampAt = async (k: number) => { const w = Math.round(70 * k), h = Math.round(200 * k); return v(await s.draw([s.instances[1]!], [{ input: await sharp(await png("lamp")).resize(w, h, { fit: "fill" }).png().toBuffer(), left: Math.round(505 - w / 2), top: 390 - h }])); };
+    expect((await lampAt(1.1)).instances.find((i) => i.key === "lamp")!.verdict).toBe("ok");
+    const huge = (await lampAt(1.7)).instances.find((i) => i.key === "lamp")!;
+    expect(NEEDS_REPAIR.has(huge.verdict)).toBe(true); // its details no longer line up, so it may be called wrong instead of too big
+    expect(huge.size![1]).toBeGreaterThan(1.4);
     const extra = await v(await s.draw(s.instances, [{ input: await png("table"), left: 40, top: 330 }]));
     expect(extra.extras.length).toBeGreaterThan(0);
     expect(extra.passed).toBe(false);
+  }, 60_000);
+});
+
+describe("the size of a hanging lamp", () => {
+  it("accepts the planned size and rejects a lamp drawn 1.7 times too wide", async () => {
+    const r = await room();
+    const lamp = (k: number) => sharp(svg(`<path d="M8 40 L16 8 L52 8 L60 40 Z" fill="#7a4630"/>`, 68, 48)).resize(Math.round(68 * k), Math.round(48 * k)).png().toBuffer();
+    const draw = async (k: number) => sharp(r).composite([{ input: await lamp(k), left: Math.round(354 - 34 * k), top: 110 }]).jpeg({ quality: 95 }).toBuffer();
+    const instances: VerifyInstance[] = [{ key: "p", index: 0, name: "Pendant", role: "pendant_light", rect: { x: 320, y: 110, w: 68, h: 48 }, layer: { input: await lamp(1), left: 320, top: 110 } }];
+    const v = async (k: number) => (await verifyRender({ room: r, guide: await draw(1), result: await draw(k), width: W, height: H, instances })).instances[0]!;
+    expect((await v(1)).verdict).toBe("ok");
+    expect((await v(1.2)).size![0]).toBeCloseTo(1.2, 1);
+    const big = await v(1.7);
+    expect(NEEDS_REPAIR.has(big.verdict)).toBe(true);
+    expect(big.size![0]).toBeGreaterThan(1.5);
+    expect(big.drawn!.w).toBeGreaterThan(84); // 52 px × 1.7: the whole wrong lamp is known, so a correction can remove all of it
   }, 60_000);
 });
 
@@ -60,12 +82,17 @@ describe("guided render", () => {
   }, 60_000);
   it("repairs only the missing product, then stops at the limit", async () => {
     const s = await scene();
-    const e = editor([await s.draw([s.instances[0]!]), s.guide]);
+    const first = await s.draw([s.instances[0]!]);
+    const e = editor([first, "same"]);
     const r = await guidedRender(e, { ...base, ...s });
     expect(r.attempts.map((a) => a.step)).toEqual(["generate", "repair"]);
     expect(r.attempts[1]!.products).toEqual(["Black Table"]);
     expect(e.calls[1]!.prompt).not.toContain("Red Lamp");
     expect(r.verification!.passed).toBe(true);
+    // Only the area around the table was sent for correction; the rest keeps its pixels.
+    const px = (b: Buffer) => sharp(b).extract({ left: 40, top: 40, width: 180, height: 200 }).removeAlpha().raw().toBuffer();
+    const [p, q] = await Promise.all([px(first), px(r.image)]);
+    expect(p.reduce((m, x, i) => Math.max(m, Math.abs(x - q[i]!)), 0)).toBeLessThan(12);
     const never = editor([await s.draw([s.instances[0]!])]);
     const r2 = await guidedRender(never, { ...base, ...s });
     expect(never.calls).toHaveLength(2);
@@ -94,7 +121,7 @@ describe("guided render", () => {
 });
 
 describe("item states", () => {
-  const inst = (key: string, verdict: "ok" | "missing" | "wrong_product" | "uncertain", index = 0) => ({ key, index, name: key, verdict, likeProduct: 0, likeRoom: 0, colourShift: 0, note: "n" });
+  const inst = (key: string, verdict: InstanceVerdict, index = 0) => ({ key, index, name: key, verdict, likeProduct: 0, likeRoom: 0, colourShift: 0, size: null, drawn: null, note: "n" });
   const v = (instances: ReturnType<typeof inst>[], more = {}) => ({ available: true, passed: false, requested: instances.length, correct: instances.filter((i) => i.verdict === "ok").length, instances, extras: [], room: { kept: true, similarity: 0.9 }, ms: 1, ...more });
   const row = (item_id: string, placed = 1): ProductOutcome => ({ item_id, product_id: item_id, name: item_id, quantity: placed, placed, status: "rendered", stage: "" });
   it("reports missing, wrong and unchecked products separately", () => {

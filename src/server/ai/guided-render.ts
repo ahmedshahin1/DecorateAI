@@ -12,8 +12,8 @@
  *
  * Every picture is checked against the plan (verify-render.ts). Repairs, in order, at most `maxGenerations` AI calls:
  *   1. unplanned objects are removed by restoring the client's own room pixels there (no AI call);
- *   2. missing or wrong products are drawn into the picture again from the guide and only those are re-rendered, so the
- *      products that were right stay as they are;
+ *   2. missing, wrong or badly sized products are drawn into the picture again from the guide and only that part is
+ *      re-rendered, zoomed in (localEdit); the rest of the picture keeps its pixels;
  *   3. a completely wrong picture is generated again with another seed.
  * The best picture is returned with its verdict; the caller decides what may be shown.
  */
@@ -73,7 +73,65 @@ const grow = (r: Rect, f: number, W: number, H: number): Rect => {
 const hits = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /** Higher is better: right products first, then no unplanned objects; a lost room is worst. */
-export const scoreOf = (v: RenderVerification | null) => (!v || !v.available ? 0 : v.correct - v.extras.length * 0.6 + v.instances.filter((i) => i.verdict === "uncertain").length * 0.5 - (v.room.kept ? 0 : 100));
+export const scoreOf = (v: RenderVerification | null) => (!v || !v.available ? 0 : v.correct - v.extras.length * 0.6 + v.instances.filter((i) => i.verdict === "uncertain" || i.verdict === "wrong_size").length * 0.5 - (v.room.kept ? 0 : 100));
+
+export const NEEDS_REPAIR = new Set(["missing", "wrong_product", "wrong_size"]);
+/** Soft edge (px) when part of a picture is put back. */
+const FEATHER = 22;
+export type LocalEdit = { /** what the model gets: a zoomed part of the picture with the planned products drawn in, W × H */ input: Buffer; crop: Rect; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[] };
+/**
+ * A local edit: zoom into the part of the picture around `rects`, draw the plan there, let the model finish only that part.
+ * The rest of the picture is not sent through the model, so it cannot change. Zooming also keeps small lamps at their real
+ * size: at full view the model draws them up to twice as large.
+ */
+export async function localEdit(image: Buffer, guide: Buffer, rects: { rect: Rect; grow: number; /** what stands there now: has to disappear completely */ old?: Rect | null; /** hanging lamp: include the cord up to the ceiling */ hanging?: boolean }[], W: number, H: number): Promise<LocalEdit> {
+  const areas = rects.map((r) => {
+    let a = grow(r.rect, r.grow, W, H);
+    if (r.old) { // plus the soft edge, or a ghost of the old object stays visible
+      const m = FEATHER + 6, x = Math.max(0, Math.min(a.x, r.old.x - m)), y = Math.max(0, Math.min(a.y, r.old.y - m));
+      a = { x, y, w: Math.min(W, Math.max(a.x + a.w, r.old.x + r.old.w + m)) - x, h: Math.min(H, Math.max(a.y + a.h, r.old.y + r.old.h + m)) - y };
+    }
+    return r.hanging ? { ...a, y: 0, h: a.y + a.h } : a;
+  });
+  const drawn = await blendRegions(image, await matchLight(image, guide, areas, W, H), areas, W, H);
+  const x0 = Math.min(...areas.map((a) => a.x)), y0 = Math.min(...areas.map((a) => a.y)), x1 = Math.max(...areas.map((a) => a.x + a.w)), y1 = Math.max(...areas.map((a) => a.y + a.h));
+  // Same shape as the picture, with surroundings, never closer than 2.5× (too little context) and never the areas' edge at the border.
+  const f = Math.min(1, Math.max(0.4, ((x1 - x0) * 1.6) / W, ((y1 - y0) * 1.6) / H));
+  const w = Math.round(W * f), h = Math.round(H * f);
+  const at = (c: number, size: number, max: number) => Math.round(Math.min(Math.max(0, c - size / 2), max - size));
+  const crop = { x: at((x0 + x1) / 2, w, W), y: at((y0 + y1) / 2, h, H), w, h };
+  const input = await sharp(drawn).extract({ left: crop.x, top: crop.y, width: w, height: h }).resize(W, H, { fit: "fill", kernel: "lanczos3" }).jpeg({ quality: 95 }).toBuffer();
+  return { input, crop, areas };
+}
+/** The finished picture has its own light; the plan is brought to it area by area (colour ratio along the area's border). */
+async function matchLight(image: Buffer, guide: Buffer, areas: Rect[], W: number, H: number): Promise<Buffer> {
+  const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
+  const [a, g] = await Promise.all([raw(image), raw(guide)]);
+  const out = Buffer.from(g);
+  for (const r of areas) {
+    const ratio: number[][] = [[], [], []];
+    for (let y = r.y; y < r.y + r.h; y += 2) for (let x = r.x; x < r.x + r.w; x += 2) {
+      if (x - r.x > 10 && r.x + r.w - x > 10 && y - r.y > 10 && r.y + r.h - y > 10) continue;
+      const i = (y * W + x) * 3;
+      for (let c = 0; c < 3; c++) ratio[c]!.push((a[i + c]! + 8) / (g[i + c]! + 8));
+    }
+    const gain = ratio.map((l) => Math.min(1.5, Math.max(0.6, l.sort((p, q) => p - q)[l.length >> 1] ?? 1)));
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) { const i = (y * W + x) * 3; for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, Math.round(g[i + c]! * gain[c]!)); }
+  }
+  return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
+}
+/** Puts the model's answer for a local edit back into the picture. */
+export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit, W: number, H: number): Promise<Buffer> {
+  const part = await sharp(answer).resize(e.crop.w, e.crop.h, { fit: "fill", kernel: "lanczos3" }).toBuffer();
+  const full = await sharp(image).resize(W, H, { fit: "fill" }).composite([{ input: part, left: e.crop.x, top: e.crop.y }]).jpeg({ quality: 97 }).toBuffer();
+  return blendRegions(image, await matchLight(image, full, e.areas, W, H), e.areas, W, H, FEATHER);
+}
+/** The correction for a checked picture: every missing, wrong or badly sized product, drawn again from the plan. */
+export async function repairEdit(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number): Promise<LocalEdit & { keys: string[]; instances: VerifyInstance[] }> {
+  const bad = v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
+  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: b.verdict === "missing" ? null : b.drawn, hanging: inst.role === "pendant_light" })), W, H);
+  return { ...e, keys: [...new Set(bad.map((x) => x.b.key))], instances: bad.map((x) => x.inst) };
+}
 
 export async function guidedRender(
   editor: ImageProvider,
@@ -103,19 +161,15 @@ export async function guidedRender(
   while (generations < o.maxGenerations) {
     // What to do next: the first picture, a repair of the best one, or a fresh try when most of it is wrong.
     const cur = best as { image: Buffer; v: RenderVerification | null } | null;
-    const badKeys = cur?.v ? [...new Set(cur.v.instances.filter((i) => i.verdict === "missing" || i.verdict === "wrong_product").map((i) => i.key))] : [];
+    const badKeys = cur?.v ? [...new Set(cur.v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((i) => i.key))] : [];
     const repairable = !!cur?.v && o.products.filter((p) => badKeys.includes(p.key)).every((p) => p.drawn) && cur.v.room.kept && badKeys.length > 0 && cur.v.correct >= Math.ceil(cur.v.requested / 2);
-    let input = o.guide, products = o.products, step: GuidedAttempt["step"] = "generate";
-    if (repairable) {
-      step = "repair";
-      products = o.products.filter((p) => badKeys.includes(p.key));
-      const bad = cur.v!.instances.filter((i) => i.verdict === "missing" || i.verdict === "wrong_product");
-      const rects = bad.map((b) => grow(o.instances.find((i) => i.key === b.key && i.index === b.index)!.rect, 0.1, W, H));
-      input = await blendRegions(cur.image, o.guide, rects, W, H);
-    }
+    const edit = repairable ? await repairEdit(cur.image, o.guide, o.instances, cur.v!, W, H) : null;
+    const step: GuidedAttempt["step"] = edit ? "repair" : "generate";
+    const input = edit?.input ?? o.guide;
+    const products = edit ? o.products.filter((p) => edit.keys.includes(p.key)) : o.products;
     const withRef = [...products].sort((a, b) => Number(a.drawn) - Number(b.drawn)).slice(0, maxRefs);
-    const instances = step === "repair" ? o.instances.filter((i) => badKeys.includes(i.key)) : o.instances;
-    const prompt = buildGuidedPrompt({ products, instances, width: W, references: withRef.map((p) => p.key), repair: step === "repair" });
+    const instances = edit ? edit.instances.map((i) => ({ ...i, rect: { ...i.rect, x: ((i.rect.x - edit.crop.x) * W) / edit.crop.w, w: (i.rect.w * W) / edit.crop.w } })) : o.instances;
+    const prompt = buildGuidedPrompt({ products, instances, width: W, references: withRef.map((p) => p.key), repair: !!edit });
     const seed = o.seed + generations * 101;
     await o.onProgress?.(step === "repair" ? `Correcting ${products.map((p) => p.name).join(", ")}` : generations ? "Trying again for a better picture" : "Rendering a realistic photo with your real products (online AI)");
     const t = Date.now();
@@ -128,7 +182,8 @@ export async function guidedRender(
     }
     generations++;
     provider = out.provider; model = out.model;
-    const image = await sharp(out.bytes).resize(W, H, { fit: "fill" }).jpeg({ quality: 94 }).toBuffer();
+    const answer = await sharp(out.bytes).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
+    const image = edit && cur ? await applyLocalEdit(cur.image, answer, edit, W, H) : answer;
     const ms = Date.now() - t;
     await o.onProgress?.("Checking the picture against the plan");
     let v = await check(image);
@@ -137,7 +192,7 @@ export async function guidedRender(
     if (v?.extras.length) ({ image: shown, v } = await restoreRoom(image, v));
     consider(shown, v);
     if (!v || v.passed) break; // passed, or this computer cannot check (reported as unchecked)
-    if (!v.instances.some((i) => i.verdict === "missing" || i.verdict === "wrong_product") && !v.extras.length && v.room.kept) break; // only "uncertain" left: for a person
+    if (!v.instances.some((i) => NEEDS_REPAIR.has(i.verdict)) && !v.extras.length && v.room.kept) break; // only "uncertain" left: for a person
   }
   const b = best as unknown as { image: Buffer; v: RenderVerification | null };
   return { image: b.image, verification: b.v, attempts, generations, provider, model };

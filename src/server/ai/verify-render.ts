@@ -6,7 +6,7 @@
  *   - the empty room  → where nothing is planned, the picture must still look like the room;
  *   - the guide       → where a product is planned, the picture must look like that product, not like the empty room.
  *
- * Checks per planned instance: present, same product (features + colour), about the planned size/position.
+ * Checks per planned instance: present, same product (features + colour), drawn at about the planned size.
  * Checks for the scene: objects nobody planned (extra or duplicate), room kept.
  *
  * No language model and no self-reported confidence: every verdict comes from measured differences. The thresholds were
@@ -18,8 +18,8 @@ import { denseFeatures, denseFeaturesReady, patchCos, type DenseFeatures } from 
 import type { Rect } from "./placement";
 
 export type VerifyInstance = { key: string; index: number; name: string; role: string; rect: Rect; /** product pixels as drawn in the guide; null = only a staged photo exists, so it could not be drawn */ layer: { input: Buffer; left: number; top: number } | null };
-export type InstanceVerdict = "ok" | "missing" | "wrong_product" | "uncertain";
-export type InstanceCheck = { key: string; index: number; name: string; verdict: InstanceVerdict; likeProduct: number; likeRoom: number; colourShift: number; note: string };
+export type InstanceVerdict = "ok" | "missing" | "wrong_product" | "wrong_size" | "uncertain";
+export type InstanceCheck = { key: string; index: number; name: string; verdict: InstanceVerdict; likeProduct: number; likeRoom: number; colourShift: number; /** drawn size ÷ planned size (width, height); ±0.2 because it is measured in 13 px patches */ size: [number, number] | null; /** where it was actually drawn, if that could be found */ drawn: Rect | null; note: string };
 export type ExtraObject = { rect: Rect; area: number; note: string; /** how the change looks: a cast shadow is a smooth, colourless darkening */ look?: { dL: number; dAb: number; edge: number } };
 export type RenderVerification = {
   available: boolean;
@@ -34,10 +34,54 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, extraRoomSim: 0.45, extraMinPatches: 7, shadowEdge: 0.07, shadowColour: 9, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
+
+const HANGING = /pendant|chandelier|lighting/;
+
+/**
+ * Width of a hanging lamp in the result ÷ in the plan, from its outline: the pixels around it that differ from the empty
+ * room once the overall light is matched. Its glow on the wall is faint and falls below the limit.
+ * Against ten hand-measured lamps the error is ≤ 0.12, with one outlier that was still on the right side of the limit (docs/BENCHMARKS.md).
+ */
+async function outlineScale(room: Buffer, guide: Buffer, result: Buffer, r: Rect, W: number, H: number): Promise<{ scale: number; drawn: Rect } | null> {
+  const c = Math.min(W, H, Math.round(Math.max(r.w, r.h) * 3)), S = 192, k = S / c, edge = 16;
+  const at = (a: number, len: number, max: number) => Math.round(Math.min(Math.max(0, a + len / 2 - c / 2), max - c));
+  const left = at(r.x, r.w, W), top = at(r.y, r.h, H);
+  const px = async (b: Buffer) => { const full = await sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().png({ compressionLevel: 1 }).toBuffer(); return sharp(full).extract({ left, top, width: c, height: c }).resize(S, S, { fit: "fill", kernel: "cubic" }).raw().toBuffer(); };
+  const [e, g, x] = await Promise.all([px(room), px(guide), px(result)]);
+  const width = (a: Buffer): { w: number; box: Rect } => {
+    const gain = [0, 1, 2].map((ch) => {
+      const l: number[] = [];
+      for (let y = 0; y < S; y++) for (let q = 0; q < S; q++) if (y < edge || q < edge || y >= S - edge || q >= S - edge) { const i = (y * S + q) * 3 + ch; l.push((a[i]! + 8) / (e[i]! + 8)); }
+      return l.sort((p, q) => p - q)[l.length >> 1]!;
+    });
+    const diff = new Uint8Array(S * S);
+    for (let i = 0; i < S * S; i++) {
+      const m = (ch: number) => Math.min(255, Math.max(0, (e[i * 3 + ch]! + 8) * gain[ch]! - 8));
+      const p = toLab(a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!), q = toLab(m(0), m(1), m(2));
+      if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > LIMITS.outline) diff[i] = 1;
+    }
+    // Only what is connected to the middle of the planned lamp.
+    const seen = new Uint8Array(S * S), q: number[] = [], rows = new Array<number>(S).fill(0);
+    const sx = (r.x - left) * k, sy = (r.y - top) * k, sw = r.w * k, sh = r.h * k;
+    for (let y = Math.round(sy + sh * 0.3); y < sy + sh * 0.8; y++) for (let xx = Math.round(sx + sw * 0.35); xx < sx + sw * 0.65; xx++) { const i = y * S + xx; if (y >= 0 && y < S && diff[i] && !seen[i]) { seen[i] = 1; q.push(i); } }
+    while (q.length) {
+      const i = q.pop()!, xx = i % S, y = (i / S) | 0;
+      rows[y]!++;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const nx = xx + dx, ny = y + dy, j = ny * S + nx; if (nx >= 0 && ny >= 0 && nx < S && ny < S && diff[j] && !seen[j]) { seen[j] = 1; q.push(j); } }
+    }
+    const n = Math.max(3, Math.round(sh * 0.15));
+    let x0 = S, x1 = 0, y0 = S, y1 = 0;
+    for (let i = 0; i < S * S; i++) if (seen[i]) { const xx = i % S, y = (i / S) | 0; x0 = Math.min(x0, xx); x1 = Math.max(x1, xx + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+    const box = { x: Math.round(left + x0 / k), y: Math.round(top + y0 / k), w: Math.round((x1 - x0) / k), h: Math.round((y1 - y0) / k) };
+    return { w: rows.sort((p, q2) => q2 - p).slice(0, n).reduce((m, v) => m + v, 0) / n, box };
+  };
+  const planned = width(g), drawn = width(x);
+  return planned.w < r.w * k * 0.5 || !drawn.w ? null : { scale: Math.round((drawn.w / planned.w) * 100) / 100, drawn: drawn.box }; // the lamp hardly differs from the wall: cannot be measured
+}
 
 /** Share of each patch covered by the product's own pixels (0–1). */
 async function coverage(inst: VerifyInstance, W: number, H: number, g: Grid): Promise<Float32Array> {
@@ -80,16 +124,22 @@ function changeLook(a: Buffer, b: Buffer, comp: number[], g: Grid): Look {
     const x0 = (i % g.cols) * C, y0 = ((i / g.cols) | 0) * C;
     for (let y = y0 + 2; y < y0 + C - 2; y += 2) for (let x = x0 + 2; x < x0 + C - 2; x += 2) {
       const k = y * W + x, p = L(a, k), q = L(b, k);
-      dL.push(q[0] - p[0]); dAb.push(Math.hypot(q[1] - p[1], q[2] - p[2]));
+      // A shadow darkens a coloured floor and takes the same share of its colour, so colour is compared after scaling.
+      const f = Math.min(1.5, Math.max(0.3, (q[0] + 6) / (p[0] + 6)));
+      dL.push(q[0] - p[0]); dAb.push(Math.hypot(q[1] - p[1] * f, q[2] - p[2] * f));
       grad.push(Math.hypot(ratio(k + 2) - ratio(k - 2), ratio(k + 2 * W) - ratio(k - 2 * W)));
     }
   }
   const at = (l: number[], f: number) => l.sort((m, n) => m - n)[Math.min(l.length - 1, Math.floor(l.length * f))] ?? 0;
   return { dL: Math.round(at(dL, 0.5)), dAb: Math.round(at(dAb, 0.5) * 10) / 10, edge: Math.round(at(grad, 0.97) * 1000) / 1000 };
 }
-/** Smooth and colourless = light or shadow. On a patterned floor a shadow also carries the pattern, so next to a product a plain, moderate darkening counts as its shadow too. */
+/**
+ * Light or shadow, not an object: smooth and colourless; or a plain darkening whose edges are only the floor's own pattern
+ * (boards, tiles). Right next to a product a stronger pattern is accepted, because that is where its shadow falls.
+ */
 export const isLighting = (l: Look, nextToProduct: boolean) =>
-  (l.edge < LIMITS.shadowEdge && l.dAb < LIMITS.shadowColour) || (nextToProduct && l.dL <= -4 && l.dL >= -40 && l.dAb < LIMITS.shadowColour && l.edge < LIMITS.shadowPattern);
+  (l.edge < LIMITS.shadowEdge && l.dAb < LIMITS.shadowColour) ||
+  (l.dL <= -4 && l.dL >= -40 && l.dAb < LIMITS.shadowTint && l.edge < (nextToProduct ? LIMITS.shadowPattern : LIMITS.shadowPattern / 2));
 
 /** Groups of neighbouring flagged patches. */
 export function components(flag: Uint8Array, g: Grid): number[][] {
@@ -114,6 +164,41 @@ export function components(flag: Uint8Array, g: Grid): number[][] {
   return out;
 }
 
+/**
+ * Drawn size ÷ planned size: grow from the planned place over neighbouring patches that look like this product (nearest
+ * product patch) and not like the room, and compare the extent with the plan. Shadows do not look like the product, so they
+ * do not count. The plan is measured the same way, so half-covered edge patches and parts hidden behind other products cancel out.
+ */
+function drawnSize(o: { fx: DenseFeatures; fg: DenseFeatures; fr: DenseFeatures; cov: Float32Array; mine: (i: number) => boolean; taken: (i: number) => boolean }): { size: [number, number]; got: number[] } | null {
+  const { cols, rows } = o.fx, core: number[] = [], plan: number[] = [];
+  for (let i = 0; i < cols * rows; i++) if (o.cov[i]! >= 0.35 && o.mine(i)) { plan.push(i); if (o.cov[i]! >= 0.7) core.push(i); }
+  if (plan.length < 4) return null;
+  const src = core.length >= 3 ? core : plan;
+  const extent = (f: DenseFeatures) => {
+    const room = (i: number) => patchCos(f, i, o.fr, i);
+    const seen = new Uint8Array(cols * rows), q = plan.filter((i) => room(i) < 0.6), got = [...q];
+    q.forEach((i) => { seen[i] = 1; });
+    while (q.length) {
+      const i = q.pop()!, x = i % cols, y = (i / cols) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx, ny = y + dy, j = ny * cols + nx;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || seen[j]) continue;
+        seen[j] = 1;
+        if (o.taken(j) || room(j) >= 0.5) continue;
+        let like = 0;
+        for (const c of src) like = Math.max(like, patchCos(f, j, o.fg, c));
+        if (like < LIMITS.sizeLike) continue;
+        got.push(j); q.push(j);
+      }
+    }
+    if (!got.length) return null;
+    const xs = got.map((i) => i % cols), ys = got.map((i) => (i / cols) | 0);
+    return { got, w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
+  };
+  const a = extent(o.fx), b = extent(o.fg);
+  return a && b ? { got: a.got, size: [Math.round((a.w / b.w) * 100) / 100, Math.round((a.h / b.h) * 100) / 100] } : null;
+}
+
 export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buffer; width: number; height: number; instances: VerifyInstance[]; debug?: (d: Record<string, unknown>) => void }): Promise<RenderVerification> {
   const t0 = Date.now();
   const empty = { requested: o.instances.length, correct: 0, instances: [], extras: [], room: { kept: true, similarity: 0 } };
@@ -133,22 +218,38 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
   const owner = new Int16Array(n).fill(-1);
   covs.forEach((c, k) => { for (let i = 0; i < n; i++) if (c[i]! >= 0.35) owner[i] = k; });
 
+  const grown = new Uint8Array(n); // patches that belong to a product although the plan did not cover them
+  const sizes = await Promise.all(o.instances.map(async (inst, k): Promise<{ size: [number, number]; drawn: Rect } | null> => {
+    const d = drawnSize({ fx, fg, fr, cov: covs[k]!, mine: (i) => owner[i] === k, taken: (i) => owner[i]! >= 0 && owner[i] !== k });
+    d?.got.forEach((i) => { grown[i] = 1; });
+    // Hanging lamps are only a few patches wide, too few to measure; they stand free in the air, so their outline can be used.
+    if (HANGING.test(inst.role)) { const x = await outlineScale(o.room, o.guide, o.result, inst.rect, W, H); return x && { size: [x.scale, 1], drawn: x.drawn }; }
+    if (!d) return null;
+    const xs = d.got.map((i) => i % g.cols), ys = d.got.map((i) => (i / g.cols) | 0), x0 = Math.min(...xs), y0 = Math.min(...ys);
+    return { size: d.size, drawn: { x: Math.round((x0 * W) / g.cols), y: Math.round((y0 * H) / g.rows), w: Math.round(((Math.max(...xs) + 1 - x0) * W) / g.cols), h: Math.round(((Math.max(...ys) + 1 - y0) * H) / g.rows) } };
+  }));
+
   const checks: InstanceCheck[] = o.instances.map((inst, k) => {
     const cov = covs[k]!.map((v, i) => (owner[i] === k ? v : 0));
     let w = 0, sg = 0, sr = 0;
     for (let i = 0; i < n; i++) if (cov[i]! >= 0.35) { w += cov[i]!; sg += cov[i]! * simGuide[i]!; sr += cov[i]! * simRoom[i]!; }
     const base = { key: inst.key, index: inst.index, name: inst.name };
-    if (!w) return { ...base, verdict: "uncertain", likeProduct: 0, likeRoom: 0, colourShift: 0, note: "too small or hidden to check" };
+    if (!w) return { ...base, verdict: "uncertain", likeProduct: 0, likeRoom: 0, colourShift: 0, size: null, drawn: null, note: "too small or hidden to check" };
     sg /= w; sr /= w;
     const a = patchColour(cg, cov, 0.8) ?? patchColour(cg, cov, 0.35)!, b = patchColour(cx, cov, 0.8) ?? patchColour(cx, cov, 0.35)!;
     // Lamps may be switched on and the room light changes brightness, so lightness counts a third of hue.
     const colourShift = Math.hypot((a[0] - b[0]) / 3, a[1] - b[1], a[2] - b[2]);
-    const r = { ...base, likeProduct: Math.round(sg * 100) / 100, likeRoom: Math.round(sr * 100) / 100, colourShift: Math.round(colourShift) };
+    const r = { ...base, likeProduct: Math.round(sg * 100) / 100, likeRoom: Math.round(sr * 100) / 100, colourShift: Math.round(colourShift), size: sizes[k]?.size ?? null, drawn: sizes[k]?.drawn ?? null };
     if (!inst.layer) // no clean product picture to compare with: presence only, the design is for a person to check
       return sr > LIMITS.emptyRoom ? { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" } : { ...r, verdict: "uncertain", note: "something stands there; this product has only a staged photo, so its design was not checked" };
     if (sg < sr + LIMITS.presentMargin) return { ...r, verdict: "missing", note: "the place planned for it still looks like the empty room" };
     if (sg < LIMITS.sameProduct) return { ...r, verdict: "wrong_product", note: "something stands there, but it does not look like the product" };
     if (colourShift > LIMITS.colourWrong) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
+    const scale = r.size ?? [];
+    // Pieces a few patches wide: one patch of error is a large share, so the limit is wider for them (not for lamps, see outlineScale).
+    const wide = Math.max(2, Math.round((inst.rect.w / W) * g.cols));
+    if (scale.some((x) => x > (HANGING.test(inst.role) ? LIMITS.tooBig : Math.max(LIMITS.tooBig, 1 + 1.7 / wide)))) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.max(...scale).toFixed(1)}× its real size` };
+    if (scale.some((x) => x < LIMITS.tooSmall)) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.min(...scale).toFixed(1)}× its real size` };
     if (colourShift > LIMITS.colourUnsure) return { ...r, verdict: "uncertain", note: "its colour may differ from the product photo" };
     return { ...r, verdict: "ok", note: "" };
   });
@@ -162,14 +263,14 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
   covs.forEach((c) => { for (let i = 0; i < n; i++) if (c[i]! > 0.05) { const x = i % g.cols, y = (i / g.cols) | 0; spread(near, x, y, 1, 1, 1, 1); spread(beside, x, y, 6, 6, 2, 6); } });
   // A hanging lamp's cord runs up to the ceiling.
   o.instances.forEach((inst) => {
-    if (!/pendant|lighting/.test(inst.role)) return;
+    if (!HANGING.test(inst.role)) return;
     const cx0 = Math.floor(((inst.rect.x + inst.rect.w * 0.3) / W) * g.cols), cx1 = Math.ceil(((inst.rect.x + inst.rect.w * 0.7) / W) * g.cols);
     for (let y = 0; y < (inst.rect.y / H) * g.rows; y++) for (let x = Math.max(0, cx0 - 1); x <= Math.min(g.cols - 1, cx1 + 1); x++) near[y * g.cols + x] = 1;
   });
   const flag = new Uint8Array(n);
   let rs = 0, rn = 0;
   for (let i = 0; i < n; i++) {
-    if (near[i]) continue;
+    if (near[i] || grown[i]) continue;
     if (!beside[i]) { rs += simRoom[i]!; rn++; }
     if (simRoom[i]! < LIMITS.extraRoomSim) flag[i] = 1;
   }
