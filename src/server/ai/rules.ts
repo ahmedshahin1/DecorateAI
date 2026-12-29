@@ -7,16 +7,20 @@
  */
 import type { DesignBrief, DesignRole, Intent } from "./schemas";
 
-const ROLE_WORDS: [DesignRole, RegExp][] = [
-  ["coffee_table", /coffee\s*table|centre\s*table|center\s*table|طاولة\s*(?:قهوة|وسط)|ترابيزة\s*(?:قهوة|وسط)/i],
-  ["side_table", /side\s*table|end\s*table|طاولة\s*جانبية|ترابيزة\s*جانبية|(?:طاولتين|ترابيزتين)\s*جانبيتين|طاولات\s*جانبية|كومود(?:ين)?/i],
-  ["dining_table", /dining\s*table|سفرة|طاولة\s*طعام/i],
+/** One spelling for letters that people write in different ways (أباجورة = اباجوره, ترابيزة = طرابيزه). Keeps the length. */
+export const plainAr = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/طرابيز/g, "ترابيز");
+const words = <T,>(list: [T, RegExp][]): [T, RegExp][] => list.map(([v, re]) => [v, new RegExp(plainAr(re.source), re.flags)]);
+
+const ROLE_WORDS: [DesignRole, RegExp][] = words([
+  ["coffee_table", /coffee\s*table|centre\s*table|center\s*table|(?:طاولة|طاولتين|ترابيزة|ترابيزتين)\s*(?:قهوة|وسط)/i],
+  ["side_table", /side\s*table|end\s*table|طاولة\s*جانبية|ترابيزة\s*جانبية|(?:طاولتين|ترابيزتين)\s*(?:جانبيتين|جانبية|صغيرتين)|طاولات\s*جانبية|كومود(?:ين)?/i],
+  ["dining_table", /dining\s*table|سفرة|ترابيزة\s*(?:سفرة|أكل)|طاولة\s*طعام/i],
   ["console", /console|كونسول/i],
   ["counter", /counter|كاونتر/i],
   ["pendant_light", /pendant(?:\s*(?:light|lamp)(?:ing|s)?)?|chandelier|ceiling\s*light|نجفتين|نجفة|ثريا|معلق/i],
   ["wall_light", /wall\s*light|sconce|أبليك|ابليك|إضاءة\s*حائط/i],
-  ["floor_lamp", /floor\s*lamp|stand(?:ing)?\s*lamp|أباجورة\s*أرضية|لمبدير/i],
-  ["table_lamp", /table\s*lamp|desk\s*lamp|\blamp\b|أباجورة|اباجورة/i],
+  ["floor_lamp", /floor\s*lamp|stand(?:ing)?\s*lamp|(?:أباجورة|أباجورتين)\s*(?:أرضية|أرضيتين|طويلة|واقفة)|لمبدير/i],
+  ["table_lamp", /table\s*lamp|desk\s*lamp|\blamp\b|أباجور|لمبة\s*مكتب/i],
   ["lighting", /lighting|lights?\b|إضاءة|اضاءة/i],
   ["planter", /plant(?:er)?s?|pots?\b|greenery|زرع|نبات|أصيصين|اصيصين|أصيص|اصيص|قصريتين|قصرية|بلانتر/i],
   ["fountain", /fountain|نافورة/i],
@@ -26,9 +30,9 @@ const ROLE_WORDS: [DesignRole, RegExp][] = [
   ["seating", /sofa|couch|chair|bench|stool|seat(?:ing)?|كنبتين|كنبة|كرسيين|كرسي|كراسي|بنش|مقعد/i],
   ["fireplace", /fireplace|مدفأة|دفاية/i],
   ["decor", /decor|accessor|vase|accent|ديكور|إكسسوار|اكسسوار|فازة/i],
-];
+]);
 
-const STYLE_WORDS: [string, RegExp][] = [
+const STYLE_WORDS: [string, RegExp][] = words([
   ["modern", /modern|مودرن|حديث/i],
   ["minimalist", /minimal|بسيط|مينيمال/i],
   ["contemporary", /contemporary|معاصر/i],
@@ -42,27 +46,27 @@ const STYLE_WORDS: [string, RegExp][] = [
   ["mediterranean", /mediterranean|متوسطي/i],
   ["rustic", /rustic|ريفي/i],
   ["architectural", /architectural|sculptural|معماري/i],
-];
+]);
 
-const COLOR_WORDS: [string, RegExp][] = [
+const COLOR_WORDS: [string, RegExp][] = words([
   ["black", /black|أسود|اسود/i], ["white", /white|أبيض|ابيض/i], ["grey", /gr[ae]y|رمادي/i], ["beige", /beige|بيج/i],
   ["brown", /brown|بني/i], ["gold", /gold|ذهبي/i], ["green", /green|olive|أخضر|اخضر|زيتي/i], ["terracotta", /terracotta|تيراكوتا/i],
   ["natural", /natural|طبيعي/i], ["blue", /blue|أزرق|ازرق/i], ["cream", /cream|ivory|كريمي/i], ["walnut", /walnut|جوزي/i],
-];
+]);
 
-const MATERIAL_WORDS: [string, RegExp][] = [
+const MATERIAL_WORDS: [string, RegExp][] = words([
   ["wood", /wood|wooden|خشب/i], ["walnut", /walnut|جوز/i], ["oak", /\boak\b|بلوط/i], ["marble", /marble|رخام/i],
   ["travertine", /travertine|ترافرتين/i], ["stone", /stone|حجر/i], ["concrete", /concrete|cement|خرسان|أسمنت|اسمنت/i],
   ["metal", /metal|steel|iron|معدن|حديد/i], ["brass", /brass|نحاس/i], ["glass", /glass|زجاج/i], ["ceramic", /ceramic|سيراميك|فخار/i],
   ["fiberglass", /fib(?:er|re)\s*glass|فايبر/i], ["terrazzo", /terrazzo|تيرازو/i], ["rattan", /rattan|خيزران|راتان/i],
-];
+]);
 
-const ROOM_WORDS: [DesignBrief["room_type"], RegExp][] = [
+const ROOM_WORDS: [DesignBrief["room_type"], RegExp][] = words([
   ["bathroom", /bath(?:room)?|toilet|حمام/i], ["bedroom", /bed\s*room|bedroom|غرفة\s*نوم|اوضة\s*نوم|أوضة\s*نوم/i],
   ["kitchen", /kitchen|مطبخ/i], ["dining_room", /dining\s*room|غرفة\s*طعام|سفرة/i], ["office", /office|study|مكتب/i],
   ["outdoor", /outdoor|garden|terrace|balcony|roof|patio|حديقة|جنينة|تراس|بلكونة|سطح|روف/i],
-  ["entrance", /entrance|entry|foyer|hall|مدخل|ريسبشن/i], ["living_room", /living|lounge|salon|reception|معيشة|صالة|صالون|ليفينج/i],
-];
+  ["entrance", /entrance|entry|foyer|hall|مدخل|ريسبشن/i], ["living_room", /living|lounge|salon|reception|معيشة|صالة|صالون|ليفينج|ليفنج|انتريه/i],
+]);
 
 const toWestern = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 
@@ -80,16 +84,16 @@ export function parseBudget(text: string): number | null {
 }
 
 /** Drops the Arabic definite article so "الترابيزة الجانبية" matches "ترابيزة جانبية". */
-const normAr = (text: string) => text.replace(/(^|[\s\u060C,.])ال(?=[\u0621-\u064A]{2})/g, "$1");
+const normAr = (text: string) => plainAr(text).replace(/(^|[\s\u060C,.])ال(?=[\u0621-\u064A]{2})/g, "$1");
 const pick = <T,>(text: string, list: [T, RegExp][]) => {
   const n = normAr(text);
-  return list.filter(([, re]) => re.test(text) || re.test(n)).map(([v]) => v);
+  return list.filter(([, re]) => re.test(plainAr(text)) || re.test(n)).map(([v]) => v);
 };
 
 const COUNT_WORDS: [number, string][] = [
   [2, "two|(?:a\\s+)?pair\\s+of|(?:a\\s+)?couple\\s+of|both|اتنين|إتنين|اثنين|زوج(?:\\s+من)?"], [3, "three|تلاتة|تلات|ثلاثة|ثلاث"], [4, "four|أربعة|اربعة|أربع|اربع"],
   [5, "five|خمسة|خمس"], [6, "six|ستة|ست"],
-];
+].map(([n, w]) => [n as number, plainAr(w as string)]);
 const MAX_QUANTITY = 6;
 /**
  * The products named in a request, with quantities: "two black side tables, a floor lamp" → side_table 2, floor_lamp 1.
@@ -104,7 +108,9 @@ export function parseItems(text: string): { role: DesignRole; quantity: number }
     t = t.replace(g, (m, ...rest) => {
       const at = rest.find((x) => typeof x === "number") as number;
       const before = t.slice(Math.max(0, at - 40), at);
-      let n = /(?:تين|يين|صين|دين)(?:\s|$)/.test(m) ? 2 : 1;
+      // Two of something is an ending in Arabic (زرعتين, اباجورتين); the word may go on after the matched part.
+      const word = m + (t.slice(at + m.length).match(/^[\u0621-\u064A]*/)?.[0] ?? "");
+      let n = /(?:تين|يين|صين|دين|كين)(?:\s|$)/.test(word) ? 2 : 1;
       const num = before.match(/(?:^|[^\d.,])(\d{1,2})\s+(?:[^\s\d,.;،]+\s+){0,2}$/);
       if (num && Number(num[1]) >= 1) n = Number(num[1]);
       else for (const [k, w] of COUNT_WORDS) if (new RegExp(`(?:^|\\s)(?:${w})\\s+(?:(?!and\\s|و)[^\\s\\d,.;،]+\\s+){0,2}$`, "i").test(before)) n = k;
@@ -121,7 +127,7 @@ export function rulesBrief(text: string, defaults: { room_type?: string | null }
   const roles = items.map((i) => i.role);
   const negated = new Set<DesignRole>();
   for (const [role, re] of ROLE_WORDS) {
-    const m = text.match(new RegExp(`(?:no|without|except|exclude|remove|بدون|من غير|ماعدا|ما عدا)\\s+(?:the\\s+|a\\s+|any\\s+)?(?:${re.source})`, "i"));
+    const m = plainAr(text).match(new RegExp(`(?:no|without|except|exclude|remove|بدون|من غير|ماعدا|ما عدا)\\s+(?:the\\s+|a\\s+|any\\s+)?(?:${re.source})`, "i"));
     if (m) negated.add(role);
   }
   const room = pick(text, ROOM_WORDS)[0] ?? (defaults.room_type as DesignBrief["room_type"]) ?? "living_room";

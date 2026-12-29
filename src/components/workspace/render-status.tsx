@@ -3,7 +3,7 @@
  * Why a render failed or is partial, what to do about it (buttons that do it, no terminal), and the non-private
  * "Render diagnostics" the founder can copy into a support message.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { engineAction } from "@/lib/engine-api";
 import type { Locale } from "@/lib/i18n";
 
@@ -118,6 +118,9 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
   const partial = !failed && meta?.partial;
   const [pending, setPending] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Small screens: bring the question into view, it stands below the picture.
+  const question = useRef<HTMLDivElement>(null), asks = err?.kind === "online_ai_off";
+  useEffect(() => { if (asks) question.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [asks]);
   const kept = !failed && meta?.last_attempt?.ok === false ? meta.last_attempt : null;
   const unchecked = !failed ? products.filter((p) => p.status === "unchecked") : [];
   const stateWord = (p: Outcome) => p.status === "approximate" ? t.approx : p.status === "missing" ? t.missing : p.status === "wrong" ? t.wrong : p.placed > 0 ? t.placedOf(p.placed, p.quantity) : t.excluded;
@@ -152,7 +155,7 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
   // Not an error: nobody has been asked yet.
   if (failed && kind === "online_ai_off")
     return (
-      <div className="space-y-2 rounded border border-line bg-surface px-3 py-3 text-ink" data-testid="render-error" data-kind={kind}>
+      <div ref={question} className="scroll-mb-6 space-y-2 rounded border border-line bg-surface px-3 py-3 text-ink" data-testid="render-error" data-kind={kind}>
         <p className="font-medium">{t.allowTitle}</p>
         <p className="text-muted" data-testid="allow-note">{t.allowNote}</p>
         <div className="flex flex-wrap items-center gap-3">

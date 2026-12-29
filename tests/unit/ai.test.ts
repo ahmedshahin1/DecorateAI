@@ -183,6 +183,14 @@ describe("products and quantities in a request", () => {
     expect(items("عايز ترابيزة قهوة وطاولتين جانبيتين و٣ كراسي ومراية")).toEqual({ coffee_table: 1, side_table: 2, seating: 3, mirror: 1 });
     expect(items("اتنين نجفة ومرايتين")).toEqual({ pendant_light: 2, mirror: 2 });
   });
+  it("reads Egyptian spelling: any alef and taa marbuta, prefixes, and every form of two", () => {
+    expect(items("عايز ليفنج مودرن بطرابيزة قهوة واباجورة وزرعتين، ميزانية 80000 جنيه")).toEqual({ coffee_table: 1, table_lamp: 1, planter: 2 });
+    expect(items("طرابيزه قهوه وأباجوره أرضيه ومرايه")).toEqual({ coffee_table: 1, floor_lamp: 1, mirror: 1 });
+    expect(items("أباجورتين وابليكين ونجفة")).toEqual({ table_lamp: 2, wall_light: 2, pendant_light: 1 });
+    expect(items("زرع كتير")).toEqual({ planter: 1 });
+    expect(rulesBrief("اوضه نوم هاديه من غير مرايه", {})).toMatchObject({ room_type: "bedroom", exclude_roles: ["mirror"], include_roles: [] });
+    expect(rulesBrief("ليفنج مودرن، ميزانيه ٨٠ الف", {})).toMatchObject({ room_type: "living_room", styles: ["modern"], budget_max: 80000 });
+  });
   it("puts the quantities into the brief", () => {
     expect(rulesBrief("two side tables and a coffee table", {}).quantities).toEqual({ side_table: 2 });
   });
