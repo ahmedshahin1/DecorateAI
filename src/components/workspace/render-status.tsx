@@ -39,8 +39,9 @@ const EN = {
   retry: "Retry render",
   replace: "Choose an alternative",
   settings: "Settings",
-  allowOnline: "Allow online AI and create the photo",
-  allowNote: "Your room photo and the selected products' photos will be sent to the online image service set in Settings.",
+  allowTitle: "Your products are ready. Create the photo of your room?",
+  allowOnline: "Allow and create the photo",
+  allowNote: "Your room photo and the photos of the chosen products will be sent to an online image service (normally FLUX.2 on Hugging Face), which makes the picture. Nothing is sent before you agree. Only you decide this for your account, and you can switch it off again in Settings.",
   working: "Working…",
   engineOk: "Engine command sent. When it is ready, press Retry render.",
   partialTitle: "Partial render — not every selected product is in the picture.",
@@ -84,8 +85,9 @@ const AR: typeof EN = {
   retry: "إعادة العرض",
   replace: "اختيار بديل",
   settings: "الإعدادات",
-  allowOnline: "اسمح بالذكاء الاصطناعي عبر الإنترنت وأنشئ الصورة",
-  allowNote: "ستُرسل صورة غرفتك وصور المنتجات المختارة إلى خدمة الصور المحددة في الإعدادات.",
+  allowTitle: "منتجاتك جاهزة. هل ننشئ صورة غرفتك؟",
+  allowOnline: "أوافق، أنشئ الصورة",
+  allowNote: "ستُرسل صورة غرفتك وصور المنتجات المختارة إلى خدمة صور عبر الإنترنت (عادةً FLUX.2 على Hugging Face) لتصنع الصورة. لا يُرسل أي شيء قبل موافقتك. هذا القرار لحسابك أنت فقط، ويمكنك إيقافه لاحقًا من الإعدادات.",
   working: "جارٍ التنفيذ…",
   engineOk: "تم إرسال الأمر إلى المحرك. عندما يجهز اضغط «إعادة العرض».",
   partialTitle: "عرض جزئي — ليست كل المنتجات المختارة ظاهرة في الصورة.",
@@ -134,6 +136,32 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
       setPending(null);
     }
   };
+  const allow = async () => {
+    setPending("allow");
+    try {
+      const r = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "online_ai", allowed: true }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      onRetry();
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setPending(null);
+    }
+  };
+  // Not an error: nobody has been asked yet.
+  if (failed && kind === "online_ai_off")
+    return (
+      <div className="space-y-2 rounded border border-line bg-surface px-3 py-3 text-ink" data-testid="render-error" data-kind={kind}>
+        <p className="font-medium">{t.allowTitle}</p>
+        <p className="text-muted" data-testid="allow-note">{t.allowNote}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn btn-primary btn-sm" disabled={busy || !!pending} data-testid="allow-online-ai" onClick={() => void allow()}>{pending === "allow" ? t.working : t.allowOnline}</button>
+          <a className="text-muted underline" href={`/${locale}/settings#online-ai`} data-testid="open-settings">{t.settings}</a>
+        </div>
+        {note && <p data-testid="engine-note">{note}</p>}
+      </div>
+    );
   const excluded = products.filter((p) => ["excluded", "approximate", "missing", "wrong"].includes(p.status) || p.placed < p.quantity);
   return (
     <div className="space-y-2">
@@ -151,31 +179,8 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
                 <a className="btn btn-ghost btn-sm" href={`/${locale}/setup`}>{t.setup}</a>
               </>
             )}
-            {kind === "online_ai_off" && (
-              <button
-                className="btn btn-primary btn-sm"
-                disabled={busy || !!pending}
-                title={t.allowNote}
-                data-testid="allow-online-ai"
-                onClick={async () => {
-                  setPending("allow");
-                  try {
-                    const r = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "online_ai", allowed: true }) });
-                    const j = await r.json().catch(() => ({}));
-                    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-                    onRetry();
-                  } catch (e) {
-                    setNote((e as Error).message);
-                  } finally {
-                    setPending(null);
-                  }
-                }}
-              >
-                {pending === "allow" ? t.working : t.allowOnline}
-              </button>
-            )}
             <button className="btn btn-ghost btn-sm" disabled={busy} onClick={onRetry} data-testid="render-retry">{t.retry}</button>
-            <a className={`btn btn-sm ${["online_ai_off", "ai_service_unavailable"].includes(kind) ? "btn-primary" : "btn-ghost"}`} href={`/${locale}/settings#online-ai`} data-testid="open-settings">{t.settings}</a>
+            <a className={`btn btn-sm ${kind === "ai_service_unavailable" ? "btn-primary" : "btn-ghost"}`} href={`/${locale}/settings#online-ai`} data-testid="open-settings">{t.settings}</a>
           </div>
           {note && <p className="text-ink" data-testid="engine-note">{note}</p>}
         </div>

@@ -23,11 +23,11 @@ import { enqueueJob } from "@/server/jobs/queue";
 
 type Item = ItemRow & { id: string; position: number };
 
-async function classify(text: string, hasDesign: boolean, items: Item[]): Promise<Intent> {
+async function classify(text: string, hasDesign: boolean, items: Item[], userId: string): Promise<Intent> {
   const rules = rulesIntent(text, hasDesign);
   // The free text service answers once per 45 s: only ask it when the rules did not recognise the command.
   if (freeTextTier() && rules.action !== "REGENERATE_DESIGN") return rules;
-  await syncOnlineConsent();
+  await syncOnlineConsent(userId);
   const llm = getTextProvider();
   if (!llm || !hasDesign) return rules;
   try {
@@ -243,7 +243,7 @@ export async function handleChat(user: CurrentUser, roomId: string, text: string
   const current = await latestVersion(roomId);
   const items = current ? await getItems(current.id) : [];
   await addMessage(roomId, "user", clean);
-  const intent = await classify(clean, !!current, items);
+  const intent = await classify(clean, !!current, items, user.id);
 
   const respond = async (r: ChatResult) => {
     await addMessage(roomId, "assistant", r.reply, { intent: r.intent, versionId: r.versionId ?? null, payload: r.alternatives ? { alternatives: r.alternatives.products.map((p) => p.id), itemId: r.alternatives.itemId } : undefined });

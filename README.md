@@ -74,10 +74,10 @@ so nothing else has to be installed.
 
 ### Online AI — off by default
 
-Nothing is sent to an online AI service until the owner turns **Online AI** on in Settings. The planner then
+Nothing is sent to an online AI service until you allow it for your account (asked before the first picture, or in Settings). Until then the planner
 uses rules plus the local engine only. When enabled, only free services are used (Pollinations text API, FLUX.1
-Kontext / Qwen-Image-Edit on Hugging Face Spaces). A hosted website operator can force it on with
-`ONLINE_AI=on`. Optional free keys (never enable billing): `HF_TOKEN`, `POLLINATIONS_API_KEY`, or a Gemini key as
+Kontext / Qwen-Image-Edit / FLUX.2 on Hugging Face Spaces). `ONLINE_AI=on` lets a hosted website use
+the text planner for everyone; room photos always need the person's own yes. Optional free keys (never enable billing): `HF_TOKEN`, `POLLINATIONS_API_KEY`, or a Gemini key as
 `LLM_*` — see `.env.example`.
 
 ## Commands

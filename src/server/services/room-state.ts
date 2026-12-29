@@ -79,7 +79,7 @@ export async function getRoomState(user: CurrentUser, roomId: string, versionId?
     active_job: jobs.find((j) => j.status === "QUEUED" || j.status === "PROCESSING") ?? null,
     shares,
     usage: await usageSummary(user.id),
-    ai: (await syncOnlineConsent(), describeAIMode()),
+    ai: (await syncOnlineConsent(user.id), describeAIMode()),
   };
 }
 

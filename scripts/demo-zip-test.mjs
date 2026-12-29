@@ -1,14 +1,14 @@
 /**
  * Uses a running demo the way a client would: account → room photo → brief → products → picture. Prints what happened and
  * saves screenshots. Fails when a step does not work; a busy free AI service is no failure as long as the app says so.
- *   node scripts/demo-zip-test.mjs http://127.0.0.1:3000 <room.jpg> <output folder>
+ *   node scripts/demo-zip-test.mjs http://127.0.0.1:3000 <room.jpg> <output folder>      (NO_PICTURE=1: stop before the AI picture)
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 const [base, photo, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {});
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined, executablePath: process.env.BROWSER_PATH || undefined });
 const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
 const t0 = Date.now(), log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${m}`);
 const shot = (n) => page.screenshot({ path: join(out, `${n}.png`) });
@@ -30,12 +30,16 @@ try {
   await page.fill("[data-testid=chat-input]", "Modern living room with a coffee table, a side table and a planter. Budget 150000 EGP");
   await page.click("[data-testid=chat-send]");
   await page.getByTestId("product-item").first().waitFor({ state: "attached", timeout: 300_000 });
-  log(`products chosen: ${(await page.getByTestId("product-item").allInnerTexts()).map((s) => s.split("\n")[0]).join(" | ")}`);
+  const names = await page.getByTestId("product-item").evaluateAll((els) => els.map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 90)));
+  log(`products chosen (${names.length}):\n   ${names.join("\n   ")}`);
   await shot("1-products");
   const allow = page.getByTestId("allow-online-ai");
   await allow.waitFor({ timeout: 60_000 });
   log("the app asks before it sends the photo anywhere");
+  if (process.env.NO_PICTURE) { console.log("PASS (picture not asked for)"); await browser.close(); process.exit(0); }
   await allow.click();
+  // The old message stays until the job starts.
+  await page.getByTestId("job-status").waitFor({ timeout: 60_000 });
   await page.waitForFunction(() => {
     const f = document.querySelector("[data-testid=fidelity]"), e = document.querySelector("[data-testid=render-error]");
     return !document.querySelector("[data-testid=job-status]") && ((f && /checked:|not checked/.test(f.textContent)) || e);

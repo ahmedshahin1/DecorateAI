@@ -31,7 +31,7 @@ import { retrieveCandidates, type Candidate } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow, type VersionRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
-import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, freeTextTier, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
+import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, freeTextTier, getTextProvider, photosAllowed, syncOnlineConsent } from "../registry";
 import { guidedRender, photoPriority, type GuidedProduct, type GuidedResult } from "../guided-render";
 import type { VerifyInstance } from "../verify-render";
 import { fetchReferencePhoto, getProductRef, refOnWhite, type ProductRef } from "../product-refs";
@@ -120,8 +120,8 @@ export function buildRenderPrompts(opts: { concept: string; palette: string[]; r
   return { instruction: instruction.slice(0, 1800), descriptive: descriptive.slice(0, 900) };
 }
 
-async function analyzeRoom(room: RoomCtx, image: { id: string; storage_path: string } | null): Promise<RoomAnalysis | null> {
-  await syncOnlineConsent();
+async function analyzeRoom(room: RoomCtx, image: { id: string; storage_path: string } | null, userId: string): Promise<RoomAnalysis | null> {
+  await syncOnlineConsent(userId);
   const llm = getTextProvider();
   if (!image || !llm?.info.capabilities.imageInput) return room.room_analysis;
   if (room.room_analysis && room.room_analysis_image_id === image.id) return room.room_analysis; // cached: same photo
@@ -140,12 +140,12 @@ async function analyzeRoom(room: RoomCtx, image: { id: string; storage_path: str
   }
 }
 
-async function extractBrief(prompt: string, room: RoomCtx, analysis: RoomAnalysis | null): Promise<{ brief: DesignBrief; source: string }> {
+async function extractBrief(prompt: string, room: RoomCtx, analysis: RoomAnalysis | null, userId: string): Promise<{ brief: DesignBrief; source: string }> {
   const rules = rulesBrief(prompt, { room_type: analysis?.room_type && analysis.room_type !== "other" ? analysis.room_type : room.room_type });
   const prefs = room.preferences as Partial<DesignBrief>;
   let brief = rules;
   let source = "rules";
-  await syncOnlineConsent();
+  await syncOnlineConsent(userId);
   const llm = freeTextTier() ? null : getTextProvider(); // the free service's one reply is kept for the design itself
   if (llm) {
     try {
@@ -190,10 +190,10 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
     const image = await latestRoomImage(job.room_id);
 
     await reportProgress(job.id, 15, "Analysing the photo");
-    const analysis = await analyzeRoom(room, image);
+    const analysis = await analyzeRoom(room, image, job.owner_user_id);
 
     await reportProgress(job.id, 30, "Understanding your brief");
-    const { brief, source: briefSource } = await extractBrief(payload.prompt, room, analysis);
+    const { brief, source: briefSource } = await extractBrief(payload.prompt, room, analysis, job.owner_user_id);
     const budgetMinor = brief.budget_max !== null ? parseMajorToMinor(String(brief.budget_max), room.currency) : room.budget_minor;
     await q(
       `update rooms set budget_minor = $2, room_type = $3,
@@ -222,7 +222,7 @@ export async function runDesignJob(job: JobRow): Promise<Record<string, unknown>
 
     await reportProgress(job.id, 60, "Planning the design");
     let plan: PlanResult;
-    await syncOnlineConsent();
+    await syncOnlineConsent(job.owner_user_id);
     // The client's own list needs no language model: the exact optimiser picks variants and quantities within the budget.
     const llm = onlyNamed && freeTextTier() ? null : getTextProvider();
     if (llm && candidates.length) {
@@ -385,7 +385,7 @@ export function applySceneEdits(inst: SceneInstance[], edits: SceneEdits | null)
  */
 export type RenderMode = "ai_photo" | "3d" | "2d_preview";
 export async function renderVersion(job: JobRow, versionId: string, style: RenderStyle = "products", mode: RenderMode = "ai_photo"): Promise<Record<string, unknown>> {
-  await syncOnlineConsent();
+  await syncOnlineConsent(job.owner_user_id);
   if (mode === "ai_photo" && !getImageProvider()?.info.isMock) return renderAiPhoto(job, versionId);
   const provider = getImageProvider();
   const version = await getVersion(versionId);
@@ -899,10 +899,11 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     if (!image) throw new RenderFailure("no_room_photo", "the design has no room photo", "input", "Upload a room photo, then render again.");
     if (!items.length) throw new RenderFailure("no_products", "no products are selected", "input", "Add products from the catalog, then render again.");
     diag.stage = "preflight";
+    await syncOnlineConsent(job.owner_user_id); // again, right before the choice: another person's job may have run in between
     const editor = getPhotoEditProvider();
     const refEditor = getReferenceRenderProvider();
-    if (!refEditor && !getImageProvider()?.info.isMock && !onlineAIAllowed())
-      throw new RenderFailure("online_ai_off", "the AI photo uses a free online AI service, and online AI is turned off", "preflight", "Allow online AI, then create the photo.");
+    if (!refEditor && !getImageProvider()?.info.isMock && !photosAllowed())
+      throw new RenderFailure("online_ai_off", "the AI photo is made by a free online AI service, and you have not allowed that yet", "preflight", "Allow online AI, then create the photo.");
     const svc = describeServices();
     diag.renderer = { ok: !!(refEditor || editor), backend: refEditor ? "online multi-reference photo render" : "online image editing", detail: (refEditor ? svc.reference : svc.chain.join(" → ")) || null };
     const brief = (version.brief ?? {}) as { styles?: string[]; room_type?: string };

@@ -10,7 +10,7 @@ import { api } from "@/server/page-helpers";
 import { MESH_PIPELINE_VERSION } from "@/server/ai/mesh-assets";
 import { catalogStrict } from "@/server/services/catalog";
 import { QUALITY, getSetting, qualityPreset, setSetting } from "@/server/services/app-settings";
-import { describeServices, syncOnlineConsent, type AiServices } from "@/server/ai/registry";
+import { consentKey, describeServices, photosAllowed, syncOnlineConsent, type AiServices } from "@/server/ai/registry";
 import { safeFetch } from "@/lib/safe-fetch";
 
 function du(dir: string, depth = 0): number {
@@ -35,7 +35,8 @@ function appVersion(): string | null {
   }
 }
 
-export const GET = api(async () => {
+export const GET = api(async (_req, user) => {
+  await syncOnlineConsent(user.id);
   const root = resolve(env().STORAGE_DIR);
   // A fresh install has no storage folder until the first photo or model is saved.
   const folders = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, bytes: du(join(root, e.name)) })) : [];
@@ -43,17 +44,16 @@ export const GET = api(async () => {
   return {
     quality: await qualityPreset(), presets: QUALITY, catalog: catalogStrict() ? "sfd_csv" : "all", storage: { root, folders }, outdatedBuilds: outdated[0]?.n ?? 0,
     version: process.env.DECORATE_VERSION || appVersion(),
-    onlineAI: (await getSetting<{ allowed?: boolean }>("online_ai", {})).allowed === true,
+    onlineAI: photosAllowed(),
     // Never the keys themselves: only whether they are set.
-    aiServices: (await syncOnlineConsent(), describeServices()),
+    aiServices: describeServices(),
   };
 });
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("quality"), preset: z.enum(["fast", "balanced", "high"]) }),
   z.object({ action: z.literal("clean_outdated") }),
-  // The owner's explicit choice to let free online AI services receive the design brief / chat text and, in 2D
-  // Preview, the room picture. Off by default.
+  // Everyone's own choice: may free online AI services receive my design brief, chat text and room photo? Off by default.
   z.object({ action: z.literal("online_ai"), allowed: z.boolean() }),
   // Online image services for the AI photo. An empty string clears a value; an omitted field keeps it.
   z.object({
@@ -65,14 +65,14 @@ const Body = z.discriminatedUnion("action", [
 ]);
 
 export const POST = api(async (req, user) => {
-  if (!user.is_platform_admin) throw new HttpError(403, "Only this computer's owner account can change settings");
   const b = Body.parse(await req.json());
-  if (b.action === "quality") {
-    await setSetting("render_quality", { preset: b.preset });
+  if (b.action === "online_ai") {
+    await setSetting(consentKey(user.id), { allowed: b.allowed, at: new Date().toISOString(), by: user.id });
     return { ok: true };
   }
-  if (b.action === "online_ai") {
-    await setSetting("online_ai", { allowed: b.allowed, at: new Date().toISOString(), by: user.id });
+  if (!user.is_platform_admin) throw new HttpError(403, "Only this computer's owner account can change settings");
+  if (b.action === "quality") {
+    await setSetting("render_quality", { preset: b.preset });
     return { ok: true };
   }
   if (b.action === "ai_services") {
@@ -85,7 +85,7 @@ export const POST = api(async (req, user) => {
         : undefined;
     }
     await setSetting("ai_services", next);
-    await syncOnlineConsent();
+    await syncOnlineConsent(user.id);
     return { ok: true, aiServices: describeServices() };
   }
   if (b.action === "test_ai_services") {

@@ -19,16 +19,20 @@ import { FailoverImageProvider, Flux2KleinReferenceProvider, HfSpaceEditProvider
 import type { ImageProvider, TextAIProvider } from "./types";
 
 /*
- * Room photos and project text stay on this computer unless the owner turns on "Online AI" in Settings (off by
- * default) — in the desktop app and in a source checkout alike. While it is off, the planner is the local rules engine
- * (or an LLM_BASE_URL on this computer) and the only image provider is the local engine. A hosted website whose
- * operator wants the free online services sets ONLINE_AI=on.
+ * Room photos and project text stay on this computer until the person who uses them allows online AI (off by default):
+ * in the workspace the first time a picture is made, or in Settings. The permission belongs to one account; another
+ * account on the same installation is asked again. While it is off, the planner is the local rules engine (or an
+ * LLM_BASE_URL on this computer) and the only image provider is the local engine. ONLINE_AI=on (hosted website) lets
+ * the planner use the free text service for everyone, but never sends anybody's room photo without their own yes.
  */
 let onlineConsent = false;
 const operatorOn = () => process.env.ONLINE_AI === "on" && process.env.DECORATE_DESKTOP !== "1";
 export function onlineAIAllowed(): boolean {
   return operatorOn() || onlineConsent;
 }
+/** Room photos: only with the person's own permission. */
+export const photosAllowed = () => onlineConsent;
+export const consentKey = (userId: string) => `online_ai:${userId}`;
 /**
  * Online image service credentials entered by the owner in Settings (server-side only; never sent to the browser).
  * - hfToken: a FREE Hugging Face access token — raises the daily free GPU quota of the public editing Spaces.
@@ -37,13 +41,18 @@ export function onlineAIAllowed(): boolean {
  */
 export type AiServices = { hfToken?: string; imageApi?: { baseUrl: string; apiKey: string; model: string; maxRefs?: number } };
 let services: AiServices = {};
-/** Reads the owner's choices (app_settings "online_ai" and "ai_services"); call before choosing providers in a request or job. */
-export async function syncOnlineConsent(): Promise<boolean> {
+/**
+ * Loads this person's permission and the owner's services; call it right before choosing providers, with the account the
+ * request or job belongs to. Without an account nothing is allowed.
+ */
+export async function syncOnlineConsent(userId: string | null): Promise<boolean> {
   const { getSetting } = await import("@/server/services/app-settings");
   services = await getSetting<AiServices>("ai_services", {}).catch(() => ({}));
-  if (operatorOn()) return true;
-  onlineConsent = (await getSetting<{ allowed?: boolean }>("online_ai", {})).allowed === true;
-  return onlineConsent;
+  type Consent = { allowed?: boolean; by?: string };
+  // Until 2026-12-29 there was one permission per installation; it still counts for the account that gave it.
+  const own = userId ? await getSetting<Consent | null>(consentKey(userId), null) : null, old = userId && !own ? await getSetting<Consent>("online_ai", {}) : null;
+  onlineConsent = own ? own.allowed === true : old?.allowed === true && old.by === userId;
+  return onlineAIAllowed();
 }
 const hfToken = () => services.hfToken || env().HF_TOKEN || undefined;
 function imageApi(): AiServices["imageApi"] | null {
@@ -63,7 +72,7 @@ function imageApi(): AiServices["imageApi"] | null {
 export function getPhotoEditProvider(): ImageProvider | null {
   const e = env();
   if (e.AI_MODE === "mock" || e.IMAGE_PROVIDER === "mock") return new DemoCompositeProvider();
-  if (!onlineAIAllowed()) return null;
+  if (!photosAllowed()) return null;
   const chain: ImageProvider[] = [];
   const api = imageApi();
   if (api) chain.push(new OpenAIImageEditProvider({ ...api, timeoutMs: e.AI_TIMEOUT_MS }));
@@ -78,7 +87,7 @@ export function getPhotoEditProvider(): ImageProvider | null {
 export function getReferenceRenderProvider(): ImageProvider | null {
   const e = env();
   if (e.AI_MODE === "mock" || e.IMAGE_PROVIDER === "mock" || process.env.REFERENCE_RENDER === "off") return null;
-  if (!onlineAIAllowed()) return null;
+  if (!photosAllowed()) return null;
   return new Flux2KleinReferenceProvider({ token: hfToken(), timeoutMs: e.AI_TIMEOUT_MS });
 }
 
@@ -109,7 +118,7 @@ export function getTextProvider(): TextAIProvider | null {
   if (e.AI_MODE === "mock" || e.LLM_MODE === "rules") return null; // tests: deterministic rules engine
   if (!onlineAIAllowed() && !(e.LLM_BASE_URL && e.LLM_MODEL && isLoopbackUrl(e.LLM_BASE_URL))) return null; // local rules planner
   if (e.LLM_BASE_URL && e.LLM_MODEL) {
-    return new OpenAICompatibleProvider({ baseUrl: e.LLM_BASE_URL, apiKey: e.LLM_API_KEY, model: e.LLM_MODEL, vision: e.LLM_VISION !== "false", timeoutMs: e.AI_TIMEOUT_MS });
+    return new OpenAICompatibleProvider({ baseUrl: e.LLM_BASE_URL, apiKey: e.LLM_API_KEY, model: e.LLM_MODEL, vision: e.LLM_VISION !== "false" && (photosAllowed() || isLoopbackUrl(e.LLM_BASE_URL)), timeoutMs: e.AI_TIMEOUT_MS });
   }
   return new OpenAICompatibleProvider({
     baseUrl: "https://text.pollinations.ai/openai",
@@ -135,7 +144,7 @@ function freeChain(): ImageProvider[] {
 export function getImageProvider(): ImageProvider | null {
   const e = env();
   if (e.AI_MODE === "mock" || e.IMAGE_PROVIDER === "mock") return new DemoCompositeProvider();
-  if (!onlineAIAllowed() && e.IMAGE_PROVIDER !== "none") return new LocalDiffusionProvider({ url: e.LOCAL_AI_URL, timeoutMs: e.AI_TIMEOUT_MS });
+  if (!photosAllowed() && e.IMAGE_PROVIDER !== "none") return new LocalDiffusionProvider({ url: e.LOCAL_AI_URL, timeoutMs: e.AI_TIMEOUT_MS });
   switch (e.IMAGE_PROVIDER) {
     case "none":
       return null;

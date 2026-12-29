@@ -127,7 +127,7 @@ export function SettingsPanel({ locale, theme, isOwner }: { locale: "en" | "ar";
       <section className="panel space-y-2 p-4" id="online-ai" data-testid="online-ai">
         <h2 className="text-lg">{t.online}</h2>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={!!srv?.onlineAI} disabled={!isOwner || busy || !srv} onChange={(e) => void post({ action: "online_ai", allowed: e.target.checked })} data-testid="set-online-ai" />
+          <input type="checkbox" checked={!!srv?.onlineAI} disabled={busy || !srv} onChange={(e) => void post({ action: "online_ai", allowed: e.target.checked })} data-testid="set-online-ai" />
           {t.onlineOn}
         </label>
         <p className="text-xs text-muted">{t.onlineNote}</p>

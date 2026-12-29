@@ -53,7 +53,7 @@ export default async function Admin({ params }: { params: Promise<{ locale: stri
     q<{ code: string; name: string }>("select code, name from plans where active order by audience, code"),
     q<{ id: string; name_en: string; merchant: string; source: string }>("select p.id, p.name_en, o.name as merchant, p.source from products p join organizations o on o.id=p.merchant_org_id where p.moderation_status='pending' order by p.updated_at limit 100"),
   ]);
-  await syncOnlineConsent();
+  await syncOnlineConsent(user.id);
   const ai = describeAIMode();
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-10">
