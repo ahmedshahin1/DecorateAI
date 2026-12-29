@@ -45,8 +45,8 @@ export function buildGuidedPrompt(o: { products: GuidedProduct[]; instances: Ver
   const lines = o.products.filter((p) => p.drawn).map(line);
   const extra = o.products.filter((p) => !p.drawn).map((p) => `${line(p)}${p.size ? `, ${p.size}` : ""} — take only the ${word(p.role)} from that photo`);
   const also = extra.length ? `Also place, as real objects: ${extra.join("; ")}. ` : "";
-  // The model draws small hanging lamps and wall lights up to twice too big unless it is told how small they are (docs/BENCHMARKS.md).
-  const small = o.products.filter((p) => p.drawn && (HANGING.test(p.role) || p.role === "wall_light")).map((p) => ({ p, share: Math.max(0, ...o.instances.filter((i) => i.key === p.key).map((i) => i.rect.w / o.width)) })).filter((x) => x.share > 0 && x.share < 0.12);
+  // The model draws small hanging lamps, wall lights and mirrors up to twice too big unless it is told how small they are (docs/BENCHMARKS.md).
+  const small = o.products.filter((p) => p.drawn && (HANGING.test(p.role) || p.role === "wall_light" || p.role === "mirror")).map((p) => ({ p, share: Math.max(0, ...o.instances.filter((i) => i.key === p.key).map((i) => i.rect.w / o.width)) })).filter((x) => x.share > 0 && x.share < 0.12);
   const sizes = small.map(({ p, share }) => `The ${word(p.role)} is small: only ${Math.max(1, Math.round(share * 100))}% of the picture width. Keep it that small. `).join("");
   const n = o.products.reduce((s, p) => s + o.instances.filter((i) => i.key === p.key).length, 0);
   const copy = o.references.length ? "Copy each product's exact design, shape, material and colour from its reference image. " : "Keep each product's exact design, shape, material and colour. ";
@@ -85,7 +85,7 @@ export const scoreOf = (v: RenderVerification | null) => (!v || !v.available ? 0
 export const NEEDS_REPAIR = new Set(["missing", "wrong_product", "wrong_size"]);
 /** Soft edge (px) when part of a picture is put back. */
 const FEATHER = 22;
-export type EditArea = { rect: Rect; grow: number; /** what stands there now: has to disappear completely */ old?: Rect | null; /** hanging lamp: include the cord up to the ceiling */ hanging?: boolean };
+export type EditArea = { rect: Rect; grow: number; /** what stands there now: has to disappear completely */ old?: Rect | null; /** hanging lamp: include the cord up to the ceiling */ hanging?: boolean; /** wall light: a cord above it is a mistake of the model */ onWall?: boolean };
 /** The parts of the picture that a list of changes touches. */
 function editAreas(rects: EditArea[], W: number, H: number): Rect[] {
   return rects.map((r) => {
@@ -180,11 +180,12 @@ export function onSheet(tiles: Tile[], instances: VerifyInstance[]): VerifyInsta
 export async function localEdit(image: Buffer, guide: Buffer, rects: EditArea[], W: number, H: number, keep: Buffer | null = null, room?: Buffer, solid: Buffer | null = null): Promise<LocalEdit> {
   const areas = editAreas(rects, W, H);
   const hanging = rects.filter((r) => r.hanging).map(({ rect: q }) => { const y = Math.round(q.y + q.h * 1.15), half = Math.max(8, Math.round(q.w * 0.15)); return { pieces: areas.filter((_, n) => !rects[n]!.hanging), air: { x: q.x - q.w, y, w: q.w * 3, h: q.h }, cord: { x: Math.round(q.x + q.w / 2) - half, y: 0, w: half * 2, h: Math.round(q.y + q.h * 0.2) } }; });
-  // Right above everything that does not hang: the model sometimes draws a cord there.
-  const above = rects.flatMap((r, n) => (r.hanging || r.rect.y <= areas[n]!.y ? [] : [{ x: r.rect.x, y: areas[n]!.y, w: r.rect.w, h: r.rect.y - areas[n]!.y }]));
-  let flat = await matchLight(image, guide, areas, W, H);
-  if (room) flat = await onlyChanges(flat, await emptied(image, room, areas, W, H), { solid, areas, hanging, above }, W, H);
-  const drawn = await putBack(await blendRegions(image, flat, areas, W, H), image, keep, W, H);
+  // Right above a wall light: the model sometimes draws a cord there.
+  const above = rects.flatMap((r, n) => (!r.onWall || r.rect.y <= areas[n]!.y ? [] : [{ x: r.rect.x, y: areas[n]!.y, w: r.rect.w, h: r.rect.y - areas[n]!.y }]));
+  const base = room ? await emptied(image, room, areas, W, H, keep) : image;
+  let flat = await matchLight(base, guide, areas, W, H);
+  if (room) flat = await onlyChanges(flat, base, { solid, areas, hanging, above }, W, H);
+  const drawn = await putBack(await blendRegions(base, flat, areas, W, H), image, keep, W, H);
   const tiles = tilesFor(areas, W, H);
   const parts = await Promise.all(tiles.map(async ({ crop: c, at }) => ({ left: at.x, top: at.y, input: await sharp(drawn).extract({ left: c.x, top: c.y, width: c.w, height: c.h }).resize(at.w, at.h, { fit: "fill", kernel: "lanczos3" }).png().toBuffer() })));
   const input = await sharp({ create: { width: W, height: H, channels: 3, background: "#fff" } }).composite(parts).jpeg({ quality: 95 }).toBuffer();
@@ -201,19 +202,23 @@ async function matchLight(image: Buffer, from: Buffer, areas: Rect[], W: number,
   const band = 10, step = 8, limit = (v: number, m: number) => Math.min(m, Math.max(1 / m, v));
   for (const r of areas) {
     const b = Math.min(band, r.w >> 1, r.h >> 1), common: number[] = [];
-    // One value per 8 px along a side; objects that cross the border are taken out by medians and by the limits below.
+    // One value per 8 px along a side; objects that cross the border are taken out by medians and by the limits below. Leaves
+    // behind a window are drawn anew, so their pixels say nothing about the light: only places where the ratio is even count.
     const perChannel = [0, 1, 2].map((c) => {
-      const all: number[] = [];
+      const all: number[] = [], even: number[] = [];
       const side = (len: number, at: (along: number, deep: number) => [number, number]) => Array.from({ length: Math.max(1, Math.ceil(len / step)) }, (_, k) => {
         const l: number[] = [];
         for (let u = k * step; u < Math.min(len, (k + 1) * step); u += 2) for (let v = 0; v < b; v += 2) { const [x, y] = at(u, v), i = (y * W + x) * 3 + c; l.push((a[i]! + 8) / (g[i]! + 8)); }
         all.push(...l);
-        return median(l) ?? 1;
+        const m = median(l) ?? 1, spread = (median(l.map((q) => Math.abs(q - m))) ?? 0) / m;
+        if (spread > 0.04) return NaN;
+        even.push(...l);
+        return m;
       });
       const sides = [side(r.w, (u, v) => [r.x + u, r.y + v]), side(r.w, (u, v) => [r.x + u, r.y + r.h - 1 - v]), side(r.h, (u, v) => [r.x + v, r.y + u]), side(r.h, (u, v) => [r.x + r.w - 1 - v, r.y + u])];
-      common[c] = Math.min(1.5, Math.max(0.6, median(all) ?? 1));
+      common[c] = Math.min(1.5, Math.max(0.6, median(even.length >= 60 ? even : all) ?? 1));
       return sides.map((l) => {
-        const calm = l.map((_, k) => median(l.slice(Math.max(0, k - 3), k + 4))! / common[c]!);
+        const calm = l.map((_, k) => (median(l.slice(Math.max(0, k - 3), k + 4).filter((v) => !Number.isNaN(v))) ?? common[c]!) / common[c]!);
         return calm.map((_, k) => { const w = calm.slice(Math.max(0, k - 2), k + 3); return w.reduce((m, v) => m + v, 0) / w.length; });
       });
     });
@@ -246,14 +251,43 @@ async function distance(a: Buffer, b: Buffer, areas: Rect[], W: number, H: numbe
   const { data, info } = await sharp(diff, { raw: { width: W, height: H, channels: 1 } }).blur(2).raw().toBuffer({ resolveWithObject: true });
   return (i) => data[i * info.channels]! / 5;
 }
-/** The picture without the objects inside `areas`: the client's room where something stands now, the picture's own pixels where it already looks like the room (so no edge can be seen). */
-async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H: number): Promise<Buffer> {
+/**
+ * The picture without the objects inside `areas`, their shadows and reflections: the client's room where something stands now,
+ * the picture's own pixels everywhere else (so no edge can be seen). A shadow is followed out of the area while it is connected.
+ * `keep` = silhouettes of pieces that stay; the floor right beside them keeps their own shadow.
+ */
+async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H: number, keep?: Buffer | null): Promise<Buffer> {
   const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
-  const [a, c] = await Promise.all([raw(image), matchLight(image, room, areas, W, H, 1.04).then(raw)]);
-  const d = await distance(a, c, areas, W, H), out = Buffer.from(a);
-  for (const r of areas) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-    const i = y * W + x, use = smooth(d(i), 2, 6);
-    for (let k = 0; k < 3; k++) out[i * 3 + k] = Math.round(c[i * 3 + k]! * use + a[i * 3 + k]! * (1 - use));
+  const stays = keep ? await sharp(keep, { raw: { width: W, height: H, channels: 1 } }).blur(6).raw().toBuffer({ resolveWithObject: true }) : null;
+  const out = await raw(image);
+  for (const r of areas) {
+    const big = grow(r, 0.4, W, H), here = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 1 }).toBuffer();
+    const c = await raw(await matchLight(here, room, [big], W, H, 1.1)), d = await distance(out, c, [big], W, H);
+    const inside = (x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    const other = (i: number, x: number, y: number) => !inside(x, y) && !!stays && stays.data[i * stays.info.channels]! > 8;
+    const mark = Buffer.alloc(W * H), queue: number[] = [];
+    for (let y = r.y; y < r.y + r.h; y++) {
+      let from = -1, to = -1;
+      for (let x = r.x; x < r.x + r.w; x++) if (d(y * W + x) > 3) { if (from < 0) from = x; to = x; queue.push(y * W + x); }
+      // Pale parts of an object can have the colour of the floor: everything between its left and right side goes.
+      for (let x = from; from >= 0 && x <= to; x++) mark[y * W + x] = 255;
+    }
+    while (queue.length) {
+      const i = queue.pop()!, x = i % W, y = (i / W) | 0;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+        const n = ny * W + nx;
+        if (nx < big.x || ny < big.y || nx >= big.x + big.w || ny >= big.y + big.h || mark[n] || d(n) <= 2.5 || other(n, nx, ny)) continue;
+        mark[n] = 255; queue.push(n);
+      }
+    }
+    const { data: soft, info } = await sharp(mark, { raw: { width: W, height: H, channels: 1 } }).blur(9).raw().toBuffer({ resolveWithObject: true });
+    for (let y = big.y; y < big.y + big.h; y++) for (let x = big.x; x < big.x + big.w; x++) {
+      const i = y * W + x;
+      // Towards the border of the searched part it fades out; the picture's own border needs no fading.
+      const side = Math.min(big.x > 0 ? x - big.x : 99, big.y > 0 ? y - big.y : 99, big.x + big.w < W ? big.x + big.w - 1 - x : 99, big.y + big.h < H ? big.y + big.h - 1 - y : 99);
+      const use = smooth(soft[i * info.channels]! / 255, 0.05, 0.45) * (inside(x, y) ? 1 : smooth(side, 0, 24));
+      for (let k = 0; k < 3; k++) out[i * 3 + k] = Math.round(c[i * 3 + k]! * use + out[i * 3 + k]! * (1 - use));
+    }
   }
   return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
 }
@@ -291,9 +325,10 @@ export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit
     return Promise.all(t.areas.map(async (a) => ({ left: a.x, top: a.y, input: await sharp(part).extract({ left: a.x - t.crop.x, top: a.y - t.crop.y, width: a.w, height: a.h }).png().toBuffer() })));
   }))).flat();
   const full = await sharp(image).resize(W, H, { fit: "fill" }).composite(parts).jpeg({ quality: 97 }).toBuffer();
-  let matched = await matchLight(image, full, e.areas, W, H);
-  if (e.room) matched = await onlyChanges(matched, await emptied(image, e.room, e.areas, W, H), e, W, H);
-  return putBack(await blendRegions(image, matched, e.areas, W, H, FEATHER), image, e.keep, W, H);
+  const base = e.room ? await emptied(image, e.room, e.areas, W, H, e.keep) : image;
+  let matched = await matchLight(base, full, e.areas, W, H);
+  if (e.room) matched = await onlyChanges(matched, base, e, W, H);
+  return putBack(await blendRegions(base, matched, e.areas, W, H, FEATHER), image, e.keep, W, H);
 }
 /** What has to go when a piece is drawn again: how it was drawn now, and an unplanned object right beside it (the same piece in the wrong place). */
 export function standsThere(b: { verdict: string; drawn: Rect | null }, planned: Rect, extras: { rect: Rect }[], hanging: boolean, W: number, H: number): Rect | null {
@@ -312,14 +347,14 @@ export function standsThere(b: { verdict: string; drawn: Rect | null }, planned:
 export async function repairEdit(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number, room?: Buffer): Promise<LocalEdit & { keys: string[]; instances: VerifyInstance[] }> {
   const bad = v.instances.filter((i) => NEEDS_REPAIR.has(i.verdict)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
   const keep = await keepMask(instances, new Set(bad.map(({ b }) => `${b.key}#${b.index}`)), W, H);
-  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: standsThere(b, inst.rect, v.extras, inst.role === "pendant_light", W, H), hanging: inst.role === "pendant_light" })), W, H, keep, room, await solidMask(bad.map((x) => x.inst), W, H));
+  const e = await localEdit(image, guide, bad.map(({ b, inst }) => ({ rect: inst.rect, grow: 0.3, old: standsThere(b, inst.rect, v.extras, inst.role === "pendant_light", W, H), hanging: inst.role === "pendant_light", onWall: inst.role === "wall_light" })), W, H, keep, room, await solidMask(bad.map((x) => x.inst), W, H));
   return { ...e, keys: [...new Set(bad.map((x) => x.b.key))], instances: bad.map((x) => x.inst) };
 }
 
 /** Unplanned objects that do not touch a product: the client's own room is put back there, no AI needed. null = nothing to do. */
 export async function withoutExtras(image: Buffer, room: Buffer, v: RenderVerification, instances: VerifyInstance[], W: number, H: number): Promise<Buffer | null> {
   const free = v.extras.map((e) => grow(e.rect, 0.12, W, H)).filter((r) => !instances.some((i) => hits(r, i.rect)));
-  return free.length ? blendRegions(image, await emptied(image, room, free, W, H), free, W, H, 14) : null;
+  return free.length ? emptied(image, room, free, W, H, await solidMask(instances, W, H)) : null;
 }
 
 export async function guidedRender(
@@ -353,12 +388,12 @@ export async function guidedRender(
     const { fresh, gone } = o.start, id = (i: VerifyInstance) => `${i.key}#${i.index}`;
     // New pieces, plus finished pieces that a removed one was partly hiding, are drawn from the plan.
     const redraw = o.instances.filter((i) => fresh.has(id(i)) || gone.some((g) => hits(g.rect, i.rect)));
-    const changes: EditArea[] = [...gone.map(({ rect, floor }) => ({ rect: floor ? { ...rect, h: Math.min(H - rect.y, Math.round(rect.h * 1.6)) } : rect, grow: 0.3, old: rect })), ...redraw.map((i) => ({ rect: i.rect, grow: 0.3, hanging: i.role === "pendant_light" }))];
+    const changes: EditArea[] = [...gone.map(({ rect, floor }) => ({ rect: floor ? { ...rect, h: Math.min(H - rect.y, Math.round(rect.h * 1.6)) } : rect, grow: 0.3, old: rect })), ...redraw.map((i) => ({ rect: i.rect, grow: 0.3, hanging: i.role === "pendant_light", onWall: i.role === "wall_light" }))];
     const keep = await keepMask(o.instances, new Set(redraw.map(id)), W, H);
     if (redraw.length) change = { ...(await localEdit(base, o.guide, changes, W, H, keep, room, await solidMask(redraw, W, H))), keys: [...new Set(redraw.map((i) => i.key))], instances: redraw };
     else {
       const t = Date.now(), areas = editAreas(changes, W, H);
-      const image = areas.length ? await putBack(await blendRegions(base, await emptied(base, o.guide, areas, W, H), areas, W, H, FEATHER), base, keep, W, H) : base;
+      const image = areas.length ? await putBack(await emptied(base, o.guide, areas, W, H, keep), base, keep, W, H) : base;
       const v = await check(image);
       attempts.push({ step: "remove", seed: null, ms: Date.now() - t, products: [], verification: v });
       consider(image, v);

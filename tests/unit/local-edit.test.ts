@@ -40,7 +40,7 @@ describe("putting a correction back into the picture", () => {
   });
 
   it("a wall light gets no cord, also when the model draws one", async () => {
-    const e = await localEdit(room, room, [{ rect: lamp, grow: 0.8 }], W, H, null, room);
+    const e = await localEdit(room, room, [{ rect: lamp, grow: 0.8, onWall: true }], W, H, null, room);
     const full = await picture((x, y) => (box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : x >= 199 && x <= 200 && y < lamp.y ? [120, 120, 120] : wall(x)));
     const out = await applyLocalEdit(room, await answerOf(full, e.tiles[0]!.crop), e, W, H);
     expect(off(await pixel(out, 200, e.areas[0]!.y + 12), wall(200))).toBeLessThan(12);
@@ -54,6 +54,14 @@ describe("putting a correction back into the picture", () => {
     const out = await withoutExtras(image, room, v, at(lamp), W, H);
     expect(off(await pixel(out!, 75, 75), wall(75))).toBeLessThanOrEqual(4);
     expect(await withoutExtras(image, room, v, at({ x: 80, y: 60, w: 40, h: 40 }), W, H)).toBeNull();
+  });
+
+  it("a removed object takes its shadow and its wall-coloured middle with it", async () => {
+    const spot = { x: 60, y: 60, w: 40, h: 40 }; // dark rim, the middle has the colour of the wall, a shadow runs out below
+    const image = await picture((x, y) => box(x, y, 60, 60, 40, 40) ? (box(x, y, 70, 70, 20, 20) ? (wall(x).map((v) => v + 9) as Px) : [30, 30, 30]) : box(x, y, 66, 100, 28, 12) ? [120, 118, 115] : wall(x));
+    const v = { extras: [{ rect: spot }] } as unknown as RenderVerification;
+    const out = await withoutExtras(image, room, v, [], W, H);
+    for (const [x, y] of [[80, 80], [62, 80], [80, 105], [80, 110]] as const) expect(off(await pixel(out!, x, y), wall(x))).toBeLessThanOrEqual(5);
   });
 
   it("changes far apart become two zoomed parts of one sheet, each put back in its own place", async () => {

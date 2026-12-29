@@ -165,3 +165,9 @@
 62. **A piece with a missing top or foot is wrong** (2026-12-29): a floor lamp drawn 22 % too short and a pendant without its
     upper part (31 %) passed. The check now compares the top and bottom rows of the planned piece with the client's empty room.
     Pieces that look right lack at most 8 %; the limit is 15 %. On 49 labelled pictures it changed no verdict on a right piece.
+63. **What is removed takes its shadow with it** (2026-12-29): where an old or unplanned piece was cleared, a faint patch of its
+    shadow or colour stayed on the floor. The shadow is now followed as far as it is connected, and exactly that part is replaced
+    by the client's room photo. The shadow right beside a piece that stays is not touched. The light is measured only where the
+    picture and the room photo differ evenly: leaves behind a window had tinted a ceiling green. No AI call.
+64. **Small mirrors and wall lights get a size sentence, wall lights no cord** (2026-12-29): like small lamps they came back up to
+    twice too big. A wall light next to a hanging lamp once got a cord; a cord above a wall light is now dropped.
