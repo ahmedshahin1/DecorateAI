@@ -21,6 +21,7 @@
 import sharp from "sharp";
 import type { ImageProvider } from "./types";
 import type { Rect } from "./placement";
+import { ownRoom } from "./own-room";
 import { roomTones } from "./room-tones";
 import { trueColours } from "./true-colours";
 import { HANGING, toLab, verifyRender, type InstanceCheck, type RenderVerification, type VerifyInstance } from "./verify-render";
@@ -461,6 +462,10 @@ export function standsThere(b: { verdict: string; drawn: Rect | null }, planned:
   const bottom = Math.max(...all.map((r) => r.y + r.h), ...(beside.length ? [planned.y + planned.h] : []));
   return { x, y, w: Math.max(...all.map((r) => r.x + r.w)) - x, h: bottom - y };
 }
+/** A whole new picture: the room gets its own colours back, then everything away from the products comes from the client's photo itself. */
+export async function inOwnRoom(answer: Buffer, room: Buffer, instances: VerifyInstance[], W: number, H: number): Promise<Buffer> {
+  return ownRoom((await roomTones(answer, room, instances.map((i) => i.rect), W, H)).image ?? answer, room, instances, W, H);
+}
 /** The correction for a checked picture: every missing, wrong or badly sized product, drawn again from the plan. */
 export async function repairEdit(image: Buffer, guide: Buffer, instances: VerifyInstance[], v: RenderVerification, W: number, H: number, room?: Buffer): Promise<LocalEdit & { keys: string[]; instances: VerifyInstance[] }> {
   const bad = v.instances.filter((i) => needsRepair(i, instances)).map((b) => ({ b, inst: instances.find((i) => i.key === b.key && i.index === b.index)! }));
@@ -573,8 +578,7 @@ export async function guidedRender(
     provider = out.provider; model = out.model;
     const answer = await sharp(out.bytes).resize(W, H, { fit: "fill" }).jpeg({ quality: 95 }).toBuffer();
     const ms = Date.now() - t;
-    // The whole picture is new: the client's room gets its own colours back first (a correction is fitted to the picture around it).
-    const image = edit && from ? await applyLocalEdit(from, answer, edit, W, H) : (await roomTones(answer, room, o.instances.map((i) => i.rect), W, H)).image ?? answer;
+    const image = edit && from ? await applyLocalEdit(from, answer, edit, W, H) : await inOwnRoom(answer, room, o.instances, W, H);
     await o.onProgress?.("Checking the picture against the plan");
     let v = await check(image);
     attempts.push({ step, seed, ms, products: products.map((p) => p.name), prompt, verification: v });

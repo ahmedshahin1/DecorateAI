@@ -110,12 +110,30 @@ if (!external) {
 const mig = spawnSync("pnpm db:migrate", { shell: true, stdio: "inherit", env: process.env });
 if (mig.status !== 0) shutdown(1);
 
-const check = spawnSync(`node -e "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL||'postgres://postgres:postgres@127.0.0.1:54329/postgres'});c.connect().then(()=>c.query('select count(*)::int n from products')).then(r=>{console.log(r.rows[0].n);return c.end()})"`, { shell: true, encoding: "utf8", env: process.env });
-if ((check.stdout || "").trim() === "0") {
-  console.log("[dev] first run: importing the real Shaheen Farouk Designs catalog (about a minute)…");
+// Products with a price from the approved price list; 0 until that list was applied to the end. The database may still
+// be busy closing the migration's connection, so the question is asked again before giving up; an unanswered question
+// never counts as "all there".
+const ask = `const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL||'postgres://postgres:postgres@127.0.0.1:54329/postgres'});c.connect().then(()=>c.query(\"select count(*)::int n from csv_price_ranges where exists (select 1 from catalog_imports where source like 'price_list_csv:%' and status='completed')\")).then(r=>{console.log('offered='+r.rows[0].n);return c.end()})`;
+const offeredProducts = async () => {
+  let why = "";
+  for (let k = 0; k < 10; k++) {
+    const r = spawnSync(process.execPath, ["-e", ask], { encoding: "utf8", env: process.env });
+    const n = /offered=(\d+)/.exec(r.stdout || "")?.[1];
+    if (n !== undefined) return Number(n);
+    why = (r.stderr || "").trim().split("\n").find((l) => /error/i.test(l)) ?? `exit ${r.status}`;
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+  console.error(`[dev] the database does not answer: ${why}`);
+  return shutdown(1);
+};
+for (let k = 0; k < 2 && (await offeredProducts()) === 0; k++) {
+  console.log(k ? "[dev] the catalog did not load completely; trying once more…" : "[dev] first run: importing the real Shaheen Farouk Designs catalog (about a minute)…");
   spawnSync("pnpm catalog:import:sfd", { shell: true, stdio: "inherit", env: process.env });
   spawnSync("pnpm catalog:import:sfd-egp", { shell: true, stdio: "inherit", env: process.env });
 }
+const offered = await offeredProducts();
+if (offered) console.log(`[dev] catalog ready: ${offered} products with a price from the approved price list`);
+else console.error("[dev] THE CATALOG IS EMPTY: the shop's website could not be read. Check the internet connection, close this window and start again. Designs cannot contain products until then.");
 
 // Like the desktop app: the first account on this computer is its owner (Settings, local AI engine, 3-D Assets).
 spawnSync(`node -e "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL||'postgres://postgres:postgres@127.0.0.1:54329/postgres'});c.connect().then(()=>c.query('update profiles set is_platform_admin=true where id=(select id from profiles order by created_at limit 1) and not exists (select 1 from profiles where is_platform_admin)')).then(()=>c.end())"`, { shell: true, stdio: "inherit", env: process.env });

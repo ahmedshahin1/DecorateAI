@@ -18,15 +18,17 @@ Chat commands: `services/editing.ts` + `ai/rules.ts`. Workspace: `components/wor
 - More products in designs: add a line to `catalog-data/shaheen-farouk-designs/refs-picked.json` (a merchant photo that shows one
   piece alone), `pnpm catalog:picked-refs --only <page name>`, look at the cut-out, commit `refs/`. Doubtful ones stay out.
 
+- Phone page: `pnpm ar:phone-page`; private test from a Windows computer: `Test on my phone.cmd` (`scripts/phone-test.mjs`).
+
 ## Next task
-1. **Finish Phase 1 on unknown products.** (a) A lamp foot of another shape passes the check: compare shade and foot apart, like the
-   colour step does (`true-colours.ts`, `twoParts`). (b) Very small wall lights: zoom further in (`tilesFor`) or plan them nearer.
-   (c) Then a **fresh** hold-out: new salt in the rule of `scripts/bench/build.ts` (H1/H2 used "holdout-1"), products not used before,
-   code frozen before the first picture, labels by eye with enlarged pieces. Report it as it is.
-2. Phase 4: more products with a checked 3-D model (look at each from all sides; the automatic check misses holes), one asset
-   list for Studio, 3-D planner and AR, then the QR code. The 3-D/AR button in a design exists (`lib/view3d.ts`).
-3. New Windows installer with this work, tested on Windows, next to 0.3.0 (keep the old one).
+1. **Colour and material on unknown products** (the weak point, 22/31): (a) the check must notice a changed tone or a lost rough surface on small pieces;
+   (b) compare a second free or later a paid model with the same plan and check: the provider is one file in `src/server/ai/providers/`.
+2. **Third hold-out** with new products and new rooms after that: new salt in the rule of `scripts/bench/build.ts` (used so far: "holdout-1", "holdout-2"),
+   engine frozen first, labels by eye with enlarged pieces, reported as it is. Never report the second set as independent again.
+3. Crowded rooms: more free places in the plan (lamp among toys, planter in front of drawers), small doors in deep rooms.
+4. After the founder's iPhone test: fix what it shows, then the arrangement of a whole design as one AR file (`ROADMAP.md`).
 
 ## Waiting for the founder
-- Free public https address for the 3-D/AR page (needed to open it on a phone).
+- Test on a real iPhone (`Test on my phone.cmd`, checklist in `AR.md`).
+- GitHub repository public or private.
 - Which AI to pay for later (quota above): not needed for the prototype.

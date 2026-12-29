@@ -136,11 +136,13 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
   await client.query(readFileSync(join(opts.appDir, "supabase", "seed.sql"), "utf8"));
   // Desktop: the computer's first account is its owner (installs upgraded from 0.2.0 had no owner yet).
   await client.query("update profiles set is_platform_admin=true where id=(select id from profiles order by created_at limit 1) and not exists (select 1 from profiles where is_platform_admin)");
-  const productCount = (await client.query<{ n: number }>("select count(*)::int as n from products")).rows[0]?.n ?? 0;
+  // The catalog counts as loaded only when the approved price list was applied to the end: a window closed during the
+  // first minute leaves products without prices, and those can never be offered.
+  const catalogReady = !!(await client.query("select 1 from catalog_imports where source like 'price_list_csv:%' and status = 'completed' limit 1")).rowCount;
   await client.end();
 
   // 3) Real catalog on first run (in the background; the site works while it loads)
-  if (productCount === 0) {
+  if (!catalogReady) {
     log("[runtime] importing the real Shaheen Farouk Designs catalog (first run, ~1 minute)…");
     // The state is shared with the pages (catalog, 3-D Assets), which say "importing" and refresh instead of
     // showing an empty catalog.

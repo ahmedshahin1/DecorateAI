@@ -5,9 +5,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { applyLocalEdit, buildGuidedPrompt, needsRepair, onSheet, repairEdit, sheetWord, withoutExtras, withoutRemains, scoreOf, type LocalEdit, type Tile } from "@/server/ai/guided-render";
+import { applyLocalEdit, buildGuidedPrompt, inOwnRoom, needsRepair, onSheet, repairEdit, sheetWord, withoutExtras, withoutRemains, scoreOf, type LocalEdit, type Tile } from "@/server/ai/guided-render";
 import { colourWord } from "@/server/ai/colour-words";
-import { roomTones } from "@/server/ai/room-tones";
 import { trueColours } from "@/server/ai/true-colours";
 import { verifyRender } from "@/server/ai/verify-render";
 import { loadInstances } from "./case";
@@ -25,13 +24,11 @@ const clean = async (img: Buffer) => {
   if (best.v.extras.length) await better(await withoutExtras(best.image, room, best.v, instances, W, H), true, false);
   return best;
 };
-const toned = (await roomTones(original, room, instances.map((i) => i.rect), W, H)).image;
-if (toned) console.log("room colours given back");
-const { image, v, cleaned: removed } = await clean(toned ?? original), cleaned = removed || !!toned;
+const { image, v, cleaned: removed } = await clean(await inOwnRoom(original, room, instances, W, H));
 const answer = join(d, file.replace("out-", "repair-answer-")), saved = join(d, file.replace("out-", "repair-").replace(".jpg", ".json"));
 const bad = v.instances.some((i) => needsRepair(i, instances));
 if (removed) console.log("removed an object nobody asked for, without AI");
-if (!bad) { if (cleaned) writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), image); console.log("nothing to repair"); process.exit(0); }
+if (!bad) { writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), image); console.log("nothing to repair"); process.exit(0); }
 const e = await repairEdit(image, guide, instances, v, W, H, room);
 if (existsSync(answer)) {
   // second call, after the model ran: put the answer back into the picture

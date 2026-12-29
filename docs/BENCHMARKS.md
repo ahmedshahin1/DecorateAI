@@ -3,7 +3,48 @@
 How good are the pictures, measured. Numerators and denominators are raw; failures stay in. Targets (0 invented
 products, 90 % of the pieces right, 90 % of the scenes right after at most two corrections) are targets, not claims.
 
-## Final run (2026-12-29)
+## Second hold-out: unseen products AND unseen rooms (2026-12-29)
+
+The most honest number we have. 30 products (31 pieces) that no rule had ever seen, chosen by a fixed rule (hash of the name), in six new and difficult
+real rooms. Engine frozen at `dd28a0d` before the first picture; one fixed seed; all pictures counted; nothing tuned on them before scoring. Judged by eye
+by Claude with every piece enlarged beside its product photo. Raw data: `scripts/bench/results/holdout-2-frozen.json`.
+
+| Measured separately | Result | Target |
+| --- | --- | --- |
+| **Pieces right** (identity, shape, size, colour, material) after at most one correction | **22/31 = 71 %** (first picture 20/31) | 90 % – not reached |
+| **Scenes fully right** | **0/6** | 80 % – not reached |
+| Identity: clearly this product | 27/31 | |
+| Shape and size | 29/31 | |
+| Colour and material | 22/31 | |
+| Placement makes sense in this room | 25/31 | |
+| Quantity | no piece missing at the end, 1 piece added that nobody asked for | |
+| Room: walls, doors, windows kept | 5/6; belongings of the client kept 5/6; colours of the room kept 2/6 | |
+| False acceptance: scenes the check passed although something was wrong | 2 of the 2 it passed | 0 |
+| False acceptance: pieces called right that were wrong | 6 of 27 | 0 |
+| False alarm: right pieces called wrong | 1 of 22 | |
+| Failed AI calls | 0 of 8 | |
+| Time per picture on 4 processor cores | median 349 s, correction 217–358 s (the free online service needs 4–10 s) | |
+| AI cost | $0 | $0 |
+
+| Room | First: check | First: eye | Corrected: check | Final: eye | Scene right | Seconds | What was wrong |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G, child's room full of things | fail 4/5 +1 | 5/5 | not corrected | **5/5** | no | 386 | a second wall light was invented; plants, a vase and a toy of the client disappeared; lamp among the toys, planter in front of drawers |
+| H, narrow orange room | pass 6/6 | 5/6 | not corrected | **5/6** | no | 344 | lamp foot honey-coloured instead of light grey, **and the check passed it**; room brighter |
+| I, corner with brown walls and carpet | fail 4/5 +1 | 4/5 | not corrected | **4/5** | no | 353 | round wall light lost its black opening; brown walls became olive |
+| J, deep attic with skylight | fail 2/5 +1 | 1/5 | pass 5/5 | **2/5** | no | 340 + 217 | fountain blue, small wall light without its speckles, pot without its lemons, a grey rectangle on the wall, **and the check passed it** |
+| K, raw concrete room | fail 3/5 | 3/5 | fail 4/5 +1 | **4/5** | no | 301 + 358 | rough wall light drawn smooth; room much brighter |
+| L, room with a dark TV wall | fail 4/5 +1 | 2/5 | not corrected | **2/5** | no | 358 | mirror frame brown wood instead of beige, sink smooth instead of rough, wall light too dark; the client's TV panel became a window |
+
+**What it says:** shapes and sizes are nearly solved (29/31); **colour and material are the weak point** (22/31), above all in strongly coloured or dark
+rooms, which the free model also "corrects" to neutral light. The check does not yet notice every wrong tone.
+
+The engine was improved after this (rooms keep their own colours, stricter check of frames and tints, the client's own photo away from the products). A re-test of the same six
+scenes is running; it is not independent any more and never replaces the numbers above.
+
+Room photos (used only to test, not in this repository), all listed as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) in Open Images:
+[DSC_0356](https://www.flickr.com/photos/chop/8415043585) by Leon Wilson; [Our room](https://www.flickr.com/photos/gromgull/5460533515) by Gunnar Grimnes; [Master Bedroom Closet](https://www.flickr.com/photos/fuzzcat/5818757665/) by Kate Haskell; [Wow that's yellow](https://www.flickr.com/photos/juhansonin/318623998) by Juhan Sonin; [Statsi Prison](https://www.flickr.com/photos/oh-berlin/7092840045) by Oh-Berlin.com; [Sample suite layout at the Ülker Sports Arena](https://www.flickr.com/photos/davidcjones/5862419127) by David Jones.
+
+## Known scenes and first hold-out (2026-12-29)
 
 What was measured: the picture as the app shows it, first after one AI picture, then after **at most one** automatic correction. All
 pictures of a set are counted, none was left out or picked. One fixed seed. AI cost: **$0** (own processor). Raw numbers:

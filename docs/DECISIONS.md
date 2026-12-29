@@ -219,3 +219,10 @@
 80. **The check looks at frames, feet and tints** (2026-12-29): a mirror frame in another colour is "wrong", a lamp foot or an unlit piece with
     another tint is "not sure"; "not sure" pieces get the correction too, and only a better picture replaces the old one. All limits were
     added, none was loosened.
+81. **Away from the products the picture is the client's own photo** (2026-12-29): the model redraws the whole room and can lose a plant, turn
+    a TV into a window or add a lamp. After a whole new picture, everything outside a margin around each planned piece comes from the
+    photo; only the soft change of light (lamp glow, shade) is taken over (`own-room.ts`). Belongings right beside a product count too: a
+    strong change that is not joined to the product goes back. No AI call, under 1 s. On the 16 saved first pictures of the two hold-outs and the new set no piece was rated worse and all invented objects were gone; a product drawn too large stays whole.
+82. **The catalog counts as loaded only when the approved price list was applied to the end** (2026-12-29): the start script asked once whether
+    products exist and went on without any when that question failed; a window closed during the first minute left products without prices.
+    Both starts (script and Windows app) now ask until they get an answer, load again when it was not finished, and say so if they cannot.

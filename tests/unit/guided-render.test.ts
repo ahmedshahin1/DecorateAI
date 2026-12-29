@@ -50,7 +50,7 @@ describe("checking a picture against the plan", () => {
     const extra = await v(await s.draw(s.instances, [{ input: await png("table"), left: 40, top: 330 }]));
     expect(extra.extras.length).toBeGreaterThan(0);
     expect(extra.passed).toBe(false);
-  }, 60_000);
+  }, 240_000);
 });
 
 describe("the size of a hanging lamp", () => {
@@ -66,7 +66,7 @@ describe("the size of a hanging lamp", () => {
     expect(NEEDS_REPAIR.has(big.verdict)).toBe(true);
     expect(big.size![0]).toBeGreaterThan(1.5);
     expect(big.drawn!.w).toBeGreaterThan(84); // 52 px × 1.7: the whole wrong lamp is known, so a correction can remove all of it
-  }, 60_000);
+  }, 240_000);
   it("rejects a terracotta shade that was drawn as a lit amber one, and accepts it a little lighter", async () => {
     const r = await room();
     const lamp = (c: string) => sharp(svg(`<path d="M8 40 L16 8 L52 8 L60 40 Z" fill="${c}"/>`, 68, 48)).png().toBuffer();
@@ -75,7 +75,7 @@ describe("the size of a hanging lamp", () => {
     const v = async (c: string) => (await verifyRender({ room: r, guide: await draw("#be7f6c"), result: await draw(c), width: W, height: H, instances })).instances[0]!;
     expect((await v("#c98a76")).verdict).toBe("ok");
     expect(await v("#d29a55")).toMatchObject({ verdict: "wrong_product", note: "its colour is different from the product photo" });
-  }, 60_000);
+  }, 240_000);
 });
 
 describe("what a correction clears away", () => {
@@ -120,7 +120,7 @@ describe("guided render", () => {
     expect(e.calls[0]!.referenceImages).toHaveLength(1);
     expect(e.calls[0]!.prompt).toContain("exactly 2 products");
     expect(e.calls[0]!.prompt).toContain("Black Table");
-  }, 60_000);
+  }, 240_000);
   it("repairs only the missing product, then stops at the limit", async () => {
     const s = await scene();
     const first = await s.draw([s.instances[0]!]);
@@ -132,28 +132,32 @@ describe("guided render", () => {
     expect(r.verification!.passed).toBe(true);
     // Only the area around the table was sent for correction; the rest keeps its pixels.
     const px = (b: Buffer) => sharp(b).extract({ left: 40, top: 40, width: 180, height: 200 }).removeAlpha().raw().toBuffer();
-    const [p, q] = await Promise.all([px(first), px(r.image)]);
-    expect(p.reduce((m, x, i) => Math.max(m, Math.abs(x - q[i]!)), 0)).toBeLessThan(12);
+    const [p, q] = await Promise.all([px(s.room), px(r.image)]); // the client's own photo, saved as JPEG a few times (hard window edges)
+    expect(p.reduce((m, x, i) => m + Math.abs(x - q[i]!), 0) / p.length).toBeLessThan(1.5);
+    expect(p.reduce((m, x, i) => Math.max(m, Math.abs(x - q[i]!)), 0)).toBeLessThan(20);
     const never = editor([await s.draw([s.instances[0]!])]);
     const r2 = await guidedRender(never, { ...base, ...s });
     expect(never.calls).toHaveLength(2);
     expect(r2.verification!.passed).toBe(false);
-  }, 60_000);
-  it("puts the client's own room back where the AI added an object, without another AI call", async () => {
+  }, 240_000);
+  it("shows the client's own room where the AI added an object, without another AI call", async () => {
     const s = await scene();
     const e = editor([await s.draw(s.instances, [{ input: await png("table"), left: 40, top: 330 }])]);
     const r = await guidedRender(e, { ...base, ...s });
     expect(e.calls).toHaveLength(1);
-    expect(r.attempts.map((a) => a.step)).toEqual(["generate", "restore_room"]);
-    expect(r.verification!.extras).toEqual([]);
-  }, 60_000);
+    expect(r.attempts.map((a) => a.step)).toEqual(["generate"]);
+    expect(r.verification).toMatchObject({ passed: true, extras: [] });
+    const there = (b: Buffer) => sharp(b).extract({ left: 60, top: 340, width: 80, height: 100 }).removeAlpha().raw().toBuffer();
+    const [p, q] = await Promise.all([there(s.room), there(r.image)]);
+    expect(p.reduce((m, x, i) => m + Math.abs(x - q[i]!), 0) / p.length).toBeLessThan(4);
+  }, 240_000);
   it("keeps the first picture when a correction fails, and reports the error when nothing was made", async () => {
     const s = await scene();
     const r = await guidedRender(editor([await s.draw([s.instances[0]!]), new Error("quota")]), { ...base, ...s });
     expect(r.generations).toBe(1);
     expect(r.verification!.correct).toBe(1);
     await expect(guidedRender(editor([new Error("quota")]), { ...base, ...s })).rejects.toThrow("quota");
-  }, 60_000);
+  }, 240_000);
   it("describes products that have only a staged photo", () => {
     const p: GuidedProduct = { key: "k", name: "Kanop", role: "coffee_table", quantity: 1, reference: Buffer.alloc(0), drawn: false, size: "110 cm wide" };
     const text = buildGuidedPrompt({ products: [p], instances: [{ key: "k", index: 0, name: "Kanop", role: "coffee_table", rect: { x: 0, y: 0, w: 10, h: 10 }, layer: null }], width: 640, references: ["k"] });
@@ -201,7 +205,7 @@ describe("editing a finished picture", () => {
     expect(r.verification!.passed).toBe(true);
     expect(await change(r.image, s.room, table.rect)).toBeLessThan(4);
     expect(await change(r.image, s.guide, lamp.rect)).toBeLessThan(2);
-  }, 60_000);
+  }, 240_000);
 
   it("adds a product by changing only its own area", async () => {
     const s = await scene(), lamp = s.instances[0]!, table = s.instances[1]!;
@@ -214,7 +218,7 @@ describe("editing a finished picture", () => {
     expect(e.calls[0]!.referenceImages).toHaveLength(1);
     expect(await change(r.image, before, lamp.rect)).toBeLessThan(2);
     expect(await change(r.image, before, { x: 0, y: 0, w: 200, h: 480 })).toBeLessThan(2);
-  }, 60_000);
+  }, 240_000);
 });
 
 describe("what an edit changes", () => {

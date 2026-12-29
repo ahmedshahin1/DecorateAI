@@ -58,6 +58,25 @@ Overall sizes are the merchant's. The surface colour comes from one photo, so re
 - The QR code holds only the public product address: no project, account or key.
 - A USDZ opened straight from the Files app has the right size, but there the viewer still lets people resize it with two fingers. From the page it does not.
 
+## Checklist for the first test on a real iPhone (10 minutes)
+
+Start: double-click `Test on my phone.cmd` on the Windows computer, type your e-mail address, scan the code, enter the PIN from the e-mail. Needed: a
+tape measure and a well-lit floor with some pattern (a plain shiny floor is hard for every phone).
+
+| # | Do | Right when |
+|---|---|---|
+| 1 | Open **Pilon Coffee Table**, press the AR button | the camera opens, the table stands on the floor, not in the air |
+| 2 | Measure the table on the screen against the tape on the floor | about 90 cm wide, 45 cm high (a few cm off is the phone, not the model) |
+| 3 | Try to make it larger with two fingers | the size does not change |
+| 4 | Walk around it | it stays in place; the back repeats the front (we say so) |
+| 5 | **Bolya Planter Pot**: compare 50, 70 and 93 cm height | each size is clearly different and matches the tape |
+| 6 | **Nova Lamp** on a real table | stands on the table top, 55 cm high |
+| 7 | **Terrazo Wall Light** | does it hang on the wall, or lie on the floor? Please tell us: unknown on iPhone |
+| 8 | **Trio Pendant** | there is no AR button, only the 3-D view and a sentence why |
+| 9 | Compare the colours with the shop photo | looks like the product |
+
+Please note: iPhone model, iOS version, the numbers of the points that failed, one screen photo of each.
+
 ## Later
 
 - **Several products at once, in the arrangement of the design**: Quick Look and Scene Viewer show one file. Possible path without an app: one combined file per design, made on our server from approved models only. Moving pieces separately needs a native ARKit/ARCore app.
