@@ -15,6 +15,7 @@ import { freeTextTier, getTextProvider, syncOnlineConsent } from "@/server/ai/re
 import { rulesIntent } from "@/server/ai/rules";
 import { IntentSchema, type Intent, type PersistedPlan, type ProductMove } from "@/server/ai/schemas";
 import { chooseVariant } from "@/server/ai/orchestration/planner";
+import { optimiseSelection } from "@/server/ai/budget-optimizer";
 import { retrieveCandidates, type Candidate, catalogStrict } from "@/server/services/catalog";
 import { addMessage } from "@/server/services/conversations";
 import { deriveVersion, getItems, getVersion, latestVersion, selectionToItem, type ItemRow, type VersionRow } from "@/server/services/designs";
@@ -164,6 +165,36 @@ export async function changeQuantity(user: CurrentUser, versionId: string, itemI
   const target = items.find((i) => i.id === itemId);
   if (!target) throw new HttpError(404, "Item not found");
   return deriveVersion(parent, user.id, items.map((i) => (i.id === itemId ? { ...i, quantity } : i)), `Set ${target.name_snapshot} quantity to ${quantity}`);
+}
+
+/** The same list (kinds and quantities) as "best value" and as "premium", each inside the design's budget. Exact, no AI. */
+export async function budgetOptions(user: CurrentUser, versionId: string) {
+  const access = await assertVersionAccess(user, versionId);
+  const version = (await getVersion(versionId))!, room = await assertRoomAccess(user, access.room_id), items = await getItems(versionId);
+  const brief = (version.brief ?? {}) as { styles?: string[]; colors?: string[]; materials?: string[] };
+  const needs = [...new Set(items.map((i) => i.design_role).filter((r): r is string => !!r))].map((role) => ({ role, want: items.filter((i) => i.design_role === role).reduce((s, i) => s + i.quantity, 0), requested: true }));
+  if (!needs.length) return [];
+  const cands = await retrieveCandidates({ roles: needs.map((n) => n.role), terms: [...(brief.styles ?? []), ...(brief.colors ?? []), ...(brief.materials ?? [])], currency: version.currency, market: room.market_code, maxUnitPriceMinor: version.budget_minor, limitPerRole: 30, limit: 240 });
+  const byRole = new Map<string, Candidate[]>();
+  for (const c of cands) byRole.set(c.role ?? "", [...(byRole.get(c.role ?? "") ?? []), c]);
+  return (["value", "premium"] as const).flatMap((kind) => {
+    const best = optimiseSelection(needs, byRole, [...(brief.colors ?? []), ...(brief.materials ?? [])], version.budget_minor, kind);
+    // Only a complete list is an alternative; one that costs the same as now is not worth showing.
+    const complete = needs.every((n) => best.picks.find((p) => p.role === n.role)?.quantity === n.want);
+    if (!complete || best.total === version.subtotal_minor || (kind === "value") === (best.total > version.subtotal_minor)) return [];
+    return [{ kind, total_minor: best.total, picks: best.picks }];
+  });
+}
+
+export async function applyBudgetOption(user: CurrentUser, versionId: string, kind: "value" | "premium"): Promise<VersionRow> {
+  const option = (await budgetOptions(user, versionId)).find((o) => o.kind === kind);
+  if (!option) throw new HttpError(409, "That option is no longer available for this design");
+  const parent = (await getVersion(versionId))!, old = await getItems(versionId);
+  const items = option.picks.map((p) => {
+    const same = old.find((i) => i.product_id === p.product.id && i.variant_id === (p.variant?.id ?? null));
+    return { ...selectionToItem({ product: p.product, variant: p.variant, quantity: p.quantity, placement: old.find((i) => i.design_role === p.role)?.placement ?? "", rationale: same?.rationale ?? "" }, parent.currency) };
+  });
+  return deriveVersion(parent, user.id, items, kind === "value" ? "Best-value version of the same list" : "Premium version of the same list");
 }
 
 /**

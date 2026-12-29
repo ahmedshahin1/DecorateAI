@@ -231,7 +231,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
               onSave={(m) => run(async () => { await callJson(`/api/rooms/${roomId}/size`, { method: "PUT", body: JSON.stringify(m) }); await refresh(versionId ?? undefined); setToast(t.sizeSaved); })}
             />
           )}
-          {cur && <BudgetSummary cur={cur} t={t} money={money} />}
+          {cur && <BudgetSummary key={cur.id} cur={cur} t={t} money={money} busy={busy} onOption={(kind) => edit({ action: "option", kind })} />}
           <Versions state={state} t={t} selected={versionId} onSelect={(id) => run(() => refresh(id))} money={money} onRevoke={(id) => edit({ action: "revoke_share", shareId: id })} />
         </div>
 
@@ -454,7 +454,13 @@ function Banner({ tone, children }: { tone: "warn" | "danger"; children: React.R
   return <p className={`rounded px-3 py-2 ${tone === "warn" ? "bg-warn/10 text-warn" : "bg-danger/10 text-danger"}`}>{children}</p>;
 }
 
-function BudgetSummary({ cur, t, money }: { cur: NonNullable<RoomState["current"]>; t: T; money: (m: number | null) => string }) {
+function BudgetSummary({ cur, t, money, busy, onOption }: { cur: NonNullable<RoomState["current"]>; t: T; money: (m: number | null) => string; busy: boolean; onOption: (kind: "value" | "premium") => void }) {
+  const [options, setOptions] = useState<{ kind: "value" | "premium"; total_minor: number; names: string[] }[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (cur.items.length) void callJson<{ options: typeof options }>(`/api/designs/${cur.id}?options=1`).then((r) => live && setOptions(r.options)).catch(() => {});
+    return () => { live = false; };
+  }, [cur.id, cur.items.length]);
   const b = cur.budget;
   const warnings = (cur.warnings ?? []) as string[];
   return (
@@ -469,6 +475,14 @@ function BudgetSummary({ cur, t, money }: { cur: NonNullable<RoomState["current"
           <><dt className="text-muted">{t.remaining}</dt><dd className="text-end">{money(b.remaining_minor)}</dd></>
         ))}
       </dl>
+      {options.length > 0 && (
+        <div className="mt-3 border-t border-line pt-3 text-sm" data-testid="budget-options">
+          <p className="mb-2 text-xs text-muted">{t.sameList}</p>
+          <div className="flex flex-wrap gap-2">
+            {options.map((o) => <button key={o.kind} className="btn btn-ghost btn-sm" disabled={busy} title={o.names.join(" · ")} onClick={() => onOption(o.kind)} data-testid={`option-${o.kind}`}>{o.kind === "value" ? t.bestValue : t.premium}: {money(o.total_minor)}</button>)}
+          </div>
+        </div>
+      )}
       <p className="mt-2 text-xs text-muted">{t.deliveryUnknown} · {t.taxesUnknown}{b.unknown_price_items ? ` · ${b.unknown_price_items} × ${t.unknownPrice}` : ""}</p>
       {warnings.length > 0 && (
         <details className="mt-3 text-xs text-muted"><summary className="cursor-pointer">{t.warnings} ({warnings.length})</summary><ul className="mt-2 list-disc space-y-1 ps-4">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>

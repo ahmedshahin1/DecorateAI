@@ -8,7 +8,7 @@ import { assertVersionAccess } from "@/server/authorization";
 import { q, q1 } from "@/server/db";
 import { api } from "@/server/page-helpers";
 import { rateLimit } from "@/lib/rate-limit";
-import { addProduct, alternativesFor, changeQuantity, changeVariant, removeItem, replaceItem, requestRender, saveSceneEdits } from "@/server/services/editing";
+import { addProduct, alternativesFor, applyBudgetOption, budgetOptions, changeQuantity, changeVariant, removeItem, replaceItem, requestRender, saveSceneEdits } from "@/server/services/editing";
 
 const uuid = z.string().uuid();
 const Action = z.discriminatedUnion("action", [
@@ -18,6 +18,7 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("variant"), itemId: uuid, variantId: uuid }),
   z.object({ action: z.literal("quantity"), itemId: uuid, quantity: z.number().int() }),
   z.object({ action: z.literal("render"), idempotencyKey: z.string().min(8).max(80), style: z.enum(["products"]).default("products"), mode: z.enum(["ai_photo", "3d", "2d_preview"]).default("ai_photo") }),
+  z.object({ action: z.literal("option"), kind: z.enum(["value", "premium"]) }),
   z.object({ action: z.literal("share") }),
   z.object({
     action: z.literal("scene"),
@@ -36,6 +37,7 @@ type Ctx = { params: Promise<{ versionId: string }> };
 export const GET = api<Ctx>(async (req, user, ctx) => {
   const { versionId } = await ctx.params;
   const url = new URL(req.url);
+  if (url.searchParams.has("options")) return { options: (await budgetOptions(user, versionId)).map(({ kind, total_minor, picks }) => ({ kind, total_minor, names: picks.map((p) => p.product.name) })) };
   const itemId = uuid.parse(url.searchParams.get("itemId"));
   const dir = z.enum(["cheaper", "premium", "any"]).catch("any").parse(url.searchParams.get("direction"));
   return { alternatives: await alternativesFor(user, versionId, itemId, dir) };
@@ -56,6 +58,8 @@ export const POST = api<Ctx>(async (req, user, ctx) => {
       return { versionId: (await changeVariant(user, versionId, a.itemId, a.variantId)).id };
     case "quantity":
       return { versionId: (await changeQuantity(user, versionId, a.itemId, a.quantity)).id };
+    case "option":
+      return { versionId: (await applyBudgetOption(user, versionId, a.kind)).id };
     case "scene":
       return { versionId: (await saveSceneEdits(user, versionId, a.pieces)).id };
     case "render":

@@ -12,9 +12,9 @@ Order is binding: finish the current phase's milestone before unrelated features
 - [x] Exact budget optimisation; quantities in English and Arabic
 - [x] Windows, doors and plain wall kept clear without extra models
 - [x] Targeted edits: replace, add, remove, quantity without redrawing the rest
-- [ ] "Move the planter to the window" as a chat command
-- [ ] Optional room measurements from the client
-- [ ] Budget alternatives: best value / balanced / premium within budget
+- [x] "Move the planter next to the window" as a chat command (EN/AR), only that piece is redrawn
+- [x] Optional room measurements from the client (one length fixes the scale)
+- [x] Same list as "best value" or "premium", inside the budget
 ## Phase 3 — AR proof of concept
 - [x] 3 products (side table, coffee table, planter) at exact size, page in EN/AR, simulated phone checks
 - [ ] Test on a real Android phone and a real iPhone (needs a public https address: founder decision)

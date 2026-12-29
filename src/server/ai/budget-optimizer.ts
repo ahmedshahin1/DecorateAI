@@ -7,6 +7,9 @@
  * integer minor units from the catalog.
  *
  *   value = requested pieces present (dominant) + room-default pieces (small) + catalog relevance rank (tie-breaker)
+ *
+ * `taste` makes the alternatives for the same list: "value" prefers the lower prices of each kind, "premium" the higher
+ * ones. The list, the quantities and the budget count the same in all three.
  */
 import { formatMoney } from "@/lib/currency";
 import type { Candidate, CandidateVariant } from "@/server/services/catalog";
@@ -16,10 +19,13 @@ export type Pick = { role: string; product: Candidate; variant: CandidateVariant
 export type OptimisedSelection = { picks: Pick[]; total: number; /** cheapest total that contains every requested piece */ minimumForAll: number | null; warnings: string[] };
 
 const label = (r: string) => r.replace(/_/g, " ");
+export type Taste = "value" | "balanced" | "premium";
 type Option = { cost: number; value: number; pick: Pick | null };
 type State = { cost: number; value: number; picks: Pick[] };
 
-function optionsFor(n: RoleNeed, cands: Candidate[], hints: string[], budget: number | null): Option[] {
+function optionsFor(n: RoleNeed, cands: Candidate[], hints: string[], budget: number | null, taste: Taste): Option[] {
+  const prices = cands.flatMap((c) => (c.variants.length ? c.variants.map((v) => v.price_minor) : [c.min_price_minor])).filter((p): p is number => p !== null && p > 0).sort((a, b) => a - b);
+  const level = (p: number) => (prices.length > 1 ? prices.indexOf(p) / (prices.length - 1) : 0.5); // 0 = cheapest of its kind, 1 = dearest
   const h = hints.map((x) => x.toLowerCase());
   const out: Option[] = [];
   cands.forEach((c, rank) => {
@@ -31,7 +37,8 @@ function optionsFor(n: RoleNeed, cands: Candidate[], hints: string[], budget: nu
         const cost = price * k;
         if (budget !== null && cost > budget) break;
         const present = n.requested ? 40 + 100 * k : 20 + k;
-        out.push({ cost, value: present + 10 * (1 - rank / Math.max(1, cands.length)) + match, pick: { role: n.role, product: c, variant: v, quantity: k, unit: price } });
+        const like = taste === "balanced" ? 0 : 30 * (taste === "premium" ? level(price) : 1 - level(price));
+        out.push({ cost, value: present + like + 10 * (1 - rank / Math.max(1, cands.length)) + match, pick: { role: n.role, product: c, variant: v, quantity: k, unit: price } });
       }
     }
   });
@@ -47,7 +54,7 @@ function pareto(states: State[]): State[] {
   return out;
 }
 
-export function optimiseSelection(needs: RoleNeed[], byRole: Map<string, Candidate[]>, hints: string[], budget: number | null): OptimisedSelection {
+export function optimiseSelection(needs: RoleNeed[], byRole: Map<string, Candidate[]>, hints: string[], budget: number | null, taste: Taste = "balanced"): OptimisedSelection {
   const warnings: string[] = [];
   let states: State[] = [{ cost: 0, value: 0, picks: [] }];
   let minimum: number | null = 0;
@@ -63,7 +70,7 @@ export function optimiseSelection(needs: RoleNeed[], byRole: Map<string, Candida
       const cheapest = Math.min(...cands.flatMap((c) => (c.variants.length ? c.variants.map((v) => v.price_minor) : [c.min_price_minor])).filter((p): p is number => p !== null && p > 0));
       minimum = Number.isFinite(cheapest) ? minimum + cheapest * n.want : minimum;
     }
-    const opts = optionsFor(n, cands, hints, budget);
+    const opts = optionsFor(n, cands, hints, budget, taste);
     const next = [...states]; // leaving the role out
     for (const s of states) for (const o of opts) if (budget === null || s.cost + o.cost <= budget) next.push({ cost: s.cost + o.cost, value: s.value + o.value, picks: [...s.picks, o.pick!] });
     states = pareto(next);

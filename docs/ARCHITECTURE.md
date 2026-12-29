@@ -27,7 +27,7 @@ Worker (workers/generation) ── claims generation_jobs ─┘──► AI pro
 | --- | --- | --- | --- |
 | 1 | Understanding | `ai/rules.ts`, `ai/orchestration/planner.ts` | text (EN/AR) → rooms, roles, quantities, budget, style |
 | 2 | Product intelligence | `services/catalog.ts`, `catalog/*`, `ai/product-refs.ts` | roles → approved variants with price, size, clean photo |
-| 3 | Budget | `ai/orchestration/budget-optimizer.ts` | variants + budget → exact selection, or an honest "does not fit" |
+| 3 | Budget | `ai/budget-optimizer.ts` | variants + budget → exact selection, or an honest "does not fit" |
 | 4 | Room intelligence | `ai/room-geometry.ts` | photo → floor, camera, scale + confidence, plain wall, doors |
 | 5 | Layout | `ai/placement.ts`, `ai/plan-render.ts` | products in cm + room → positions; drawn plan |
 | 6 | Visualisation | `ai/guided-render.ts`, `ai/providers/*` | drawn plan + product photos → photo; local corrections and edits |

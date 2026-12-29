@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { optimiseSelection } from "@/server/ai/budget-optimizer";
 import { parseBudget, parseItems, rulesBrief, rulesIntent } from "@/server/ai/rules";
 import { DesignPlanSchema, IntentSchema } from "@/server/ai/schemas";
 import { extractJson } from "@/server/ai/providers/openai-compatible";
@@ -11,6 +12,21 @@ const cand = (id: string, role: string, price: number, variants: { id: string; l
   id, name: `Product ${id}`, role, merchant_name: "M", merchant_org_id: "o", min_price_minor: price, max_price_minor: price, currency: "USD", availability: "in_stock",
   image_url: null, official_url: null, materials: ["stone"], colors: ["black"], style_tags: ["modern"], width_cm: null, height_cm: null, depth_cm: null, description: null, score: 0,
   variants: variants.map((v) => ({ id: v.id, label: v.label, price_minor: v.price, availability: "in_stock", color: null, size: null, image_url: null, purchase_url: null, width_cm: null, height_cm: null, depth_cm: null })),
+});
+
+describe("best value and premium for the same list", () => {
+  it("keeps the list, the quantities and the budget; only the price level changes", () => {
+    const byRole = new Map([
+      ["coffee_table", [cand("mid", "coffee_table", 50000), cand("low", "coffee_table", 20000), cand("high", "coffee_table", 90000)]],
+      ["side_table", [cand("s1", "side_table", 12000), cand("s2", "side_table", 9000), cand("s3", "side_table", 30000)]],
+    ]);
+    const needs = [{ role: "coffee_table", want: 1, requested: true }, { role: "side_table", want: 2, requested: true }];
+    const at = (taste: "value" | "balanced" | "premium", budget: number | null) => { const r = optimiseSelection(needs, byRole, [], budget, taste); return { ids: r.picks.map((p) => `${p.product.id}x${p.quantity}`), total: r.total }; };
+    expect(at("value", 200000)).toEqual({ ids: ["lowx1", "s2x2"], total: 38000 });
+    expect(at("premium", 200000)).toEqual({ ids: ["highx1", "s3x2"], total: 150000 });
+    expect(at("premium", 100000).total).toBeLessThanOrEqual(100000); // premium never breaks the budget
+    expect(at("premium", 100000).ids).toHaveLength(2);
+  });
 });
 
 describe("rules engine", () => {
