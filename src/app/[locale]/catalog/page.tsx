@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- merchant images are hot-linked as published */
 import Link from "next/link";
-import view3d from "@/../public/view3d/products.json";
+import { view3dUrl } from "@/lib/view3d";
 import { DEFAULT_MARKET } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
 import { catalogCurrencies, catalogStrict, priceView } from "@/server/services/catalog";
@@ -8,9 +8,6 @@ import { dict } from "@/lib/i18n";
 import { q } from "@/server/db";
 import { localeFrom } from "@/server/page-helpers";
 import { getSetting } from "@/server/services/app-settings";
-
-/** Products with a checked 3-D model at exact size (pnpm ar:build). */
-const VIEW_3D = new Map(view3d.map((p) => [p.url, p.slug]));
 
 export default async function Catalog({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ q?: string; role?: string; page?: string; cur?: string; material?: string; color?: string; min?: string; max?: string }> }) {
   const locale = await localeFrom(params);
@@ -115,7 +112,7 @@ export default async function Catalog({ params, searchParams }: { params: Promis
               <div className="text-muted">{t.from} {formatMoney(p.min_price_minor, p.currency, locale)}{p.variants > 1 ? ` · ${p.variants} ${t.variants}` : ""}</div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted">
                 <span className="truncate">{p.merchant}</span>
-                {p.official_url && VIEW_3D.has(p.official_url) && <a className="underline" href={`/view3d/index.html?p=${VIEW_3D.get(p.official_url)}&lang=${locale}`} target="_blank" rel="noopener" data-testid="view-3d">{t.view3d}</a>}
+                {view3dUrl(p.official_url, locale) && <a className="underline" href={view3dUrl(p.official_url, locale)!} target="_blank" rel="noopener" data-testid="view-3d">{t.view3d}</a>}
                 {p.official_url && <a className="underline" href={`/api/out/${p.id}`} target="_blank" rel="noopener noreferrer">↗</a>}
               </div>
             </div>

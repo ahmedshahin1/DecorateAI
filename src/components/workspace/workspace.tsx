@@ -16,6 +16,7 @@ import type { Dict, Locale } from "@/lib/i18n";
 import { MeshViewer } from "./mesh-viewer";
 import { RoomEditor3d, editorInputFrom, type EditorPiece } from "./room-editor-3d";
 import { saveBytes, saveExport, savePdf } from "@/lib/desktop";
+import { view3dUrl } from "@/lib/view3d";
 
 type T = Dict["ws"];
 type Item = NonNullable<RoomState["current"]>["items"][number];
@@ -244,6 +245,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
               <Products
                 cur={cur}
                 t={t}
+                locale={locale}
                 money={money}
                 busy={busy}
                 onAlt={showAlternatives}
@@ -556,8 +558,8 @@ function Chat({ state, t, busy, onSend, hasImage }: { state: RoomState; t: T; bu
   );
 }
 
-function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAdd, onSave }: {
-  cur: NonNullable<RoomState["current"]>; t: T; money: (m: number | null) => string; busy: boolean;
+function Products({ cur, t, locale, money, busy, onAlt, onRemove, onVariant, onQty, onAdd, onSave }: {
+  cur: NonNullable<RoomState["current"]>; t: T; locale: Locale; money: (m: number | null) => string; busy: boolean;
   onAlt: (i: Item, d: "cheaper" | "premium" | "any") => void; onRemove: (i: Item) => void; onVariant: (i: Item, v: string) => void; onQty: (i: Item, n: number) => void; onAdd: () => void; onSave: (i: Item) => void;
 }) {
   return (
@@ -608,6 +610,7 @@ function Products({ cur, t, money, busy, onAlt, onRemove, onVariant, onQty, onAd
                     <Heart size={13} className={i.saved ? "fill-clay text-clay" : ""} />
                   </button>
                 )}
+                {view3dUrl(i.official_url, locale, i.variant_label_snapshot) && <a className="btn btn-ghost btn-sm" href={view3dUrl(i.official_url, locale, i.variant_label_snapshot)!} target="_blank" rel="noopener" data-testid="view-3d">{t.view3d}</a>}
                 {i.out_url && <a className="btn btn-ghost btn-sm" href={i.out_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden /> {t.view}</a>}
               </div>
               {i.rationale && <p className="mt-1 text-xs text-muted">{i.rationale}</p>}

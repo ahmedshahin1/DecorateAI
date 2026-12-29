@@ -104,3 +104,10 @@
 38. **AR page is a static page with model-viewer** (2026-12-29): `public/view3d`, no app install, no paid SDK, size
     locked. Only products that a person looked at from all sides are published: two meshes that passed the automatic
     check had holes. Round pieces of one material are rebuilt from their outline with a clean surface sample.
+39. **"Move …" is a stored wish, not a pixel edit** (2026-12-29): the design keeps where the client wants a product
+    (`plan.moves`); the planner finds a free place that fulfils it by the normal rules, and only that piece is redrawn.
+    If it is impossible the piece stays where it was and the design says why.
+40. **One known length fixes the room** (2026-12-29): the client may type the back wall width or the ceiling height; the
+    whole scene is rescaled. Numbers that cannot fit the photo (off by more than 2.5×) are refused.
+41. **`.gitignore` rules for folders start with `/`** (2026-12-29): `out/` had hidden the source folder `src/app/api/out`,
+    so "View in store" was a dead link in every build made from Git (installers up to 0.3.0 and the first demo zip).

@@ -1,3 +1,4 @@
+import { view3dUrl } from "@/lib/view3d";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -29,6 +30,16 @@ describe("3-D / AR models", () => {
     const o = outlineOf(fit, 4);
     expect(o[0]![0]).toBeLessThan(o[o.length - 1]![0]);
     expect(() => readGlb(Buffer.from("not a model at all, really not"))).toThrow(/GLB/);
+  });
+});
+
+describe("link from a design", () => {
+  const url = "https://shaheenfaroukdesigns.com/shop/nero-side-table/";
+  it("opens only for the exact size that was modelled", () => {
+    expect(view3dUrl(url, "ar", "Size: W 38cm H 40cm")).toBe("/view3d/index.html?p=nero-side-table&lang=ar");
+    expect(view3dUrl(url, "en", "Size: W 60cm H 40cm")).toBeNull();
+    expect(view3dUrl("https://shaheenfaroukdesigns.com/shop/caldera-coffee-table/", "en")).toBeNull();
+    expect(view3dUrl(null, "en")).toBeNull();
   });
 });
 

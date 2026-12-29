@@ -1,0 +1,29 @@
+# Status
+
+Last update: 2026-12-29. Short on purpose: what works today and what does not. Numbers: `BENCHMARKS.md`. Next task:
+`HANDOFF.md`. Older history (updates 1–19): `archive/status-history-2026-12.md`.
+
+Words used: VERIFIED WORKING · IMPLEMENTED BUT UNVERIFIED · PARTIALLY WORKING · BLOCKED · NOT IMPLEMENTED.
+
+| Part | Status | Evidence |
+| --- | --- | --- |
+| AI photo of the client's room with the real products (free online model) | VERIFIED WORKING on the benchmark rooms | `BENCHMARKS.md` |
+| Check of every picture against the plan, bounded corrections, item states | VERIFIED WORKING, with the limits listed in `BENCHMARKS.md` | labelled good and bad pictures |
+| More than five products, quantities above one | VERIFIED WORKING up to 8 products | `BENCHMARKS.md` |
+| Edit one product (replace, add, remove, quantity, colour, move) without redrawing the rest | VERIFIED WORKING in the running app (replace, remove, move); the others share the same code and have unit tests | live run 2026-12-29 |
+| Budget: exact selection, honest "does not fit", best value / premium | VERIFIED WORKING | unit tests + live run |
+| Doors, windows, plain wall kept clear, no extra model | VERIFIED WORKING on 5 rooms | overlays checked by eye |
+| Optional room measurements | IMPLEMENTED BUT UNVERIFIED on a really measured room | unit tests + saved in the app |
+| 3-D / AR page with 3 products at exact size | IMPLEMENTED BUT UNVERIFIED on real phones | simulated Android/iPhone in the browser |
+| AR for all products, AR from a design, QR | NOT IMPLEMENTED | Phase 4 |
+| Optional 3-D render with local models | PARTIALLY WORKING (about half of the products pass the 3-D checks) | archive, update 13 |
+| Windows installer 0.3.0 | Older build: does not contain the work above; unsigned | archive, update 11 |
+| Demo zip (Node.js needed) | see `HANDOFF.md` for the date of the last build | |
+| Public website / hosting | BLOCKED: founder decision | |
+
+## Known limits
+- **Free quota:** the free online model makes about 7 pictures a day per Hugging Face account. A design needs 1–2, an edit
+  1 (removing a product: 0). Enough for a demo, not for customers. Paid AI is planned by the founder after the prototype.
+- **Scale from one photo is an estimate** unless the client types a measurement.
+- Small lamps are the hardest piece (size and lit colour). Mirrors show a plausible, not a computed, reflection.
+- The five benchmark room photos have no licence for publishing: development only, never in Git or marketing.
