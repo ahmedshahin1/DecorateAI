@@ -1079,7 +1079,7 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       throw new RenderFailure("persist_failed", `the picture was made but could not be saved (${(e as Error).message.slice(0, 160)})`, "saving", "Check free disk space, then render again.", outcomes);
     }
     const guidePath = await putFile("renders", guide.image, "jpg").catch(() => null);
-    const warnings: string[] = [];
+    const warnings = plan.warnings.filter((w) => w.startsWith("Placement: ")); // a wish that could not be met
     if (reference.status !== "applied" && light.status !== "applied") warnings.push(`AI photo: ${light.reason}. The products and your room are shown exactly; shadows are approximate.`);
     for (const o of outcomes) {
       if (o.status === "excluded") warnings.push(`${o.name} — not placed in the picture: ${o.reason}.`);
@@ -1207,4 +1207,4 @@ export function unacceptable(v: NonNullable<GuidedResult["verification"]>): stri
 
 /** Warnings written by a product render (placement validation) — replaced, not appended, on each re-render. */
 const PLACEMENT_WARNING = /only \d+ of|ambiguous|no dimensions|overlaps|very small|very large|check its catalog size/;
-const RENDER_WARNING = /^(AI photo:|The AI changed some products|The AI changed your room|No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Layout from the 3-D editor|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;
+const RENDER_WARNING = /^(AI photo:|Placement: |The AI changed some products|The AI changed your room|No clean product photo to place|Not shown in 3-D|Approximate 3-D|2D Preview|No render:|Layout from the 3-D editor|Real-product render failed|Product photo needs review|Basic preview|The AI light-blending|Real-product render unavailable|Visualization failed|.+ — not placed in the picture\.$|\d+ piece\(s\) changed too much|.+ placed, \d+ clearly recognisable|The refinement may have added|Light edges remain)/;

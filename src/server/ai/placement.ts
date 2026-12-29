@@ -325,7 +325,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
         itemWarnings.push(`no valid position found for unit ${i + 1}`);
         continue;
       }
-      if (place && best.zone !== WISH) warnings.push(`${input.name}: ${wished.length ? `no free place ${placeWords(place, inputs)} — it stands in the nearest good spot` : `${place.to === "window" || place.to === "door" ? `no ${place.to} was recognised in the photo` : `it cannot go ${placeWords(place, inputs)}`}, so it stands in a normal spot`}.`);
+      if (place && best.zone !== WISH) warnings.push(`Placement: ${input.name} — ${wished.some((c) => c.zone === WISH) ? `no free place ${placeWords(place, inputs)} — ${place.from?.length ? "it stays where it was" : "it stands in the nearest good spot"}` : `${place.to === "window" || place.to === "door" ? `no ${place.to} was recognised in the photo` : `it cannot go ${placeWords(place, inputs)}`}, so it stands in a normal spot`}.`);
       if (best.penalty >= 40) itemWarnings.push(`unit ${i + 1}: placed in the best available spot but the room is tight there`);
       instances.push(best);
       placed.push({ key: input.key, role: input.role, inst: best, w, d, h });
@@ -365,7 +365,8 @@ function wishSpots(place: Place, i: number, c: { g: RoomGeometry; anchor: { X: n
           const Z = backZ - back, X = (px: number) => ((px - g.W / 2) * Z) / g.focalPx;
           // Beside it (either side); a low piece may also stand under the window.
           for (const gap of [10, 30, 50]) { const p = k * 4 + back / 20 + gap / 20; add(X(o.x) - w / 2 - gap, Z, p); add(X(o.x + o.w) + w / 2 + gap, Z, p); }
-          if (place.to === "window" && (like.mount === "ceiling" || (floor && c.h < 60))) add(X(o.x + o.w / 2), Z, k * 4 + back / 20 + 2);
+          // Under / in front of the window; a tall piece would cover the view, so beside it is better there.
+          if (place.to === "window" && like.mount !== "wall") for (const part of [0.5, 0.25, 0.75, 0, 1]) add(X(o.x + o.w * part), Z, k * 4 + back / 20 + (c.h < 90 ? 1 : 6) + Math.abs(part - 0.5));
         }
       });
       break;
@@ -373,7 +374,7 @@ function wishSpots(place: Place, i: number, c: { g: RoomGeometry; anchor: { X: n
     case "left":
     case "right": {
       const s = place.to === "left" ? -1 : 1, X0 = from?.X ?? c.anchor.X + s * 40, Z0 = from?.Z ?? c.anchor.Z;
-      for (const k of steps) for (const dz of floor ? [0, 25, -25, 60] : [0]) add(X0 + s * (70 + k * 25), Z0 + dz, k * 1.5 + Math.abs(dz) / 25);
+      for (const k of [...steps, 9, 10, 11, 12, 14, 16, 18]) for (const dz of floor ? [0, 25, -25, 60] : [0]) add(X0 + s * (70 + k * 25), Z0 + dz, k * 0.9 + Math.abs(dz) / 25);
       break;
     }
     case "corner": {
@@ -396,6 +397,8 @@ function wishSpots(place: Place, i: number, c: { g: RoomGeometry; anchor: { X: n
         else add(n.inst.X + s * ((n.w + w) / 2 + gap), n.inst.Z + dz, gap / 15 - 1 + Math.abs(dz) / 10);
       }
   }
+  // No free place there: the piece stays where it was.
+  if (from && floor) out.push({ ...like, X: from.X, Z: from.Z, zone: "same place", pref: 17.5 });
   return out;
 }
 
