@@ -21,6 +21,12 @@ runtime bundle (`runtime.cjs`, `worker-entry.cjs`, `web-entry.cjs`) + PGlite/sha
 (`%APPDATA%/Decorate AI/data` on Windows). Local build: `pnpm desktop:dist`.
 
 ## Phone test page (3-D / AR), free, no app code
+**Without any hosting (try this first):** double-click `Test on my phone.cmd` on the Windows computer, type your e-mail address, scan the code with
+the phone and enter the PIN Cloudflare sends you. Only the 3-D page and the approved product models are shared, only with the addresses you
+type, and only while the window is open. The first start asks before it downloads Cloudflare's free program (55 MB, checksum verified).
+Status: the script is tested with a stand-in for that program; the real connection and the AR start on an iPhone are **not verified yet**.
+Android's own AR viewer loads the model outside the browser and has no PIN, so on Android the in-browser AR is used.
+
 `pnpm ar:phone-page` makes `dist-zip/decorate-ai-phone-page.zip` (24 MB): the 3-D viewer and the approved product models, nothing else, with
 rules that keep search engines and outside scripts away. It is not published anywhere yet: the founder decides where.
 - **Cloudflare Pages** (free): dashboard → Workers & Pages → Create → Pages → upload the zip. For a private page switch on an Access policy

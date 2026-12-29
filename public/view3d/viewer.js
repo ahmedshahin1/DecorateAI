@@ -34,10 +34,10 @@ const T = {
   },
 };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-/** The address a phone can open: the configured test page, or this page itself when it is already on a public https address. */
+/** The address a phone can open: the configured test page (a temporary one from "Test on my phone" is renewed every minute), or this page itself when it is already on a public https address. */
 async function phoneBase(base) {
-  const set = (await fetch(`${base}config.json`).then((r) => r.json()).catch(() => ({}))).phone_url;
-  if (/^https:\/\//.test(set ?? "")) return set.replace(/\/?$/, "/");
+  const { phone_url: set, at } = await fetch(`${base}config.json`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+  if (/^https:\/\//.test(set ?? "") && !(at && Date.now() - at > 180_000)) return set.replace(/\/?$/, "/");
   const own = new URL(base || "./", location.href);
   return own.protocol === "https:" && !/^(localhost|127\.|\[::1\])/.test(own.host) ? own.href : null;
 }

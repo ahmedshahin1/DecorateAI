@@ -42,7 +42,7 @@ export function RoomSize({ locale, value, busy, sizes, advice, onSave }: { local
     <details className="panel p-4 text-sm" data-testid="room-size" open={!!advice?.length || undefined}>
       <summary className="cursor-pointer font-medium">
         {t.title}
-        {sizes && <span className="font-normal text-muted"> · {t.w} <bdi>{about}{(sizes.wall_width_cm / 100).toFixed(1)} {t.m}</bdi> · {t.c} <bdi>{about}{(sizes.ceiling_height_cm / 100).toFixed(1)} {t.m}</bdi></span>}
+        {sizes && <span className="font-normal text-muted"> · {t.w} <bdi className="whitespace-nowrap">{about}{(sizes.wall_width_cm / 100).toFixed(1)} {t.m}</bdi> · {t.c} <bdi className="whitespace-nowrap">{about}{(sizes.ceiling_height_cm / 100).toFixed(1)} {t.m}</bdi></span>}
         <span className={`ms-2 rounded px-1.5 py-0.5 text-[11px] ${source === "estimated" ? "bg-warn/10 text-warn" : "bg-sage/10 text-sage"}`} data-testid="size-source" data-source={source}>{t.source[source]}</span>
       </summary>
       <p className="mt-2 text-xs text-muted">{t.note[source]}</p>

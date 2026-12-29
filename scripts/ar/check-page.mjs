@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
-let pw; try { pw = require("playwright"); } catch { pw = createRequire("/opt/node22/lib/node_modules/")("playwright"); }
+let pw; try { pw = require("@playwright/test"); } catch { pw = createRequire("/opt/node22/lib/node_modules/")("playwright"); }
 // PAGE=dist-zip/phone-page checks the packed page with the security rules it is sent with (its _headers file).
 const root = process.env.PAGE ? resolve(process.env.PAGE) : fileURLToPath(new URL("../../public/view3d", import.meta.url)), shots = process.argv[2];
 const csp = existsSync(join(root, "_headers")) ? { "content-security-policy": readFileSync(join(root, "_headers"), "utf8").match(/Content-Security-Policy: (.*)/)[1] } : {};
@@ -28,7 +28,7 @@ await new Promise((r) => server.once("listening", r));
 const base = `http://127.0.0.1:${server.address().port}`, products = JSON.parse(readFileSync(join(root, "products.json"), "utf8"));
 let failed = 0;
 const check = (name, ok, more = "") => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${name} ${more}`); };
-const browser = await pw.chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await pw.chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || undefined, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
 const open = async (page, p, lang = "en") => { await page.goto(`${base}/?p=${p}&lang=${lang}`); await page.waitForFunction(() => document.getElementById("viewer")?.loaded, null, { timeout: 60_000 }); await page.waitForTimeout(150); };
 const shown = (page) => page.evaluate(() => document.getElementById("ar").getClientRects().length > 0);
 

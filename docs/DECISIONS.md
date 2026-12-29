@@ -204,3 +204,8 @@
     models only (`pnpm ar:phone-page`).
 75. **3-D models are prepared once and checked, not made on the client's computer** (2026-12-29): GLB and USDZ in metres, every size checked against
     the catalog, unseen sides named as such. Pieces for which no honest model can be made are listed in `AR.md` with the reason.
+76. **A phone test that needs no hosting** (2026-12-29): "Test on my phone.cmd" shares only the 3-D page and the approved models, from a small
+    read-only server on 127.0.0.1, through Cloudflare's free quick tunnel. Only the e-mail addresses typed in can open it (one-time PIN,
+    `cloudflared --allowed-mail`); an address that would be open is closed at once; everything ends with the window. The program is one
+    fixed official version, downloaded only after a yes and used only when its SHA-256 is right. Not tried over the internet yet: that
+    starts on the founder's computer, by the founder.

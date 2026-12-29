@@ -39,7 +39,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"design" | "chat" | "products">("design");
-  const [alts, setAlts] = useState<{ item: Item | null; title: string; products: Candidate[] } | null>(null);
+  const [alts, setAlts] = useState<{ item: Item | null; title: string; none?: string; products: Candidate[] } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const cur = state.current;
   const money = useCallback((m: number | null | undefined) => formatMoney(m ?? null, cur?.currency ?? state.room?.currency ?? "USD", locale), [cur?.currency, state.room?.currency, locale]);
@@ -102,7 +102,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
     run(async () => {
       if (!cur) return;
       const r = await callJson<{ alternatives: Candidate[] }>(`/api/designs/${cur.id}?itemId=${item.id}&direction=${direction}`);
-      setAlts({ item, title: `${direction === "cheaper" ? t.cheaper : direction === "premium" ? t.premium : t.alternatives}: ${item.name_snapshot}`, products: r.alternatives });
+      setAlts({ item, title: `${direction === "cheaper" ? t.cheaper : direction === "premium" ? t.premium : t.alternatives}: ${item.name_snapshot}`, none: direction === "cheaper" ? t.noCheaper : direction === "premium" ? t.noPremium : undefined, products: r.alternatives });
     });
 
   const upload = (file: File) =>
@@ -272,7 +272,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
           t={t} locale={locale}
           money={money}
           currency={cur?.currency ?? state.room?.currency ?? "USD"}
-          title={alts.title}
+          title={alts.title} none={alts.none}
           initial={alts.products}
           searchable={!alts.item}
           onClose={() => setAlts(null)}
@@ -637,8 +637,8 @@ function Products({ cur, t, locale, money, busy, onAlt, onRemove, onVariant, onQ
   );
 }
 
-function AlternativesDialog({ t, locale, money, currency, title, initial, searchable, onClose, onPick }: {
-  t: T; locale: Locale; money: (m: number | null) => string; currency: string; title: string; initial: Candidate[]; searchable: boolean; onClose: () => void; onPick: (p: Candidate, variantId: string | null) => void;
+function AlternativesDialog({ t, locale, money, currency, title, none, initial, searchable, onClose, onPick }: {
+  t: T; locale: Locale; money: (m: number | null) => string; currency: string; title: string; /** what to say when the list is empty */ none?: string; initial: Candidate[]; searchable: boolean; onClose: () => void; onPick: (p: Candidate, variantId: string | null) => void;
 }) {
   const [products, setProducts] = useState(initial);
   const [qText, setQ] = useState("");
@@ -676,7 +676,7 @@ function AlternativesDialog({ t, locale, money, currency, title, initial, search
         )}
         <ul className="max-h-[60vh] divide-y divide-line overflow-y-auto" data-testid="alternatives">
           {loading && <li className="p-4 text-sm text-muted">…</li>}
-          {!loading && products.length === 0 && <li className="p-4 text-sm text-muted" data-testid="no-alternatives">{t.noAlternatives}</li>}
+          {!loading && products.length === 0 && <li className="p-4 text-sm text-muted" data-testid="no-alternatives">{none ?? t.noAlternatives}</li>}
           {products.map((p) => (
             <li key={p.id} className="flex gap-3 p-3 text-sm">
               {p.image_url && <img src={`/api/products/${p.id}/photo`} alt={p.name} className="h-16 w-16 shrink-0 rounded bg-white object-contain" loading="lazy" />}

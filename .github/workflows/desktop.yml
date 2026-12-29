@@ -77,6 +77,8 @@ jobs:
   # render, exports, quit. Report + screenshots are uploaded and the result is written into the release notes.
   e2e-windows:
     needs: build
+    # Also when only the Mac build is missing: GitHub's free Mac machines are sometimes not available for hours.
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 300
     steps:
@@ -120,7 +122,8 @@ jobs:
   release:
     needs: [build, e2e-windows]
     # A failed Windows test does not hide the build: the result is stated in the release notes instead.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # Without a Windows build that test fails to download it, and nothing is published.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.e2e-windows.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

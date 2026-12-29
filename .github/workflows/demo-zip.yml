@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**", "main"]
-    paths: ["Start Decorate AI.cmd", "package.json", "pnpm-lock.yaml", "next.config.ts", "scripts/demo-zip-test.mjs", ".github/workflows/demo-zip.yml"]
+    paths: ["src/**", "public/**", "catalog-data/**", "vision/**", "supabase/**", "Start Decorate AI.cmd", "package.json", "pnpm-lock.yaml", "next.config.ts", "scripts/demo-zip-test.mjs", ".github/workflows/demo-zip.yml"]
 permissions:
   contents: read
 concurrency:

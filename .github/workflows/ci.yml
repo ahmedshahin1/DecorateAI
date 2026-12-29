@@ -19,3 +19,33 @@ jobs:
         env:
           AI_MODE: mock
       - run: pnpm build
+  # The app in a browser: the customer journey (pictures by the built-in test engine, never an online service), the 3-D page on a
+  # simulated computer and Android phone, and the phone page in Safari's engine at iPhone size.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Phone page in Safari's engine
+        run: pnpm exec playwright test phone-page --output shots/phone
+        env:
+          E2E_BASE_URL: http://127.0.0.1:1
+      - name: 3-D page, computer and simulated phones
+        if: ${{ !cancelled() }}
+        run: mkdir -p shots/view3d && node scripts/ar/check-page.mjs shots/view3d
+      - name: Customer journey
+        if: ${{ !cancelled() }}
+        run: cp .env.example .env.local && pnpm exec playwright test prototype --output shots/journey
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-shots
+          path: shots
+          if-no-files-found: ignore
