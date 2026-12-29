@@ -39,6 +39,14 @@ describe("putting a correction back into the picture", () => {
     expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12);
   });
 
+  it("a wall light gets no cord, also when the model draws one", async () => {
+    const e = await localEdit(room, room, [{ rect: lamp, grow: 0.8 }], W, H, null, room);
+    const full = await picture((x, y) => (box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : x >= 199 && x <= 200 && y < lamp.y ? [120, 120, 120] : wall(x)));
+    const out = await applyLocalEdit(room, await answerOf(full, e.tiles[0]!.crop), e, W, H);
+    expect(off(await pixel(out, 200, e.areas[0]!.y + 12), wall(200))).toBeLessThan(12);
+    expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12);
+  });
+
   it("an object nobody asked for is replaced by the client's room, unless it touches a piece", async () => {
     const image = await picture((x, y) => (box(x, y, 60, 60, 30, 30) ? [20, 20, 20] : wall(x)));
     const v = { extras: [{ rect: { x: 60, y: 60, w: 30, h: 30 } }] } as unknown as RenderVerification;

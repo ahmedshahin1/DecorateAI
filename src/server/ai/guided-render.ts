@@ -99,7 +99,7 @@ function editAreas(rects: EditArea[], W: number, H: number): Rect[] {
 }
 /** One zoomed part of the picture: `crop` in the picture, `at` on the sheet the model gets, `areas` = what is taken from it. */
 export type Tile = { crop: Rect; at: Rect; areas: Rect[] };
-export type LocalEdit = { /** what the model gets, W × H: a zoomed part of the picture with the planned products drawn in, or two parts next to each other */ input: Buffer; tiles: Tile[]; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[]; /** silhouettes of finished pieces inside the areas: their pixels stay too */ keep?: Buffer | null; /** the client's empty room: walls and floor inside the areas come from it */ room?: Buffer; /** silhouettes of the pieces that are drawn again */ solid?: Buffer | null; /** hanging lamps: a shadow in the air right below is a mistake of the model, and the thin cord above is always kept */ hanging?: { air: Rect; cord: Rect; /** other pieces drawn again there */ pieces: Rect[] }[] };
+export type LocalEdit = { /** what the model gets, W × H: a zoomed part of the picture with the planned products drawn in, or two parts next to each other */ input: Buffer; tiles: Tile[]; /** areas taken from the model's answer; everything else keeps its pixels */ areas: Rect[]; /** silhouettes of finished pieces inside the areas: their pixels stay too */ keep?: Buffer | null; /** the client's empty room: walls and floor inside the areas come from it */ room?: Buffer; /** silhouettes of the pieces that are drawn again */ solid?: Buffer | null; /** hanging lamps: a shadow in the air right below is a mistake of the model, and the thin cord above is always kept */ above?: Rect[]; hanging?: { air: Rect; cord: Rect; /** other pieces drawn again there */ pieces: Rect[] }[] };
 /** Silhouettes of the pieces that are not `changed`, as seen in the picture (a changed piece standing in front covers them). `instances` go from far to near. */
 async function keepMask(instances: VerifyInstance[], changed: Set<string>, W: number, H: number): Promise<Buffer | null> {
   const mask = Buffer.alloc(W * H);
@@ -180,13 +180,15 @@ export function onSheet(tiles: Tile[], instances: VerifyInstance[]): VerifyInsta
 export async function localEdit(image: Buffer, guide: Buffer, rects: EditArea[], W: number, H: number, keep: Buffer | null = null, room?: Buffer, solid: Buffer | null = null): Promise<LocalEdit> {
   const areas = editAreas(rects, W, H);
   const hanging = rects.filter((r) => r.hanging).map(({ rect: q }) => { const y = Math.round(q.y + q.h * 1.15), half = Math.max(8, Math.round(q.w * 0.15)); return { pieces: areas.filter((_, n) => !rects[n]!.hanging), air: { x: q.x - q.w, y, w: q.w * 3, h: q.h }, cord: { x: Math.round(q.x + q.w / 2) - half, y: 0, w: half * 2, h: Math.round(q.y + q.h * 0.2) } }; });
+  // Right above everything that does not hang: the model sometimes draws a cord there.
+  const above = rects.flatMap((r, n) => (r.hanging || r.rect.y <= areas[n]!.y ? [] : [{ x: r.rect.x, y: areas[n]!.y, w: r.rect.w, h: r.rect.y - areas[n]!.y }]));
   let flat = await matchLight(image, guide, areas, W, H);
-  if (room) flat = await onlyChanges(flat, await emptied(image, room, areas, W, H), solid, areas, hanging, W, H);
+  if (room) flat = await onlyChanges(flat, await emptied(image, room, areas, W, H), { solid, areas, hanging, above }, W, H);
   const drawn = await putBack(await blendRegions(image, flat, areas, W, H), image, keep, W, H);
   const tiles = tilesFor(areas, W, H);
   const parts = await Promise.all(tiles.map(async ({ crop: c, at }) => ({ left: at.x, top: at.y, input: await sharp(drawn).extract({ left: c.x, top: c.y, width: c.w, height: c.h }).resize(at.w, at.h, { fit: "fill", kernel: "lanczos3" }).png().toBuffer() })));
   const input = await sharp({ create: { width: W, height: H, channels: 3, background: "#fff" } }).composite(parts).jpeg({ quality: 95 }).toBuffer();
-  return { input, tiles, areas, keep, room, solid, hanging };
+  return { input, tiles, areas, keep, room, solid, hanging, above };
 }
 /**
  * The finished picture has its own light; the plan, the room photo or the model's answer is brought to it area by area. Light
@@ -256,14 +258,18 @@ async function emptied(image: Buffer, room: Buffer, areas: Rect[], W: number, H:
   return sharp(out, { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 97 }).toBuffer();
 }
 /** Wall, ceiling and floor inside an area stay the client's own photo: the model's answer is used only where it differs from it (the piece, its shadow, its glow). */
-async function onlyChanges(answer: Buffer, clean: Buffer, solid: Buffer | null | undefined, areas: Rect[], hanging: NonNullable<LocalEdit["hanging"]>, W: number, H: number): Promise<Buffer> {
+async function onlyChanges(answer: Buffer, clean: Buffer, { solid, areas, hanging = [], above = [] }: Pick<LocalEdit, "solid" | "areas" | "hanging" | "above">, W: number, H: number): Promise<Buffer> {
   const raw = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().raw().toBuffer();
   const [a, c] = await Promise.all([raw(answer), raw(clean)]);
   const inside = (z: Rect, x: number, y: number) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
-  const calm = await distance(a, c, areas, W, H, (i, darker) => { const x = i % W, y = (i / W) | 0; return darker && hanging.some((l) => inside(l.air, x, y) && !l.pieces.some((z) => inside(z, x, y))); });
+  const line = (b: Buffer, x: number, y: number) => { const at = (u: number) => { const i = (y * W + Math.min(W - 1, Math.max(0, u))) * 3; return toLab(b[i]!, b[i + 1]!, b[i + 2]!); }, m = at(x), l = at(x - 5), r = at(x + 5); return Math.min(Math.hypot(m[0] - l[0], m[1] - l[1], m[2] - l[2]), Math.hypot(m[0] - r[0], m[1] - r[1], m[2] - r[2])); };
+  const calm = await distance(a, c, areas, W, H, (i, darker) => {
+    const x = i % W, y = (i / W) | 0;
+    if (above.some((z) => inside(z, x, y)) && line(a, x, y) - line(c, x, y) > 1.5) return true;
+    return darker && hanging.some((l) => inside(l.air, x, y) && !l.pieces.some((z) => inside(z, x, y)));
+  });
   // A cord is one or two pale pixels wide, too thin for the smoothed difference: it is found by its contrast to the left and right.
   const cords = Buffer.alloc(W * H);
-  const line = (b: Buffer, x: number, y: number) => { const at = (u: number) => { const i = (y * W + Math.min(W - 1, Math.max(0, u))) * 3; return toLab(b[i]!, b[i + 1]!, b[i + 2]!); }, m = at(x), l = at(x - 5), r = at(x + 5); return Math.min(Math.hypot(m[0] - l[0], m[1] - l[1], m[2] - l[2]), Math.hypot(m[0] - r[0], m[1] - r[1], m[2] - r[2])); };
   for (const { cord: z } of hanging) for (let y = z.y; y < z.y + z.h; y++) for (let x = Math.max(1, z.x); x < Math.min(W - 1, z.x + z.w); x++) {
     const v = Math.min(255, Math.max(0, Math.round(((line(a, x, y) - line(c, x, y) - 1) / 2) * 255)));
     for (const u of [x - 1, x, x + 1]) cords[y * W + u] = Math.max(cords[y * W + u]!, v);
@@ -286,7 +292,7 @@ export async function applyLocalEdit(image: Buffer, answer: Buffer, e: LocalEdit
   }))).flat();
   const full = await sharp(image).resize(W, H, { fit: "fill" }).composite(parts).jpeg({ quality: 97 }).toBuffer();
   let matched = await matchLight(image, full, e.areas, W, H);
-  if (e.room) matched = await onlyChanges(matched, await emptied(image, e.room, e.areas, W, H), e.solid, e.areas, e.hanging ?? [], W, H);
+  if (e.room) matched = await onlyChanges(matched, await emptied(image, e.room, e.areas, W, H), e, W, H);
   return putBack(await blendRegions(image, matched, e.areas, W, H, FEATHER), image, e.keep, W, H);
 }
 /** What has to go when a piece is drawn again: how it was drawn now, and an unplanned object right beside it (the same piece in the wrong place). */
