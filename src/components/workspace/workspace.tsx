@@ -67,6 +67,7 @@ export function Workspace({ roomId, locale, t, initial }: { roomId: string; loca
         const latest = await callJson<RoomState>(`/api/rooms/${roomId}/state`).catch(() => s);
         setState(latest);
         setVersionId(latest.current?.id ?? null);
+        setTab("design"); // small screens: show the result (or the question about the photo), wherever the client was waiting
         return;
       }
       lastJob.current = s.active_job?.id ?? null;
