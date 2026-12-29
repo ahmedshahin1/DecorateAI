@@ -128,7 +128,7 @@
 48. **Hanging lamps are sized by their width** (2026-12-29): the catalog height often includes the neck or cord.
 49. **The check also looks at the parts of a product** (2026-12-29): a black table drawn with a white top passed, because its
     average colour was right. One connected part that differs on more than 10 % of the product now fails it (right products: at
-    most 3 % in about 200 checks; the white top: 21 %). Lamps and mirrors are left out: they shine and reflect.
+    most 3 % in about 200 checks; the white top: 21 %). Mirrors are left out: they reflect. Lamps: see 54.
 50. **A lamp's cord must reach a free ceiling** (2026-12-29): in room E the pendant was planned right under the ceiling fan and
     looked as if it hung from it. The planner now moves it beside the fan.
 51. **Arabic requests are read in any spelling** (2026-12-29): أ/إ/ا, ة/ه, ترابيزة/طرابيزة, prefixes and the forms for two.
@@ -136,3 +136,6 @@
     photo was in the pack, so a red one would have been drawn blue. Both are in now; a test guards it.
 53. **On phones the app leads to the next step** (2026-12-29): after the room photo it opens the Assistant, after the products
     it opens the design with the question about the picture. The menu has its own row, nothing is cut off.
+54. **Lamps: a part that turned much darker is wrong** (2026-12-29): a white floor lamp was drawn with a black foot and the check
+    only said "uncertain", which is not corrected. Switching a lamp on never makes a part much darker, so that is now a wrong
+    product (right lamps: at most 1 % of the area in about 80 checks; the black foot: 66 %; limit 10 %).

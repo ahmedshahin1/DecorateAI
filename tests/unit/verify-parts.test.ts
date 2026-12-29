@@ -22,6 +22,13 @@ describe("one wrong part of a product", () => {
   it("finds a white top on a black table, which the median colour does not show", () => {
     expect(share((x, y) => (y < 33 ? 245 : product(x, y)))).toBeGreaterThan(LIMITS.partShare);
   });
+  it("accepts a lamp that is switched on, and finds a white foot drawn black", () => {
+    const lamp = (x: number, y: number) => (y < 33 ? 190 : 215); // shade above, white foot below
+    const lampShare = (result: (x: number, y: number) => number) => wrongPart(draw(lamp), draw(result), () => true, rect, W, H, true);
+    expect(lampShare((x, y) => (y < 33 ? 255 : 200))).toBe(0);
+    expect(lampShare((x, y) => lamp(x, y) - 30)).toBe(0); // a darker room
+    expect(lampShare((x, y) => (y < 33 ? 230 : 25))).toBeGreaterThan(LIMITS.partShare);
+  });
   it("does not judge a product that is almost completely hidden", () => {
     expect(wrongPart(draw(product), draw(() => 245), (i) => i % W < 2 && i < W * 20, rect, W, H)).toBe(0);
   });

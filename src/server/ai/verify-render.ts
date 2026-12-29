@@ -132,8 +132,9 @@ const PART = 48; // samples along the longer side of the product
  * Largest single part of a product (share of its visible area) whose colour differs from the planned picture, after the
  * overall change of light is taken out. The median colour cannot see one wrong part: a black table with a white top.
  * Every sample may match any planned colour close by, so small shifts do not count; the mirrored product is as good.
+ * lamp: switching it on makes parts lighter or warmer, never much darker, so only darker parts count (a white foot drawn black).
  */
-export function wrongPart(guide: Buffer, result: Buffer, visible: (i: number) => boolean, r: Rect, W: number, H: number): number {
+export function wrongPart(guide: Buffer, result: Buffer, visible: (i: number) => boolean, r: Rect, W: number, H: number, lamp = false): number {
   const w = r.w >= r.h ? PART : Math.max(8, Math.round((PART * r.w) / r.h)), h = r.h >= r.w ? PART : Math.max(8, Math.round((PART * r.h) / r.w));
   const plan: (number[] | null)[] = [], got: number[][] = [];
   const at = (b: Buffer, i: number) => toLab(b[i * 3]!, b[i * 3 + 1]!, b[i * 3 + 2]!);
@@ -146,11 +147,12 @@ export function wrongPart(guide: Buffer, result: Buffer, visible: (i: number) =>
     const idx = plan.map((a, i) => (a && want[i] ? i : -1)).filter((i) => i >= 0);
     if (idx.length < 60) return 0; // too little of it is visible
     const light = [0, 1, 2].map((q) => idx.map((i) => got[i]![q]! - want[i]![q]!).sort((a, b) => a - b)[idx.length >> 1]!);
+    const dark = Math.min(15, Math.max(-15, light[0]!)); // a darker room, not a darker lamp
     const bad = new Set(idx.filter((i) => {
       const x = i % w, y = (i / w) | 0;
       for (let v = Math.max(0, y - 4); v <= Math.min(h - 1, y + 4); v++) for (let u = Math.max(0, x - 4); u <= Math.min(w - 1, x + 4); u++) {
         const a = want[v * w + u];
-        if (a && Math.hypot(...[0, 1, 2].map((q) => got[i]![q]! - a[q]! - light[q]!)) <= LIMITS.partColour) return false;
+        if (a && (lamp ? a[0]! + dark - got[i]![0]! : Math.hypot(...[0, 1, 2].map((q) => got[i]![q]! - a[q]! - light[q]!))) <= LIMITS.partColour) return false;
       }
       return true;
     }));
@@ -293,11 +295,11 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     return { size: d.size, drawn: { x: Math.round((x0 * W) / g.cols), y: Math.round((y0 * H) / g.rows), w: Math.round(((Math.max(...xs) + 1 - x0) * W) / g.cols), h: Math.round(((Math.max(...ys) + 1 - y0) * H) / g.rows) } };
   }));
 
-  // Lamps are left out (a lit shade is brighter than the rest), and mirrors (they show the room).
+  // Mirrors are left out: they show the room.
   const pixels = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().blur(1).raw().toBuffer();
   const [planPx, gotPx] = await Promise.all([pixels(o.guide), pixels(o.result)]);
   const masks = await Promise.all(o.instances.map(async (inst) => inst.layer ? sharp(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([inst.layer]).png().toBuffer()).extractChannel(3).raw().toBuffer() : null));
-  const parts = o.instances.map((inst, k) => masks[k] && !/lamp|light|chandelier|mirror/.test(inst.role) ? wrongPart(planPx, gotPx, (i) => masks[k]![i]! > 200 && !masks.some((m, j) => j > k && m && m[i]! > 60), inst.rect, W, H) : 0);
+  const parts = o.instances.map((inst, k) => masks[k] && inst.role !== "mirror" ? wrongPart(planPx, gotPx, (i) => masks[k]![i]! > 200 && !masks.some((m, j) => j > k && m && m[i]! > 60), inst.rect, W, H, /lamp|light|chandelier/.test(inst.role)) : 0);
 
   const checks: InstanceCheck[] = o.instances.map((inst, k) => {
     const cov = covs[k]!.map((v, i) => (owner[i] === k ? v : 0));
@@ -318,7 +320,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // the hue by 0–5°, terracotta drawn amber or pale yellow by 15–49° (24 benchmark pictures).
     if (HANGING.test(inst.role) && Math.hypot(a[1], a[2]) >= 15 && hueTurn(a, b) > LIMITS.lampHue) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
     if (colourShift > LIMITS.colourWrong) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
-    // Right products: at most 3 % of their area (about 200 checked), a black table drawn with a white top 21 %.
+    // Right products: at most 3 % of their area (about 200 checked), a black table drawn with a white top 21 %. Lamps: right ones
+    // at most 1 %, a white foot drawn black 66 %.
     if (parts[k]! > LIMITS.partShare) return { ...r, verdict: "wrong_product", note: "a part of it has a different colour than in the product photo" };
     const scale = r.size ?? [];
     // Pieces a few patches wide: one patch of error is a large share, so the limit is wider for them (not for lamps, see outlineScale).
