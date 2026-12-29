@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, lampHue: 10, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -46,12 +46,13 @@ export const HANGING = /pendant|chandelier|lighting/;
  * room once the overall light is matched. Its glow on the wall is faint and falls below the limit.
  * Against ten hand-measured lamps the error is ≤ 0.12, with one outlier that was still on the right side of the limit (docs/BENCHMARKS.md).
  */
-async function outlineScale(room: Buffer, guide: Buffer, result: Buffer, r: Rect, W: number, H: number): Promise<{ scale: number; drawn: Rect } | null> {
+export async function outlineScale(room: Buffer, guide: Buffer, result: Buffer, r: Rect, W: number, H: number, layer?: VerifyInstance["layer"]): Promise<{ scale: number; drawn: Rect } | null> {
   const c = Math.min(W, H, Math.round(Math.max(r.w, r.h) * 3)), S = 192, k = S / c, edge = 16;
   const at = (a: number, len: number, max: number) => Math.round(Math.min(Math.max(0, a + len / 2 - c / 2), max - c));
   const left = at(r.x, r.w, W), top = at(r.y, r.h, H);
   const px = async (b: Buffer) => { const full = await sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().png({ compressionLevel: 1 }).toBuffer(); return sharp(full).extract({ left, top, width: c, height: c }).resize(S, S, { fit: "fill", kernel: "cubic" }).raw().toBuffer(); };
   const [e, g, x] = await Promise.all([px(room), px(guide), px(result)]);
+  const widest = (rows: number[], n: number) => rows.sort((p, q) => q - p).slice(0, n).reduce((m, v) => m + v, 0) / n;
   const width = (a: Buffer): { w: number; box: Rect } => {
     const gain = [0, 1, 2].map((ch) => {
       const l: number[] = [];
@@ -59,28 +60,44 @@ async function outlineScale(room: Buffer, guide: Buffer, result: Buffer, r: Rect
       return l.sort((p, q) => p - q)[l.length >> 1]!;
     });
     const diff = new Uint8Array(S * S);
+    // The AI redraws window frames and mouldings up to a pixel off; such an edge is still the room, so every pixel may match
+    // the room anywhere within that distance (a frame behind the lamp was once measured as part of it: 2.0× instead of 1.2×).
+    const near = Math.max(1, Math.round(1.2 * k)), roomLab: number[][] = [];
+    for (let i = 0; i < S * S; i++) roomLab.push(toLab(...([0, 1, 2].map((ch) => Math.min(255, Math.max(0, (e[i * 3 + ch]! + 8) * gain[ch]! - 8))) as [number, number, number])));
     for (let i = 0; i < S * S; i++) {
-      const m = (ch: number) => Math.min(255, Math.max(0, (e[i * 3 + ch]! + 8) * gain[ch]! - 8));
-      const p = toLab(a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!), q = toLab(m(0), m(1), m(2));
-      if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > LIMITS.outline) diff[i] = 1;
+      const p = toLab(a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!), cx = i % S, cy = (i / S) | 0;
+      let same = false;
+      for (let v = Math.max(0, cy - near); v <= Math.min(S - 1, cy + near) && !same; v++) for (let u = Math.max(0, cx - near); u <= Math.min(S - 1, cx + near) && !same; u++) {
+        const q = roomLab[v * S + u]!;
+        same = Math.hypot(p[0] - q[0]!, p[1] - q[1]!, p[2] - q[2]!) <= LIMITS.outline;
+      }
+      if (!same) diff[i] = 1;
     }
     // Only what is connected to the middle of the planned lamp.
-    const seen = new Uint8Array(S * S), q: number[] = [], rows = new Array<number>(S).fill(0);
+    const seen = new Uint8Array(S * S), q: number[] = [];
     const sx = (r.x - left) * k, sy = (r.y - top) * k, sw = r.w * k, sh = r.h * k;
     for (let y = Math.round(sy + sh * 0.3); y < sy + sh * 0.8; y++) for (let xx = Math.round(sx + sw * 0.35); xx < sx + sw * 0.65; xx++) { const i = y * S + xx; if (y >= 0 && y < S && diff[i] && !seen[i]) { seen[i] = 1; q.push(i); } }
     while (q.length) {
       const i = q.pop()!, xx = i % S, y = (i / S) | 0;
-      rows[y]!++;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const nx = xx + dx, ny = y + dy, j = ny * S + nx; if (nx >= 0 && ny >= 0 && nx < S && ny < S && diff[j] && !seen[j]) { seen[j] = 1; q.push(j); } }
     }
     const n = Math.max(3, Math.round(sh * 0.15));
     let x0 = S, x1 = 0, y0 = S, y1 = 0;
+    // Each row from edge to edge: parts of the lamp that have the colour of what is behind it do not make it narrower.
+    const rows = Array.from({ length: S }, (_, y) => { const l = seen.subarray(y * S, y * S + S), a = l.indexOf(1); return a < 0 ? 0 : l.lastIndexOf(1) - a + 1; });
     for (let i = 0; i < S * S; i++) if (seen[i]) { const xx = i % S, y = (i / S) | 0; x0 = Math.min(x0, xx); x1 = Math.max(x1, xx + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
     const box = { x: Math.round(left + x0 / k), y: Math.round(top + y0 / k), w: Math.round((x1 - x0) / k), h: Math.round((y1 - y0) / k) };
-    return { w: rows.sort((p, q2) => q2 - p).slice(0, n).reduce((m, v) => m + v, 0) / n, box };
+    return { w: widest(rows, n), box };
   };
-  const planned = width(g), drawn = width(x);
-  return planned.w < r.w * k * 0.5 || !drawn.w ? null : { scale: Math.round((drawn.w / planned.w) * 100) / 100, drawn: drawn.box }; // the lamp hardly differs from the wall: cannot be measured
+  const planned = width(g), drawn = width(x), hidden = planned.w < r.w * k * 0.5; // the lamp hardly differs from what is behind it
+  if (!drawn.w || (hidden && (!layer || drawn.w < r.w * k * 0.5))) return null; // cannot be measured
+  // The planned width is known from the product's own pixels; measured in the picture it is too small in front of a similar colour.
+  if (layer) {
+    const { data, info } = await sharp(layer.input).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+    const rows = Array.from({ length: info.height }, (_, y) => { let m = 0; for (let q = 0; q < info.width; q++) if (data[y * info.width + q]! > 127) m++; return m * k; });
+    planned.w = Math.max(planned.w, widest(rows, Math.max(3, Math.round(r.h * 0.15))));
+  }
+  return { scale: Math.round((drawn.w / planned.w) * 100) / 100, drawn: drawn.box };
 }
 
 /** Share of each patch covered by the product's own pixels (0–1). */
@@ -108,6 +125,50 @@ function patchColour(rgb: Buffer, cov: Float32Array, min: number): [number, numb
   for (let i = 0; i < cov.length; i++) if (cov[i]! >= min) toLab(rgb[i * 3]!, rgb[i * 3 + 1]!, rgb[i * 3 + 2]!).forEach((v, k) => l[k]!.push(v));
   if (!l[0]!.length) return null;
   return l.map((a) => a.sort((p, q) => p - q)[a.length >> 1]!) as [number, number, number];
+}
+
+const PART = 48; // samples along the longer side of the product
+/**
+ * Largest single part of a product (share of its visible area) whose colour differs from the planned picture, after the
+ * overall change of light is taken out. The median colour cannot see one wrong part: a black table with a white top.
+ * Every sample may match any planned colour close by, so small shifts do not count; the mirrored product is as good.
+ */
+export function wrongPart(guide: Buffer, result: Buffer, visible: (i: number) => boolean, r: Rect, W: number, H: number): number {
+  const w = r.w >= r.h ? PART : Math.max(8, Math.round((PART * r.w) / r.h)), h = r.h >= r.w ? PART : Math.max(8, Math.round((PART * r.h) / r.w));
+  const plan: (number[] | null)[] = [], got: number[][] = [];
+  const at = (b: Buffer, i: number) => toLab(b[i * 3]!, b[i * 3 + 1]!, b[i * 3 + 2]!);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const px = Math.round(r.x + ((x + 0.5) * r.w) / w), py = Math.round(r.y + ((y + 0.5) * r.h) / h), inside = px >= 0 && py >= 0 && px < W && py < H, i = py * W + px;
+    plan.push(inside && visible(i) ? at(guide, i) : null);
+    got.push(inside ? at(result, i) : [0, 0, 0]);
+  }
+  const share = (want: (number[] | null)[]) => {
+    const idx = plan.map((a, i) => (a && want[i] ? i : -1)).filter((i) => i >= 0);
+    if (idx.length < 60) return 0; // too little of it is visible
+    const light = [0, 1, 2].map((q) => idx.map((i) => got[i]![q]! - want[i]![q]!).sort((a, b) => a - b)[idx.length >> 1]!);
+    const bad = new Set(idx.filter((i) => {
+      const x = i % w, y = (i / w) | 0;
+      for (let v = Math.max(0, y - 4); v <= Math.min(h - 1, y + 4); v++) for (let u = Math.max(0, x - 4); u <= Math.min(w - 1, x + 4); u++) {
+        const a = want[v * w + u];
+        if (a && Math.hypot(...[0, 1, 2].map((q) => got[i]![q]! - a[q]! - light[q]!)) <= LIMITS.partColour) return false;
+      }
+      return true;
+    }));
+    let top = 0;
+    for (const s of bad) {
+      const queue = [s];
+      let size = 0;
+      bad.delete(s);
+      while (queue.length) {
+        const i = queue.pop()!, x = i % w;
+        size++;
+        for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (bad.delete(j)) queue.push(j);
+      }
+      top = Math.max(top, size);
+    }
+    return top / idx.length;
+  };
+  return Math.min(share(plan), share(plan.map((_, i) => plan[((i / w) | 0) * w + (w - 1 - (i % w))]!)));
 }
 
 type Look = { dL: number; dAb: number; edge: number };
@@ -226,11 +287,17 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     const d = drawnSize({ fx, fg, fr, cov: covs[k]!, mine: (i) => owner[i] === k, taken: (i) => owner[i]! >= 0 && owner[i] !== k });
     d?.got.forEach((i) => { grown[i] = 1; });
     // Hanging lamps are only a few patches wide, too few to measure; they stand free in the air, so their outline can be used.
-    if (HANGING.test(inst.role)) { const x = await outlineScale(o.room, o.guide, o.result, inst.rect, W, H); return x && { size: [x.scale, 1], drawn: x.drawn }; }
+    if (HANGING.test(inst.role)) { const x = await outlineScale(o.room, o.guide, o.result, inst.rect, W, H, inst.layer); return x && { size: [x.scale, 1], drawn: x.drawn }; }
     if (!d) return null;
     const xs = d.got.map((i) => i % g.cols), ys = d.got.map((i) => (i / g.cols) | 0), x0 = Math.min(...xs), y0 = Math.min(...ys);
     return { size: d.size, drawn: { x: Math.round((x0 * W) / g.cols), y: Math.round((y0 * H) / g.rows), w: Math.round(((Math.max(...xs) + 1 - x0) * W) / g.cols), h: Math.round(((Math.max(...ys) + 1 - y0) * H) / g.rows) } };
   }));
+
+  // Lamps are left out (a lit shade is brighter than the rest), and mirrors (they show the room).
+  const pixels = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().blur(1).raw().toBuffer();
+  const [planPx, gotPx] = await Promise.all([pixels(o.guide), pixels(o.result)]);
+  const masks = await Promise.all(o.instances.map(async (inst) => inst.layer ? sharp(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([inst.layer]).png().toBuffer()).extractChannel(3).raw().toBuffer() : null));
+  const parts = o.instances.map((inst, k) => masks[k] && !/lamp|light|chandelier|mirror/.test(inst.role) ? wrongPart(planPx, gotPx, (i) => masks[k]![i]! > 200 && !masks.some((m, j) => j > k && m && m[i]! > 60), inst.rect, W, H) : 0);
 
   const checks: InstanceCheck[] = o.instances.map((inst, k) => {
     const cov = covs[k]!.map((v, i) => (owner[i] === k ? v : 0));
@@ -251,6 +318,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     // the hue by 0–5°, terracotta drawn amber or pale yellow by 15–49° (24 benchmark pictures).
     if (HANGING.test(inst.role) && Math.hypot(a[1], a[2]) >= 15 && hueTurn(a, b) > LIMITS.lampHue) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
     if (colourShift > LIMITS.colourWrong) return { ...r, verdict: "wrong_product", note: "its colour is different from the product photo" };
+    // Right products: at most 3 % of their area (about 200 checked), a black table drawn with a white top 21 %.
+    if (parts[k]! > LIMITS.partShare) return { ...r, verdict: "wrong_product", note: "a part of it has a different colour than in the product photo" };
     const scale = r.size ?? [];
     // Pieces a few patches wide: one patch of error is a large share, so the limit is wider for them (not for lamps, see outlineScale).
     const wide = Math.max(2, Math.round((inst.rect.w / W) * g.cols));

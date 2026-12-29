@@ -1,0 +1,44 @@
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import { LIMITS, outlineScale, wrongPart } from "@/server/ai/verify-render";
+
+// A 100×100 picture of a product: a top (upper third), a dark body, and a lighter strip on its left side.
+const W = 100, H = 100, rect = { x: 0, y: 0, w: W, h: H };
+const draw = (colour: (x: number, y: number) => number) => {
+  const b = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b.fill(colour(x, y), (y * W + x) * 3, (y * W + x) * 3 + 3);
+  return b;
+};
+const product = (x: number, y: number) => (x < 20 ? 170 : y < 33 ? 45 : 30);
+const share = (result: (x: number, y: number) => number) => wrongPart(draw(product), draw(result), () => true, rect, W, H);
+
+describe("one wrong part of a product", () => {
+  it("accepts the same product, a brighter photo, a small shift and the mirrored product", () => {
+    expect(share(product)).toBe(0);
+    expect(share((x, y) => product(x, y) + 25)).toBeLessThan(0.03);
+    expect(share((x, y) => product(Math.max(0, x - 4), y))).toBeLessThan(0.03);
+    expect(share((x, y) => product(W - 1 - x, y))).toBeLessThan(0.03);
+  });
+  it("finds a white top on a black table, which the median colour does not show", () => {
+    expect(share((x, y) => (y < 33 ? 245 : product(x, y)))).toBeGreaterThan(LIMITS.partShare);
+  });
+  it("does not judge a product that is almost completely hidden", () => {
+    expect(wrongPart(draw(product), draw(() => 245), (i) => i % W < 2 && i < W * 20, rect, W, H)).toBe(0);
+  });
+});
+
+describe("width of a hanging lamp in front of a window frame", () => {
+  const box = (x: number, y: number, w: number, h: number, fill: string) => ({ input: { create: { width: w, height: h, channels: 4 as const, background: fill } }, left: x, top: y });
+  const room = (shift: number, ...over: ReturnType<typeof box>[]) => sharp({ create: { width: 600, height: 400, channels: 3, background: "#e6e4e0" } })
+    .composite([box(300 + shift, 60, 200, 14, "#7b745c"), box(300 + shift, 60, 14, 300, "#7b745c"), box(314 + shift, 74, 186, 286, "#cfe2f7"), ...over]).png().toBuffer();
+  const rect = { x: 280, y: 100, w: 40, h: 40 };
+  const measure = async (w: number, shift: number) => outlineScale(await room(0), await room(0, box(280, 100, 40, 40, "#4a3420")), await room(shift, box(300 - w / 2, 100, w, w, "#4a3420")), rect, 600, 400,
+    { input: await sharp({ create: { width: 40, height: 40, channels: 4, background: "#4a3420" } }).png().toBuffer(), left: 280, top: 100 });
+  it("does not count a frame that moved by a pixel as part of the lamp", async () => {
+    expect((await measure(40, 1))!.scale).toBeCloseTo(1, 0.8);
+    expect((await measure(48, 1))!.scale).toBeLessThan(LIMITS.tooBig);
+  });
+  it("still finds a lamp that is drawn far too large", async () => {
+    expect((await measure(70, 1))!.scale).toBeGreaterThan(LIMITS.tooBig);
+  });
+});
