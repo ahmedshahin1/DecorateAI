@@ -17,8 +17,12 @@ const IDLE_MS = 90_000;
 
 export const modelsDir = () => resolve(process.env.LOCAL_AI_MODELS_DIR || join(process.env.LOCAL_AI_DATA_DIR || ".data", "models"));
 
+/** Small models shipped with the app (vision/README.md): depth for the room, dense features for checking pictures. */
+export const visionDir = () => resolve(process.env.VISION_DIR || join(process.cwd(), "vision"));
+
 export async function tf(): Promise<any> {
   const t = await import("@huggingface/transformers");
+  t.env.localModelPath = visionDir();
   t.env.cacheDir = join(modelsDir(), "transformers");
   // Models are installed only by the optional 3-D engine setup (verified downloads, the owner's choice); they are never
   // downloaded behind the user's back. Without them the room analysis uses its built-in heuristics.

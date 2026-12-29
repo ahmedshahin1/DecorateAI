@@ -123,6 +123,13 @@ async function fetchPhoto(url: string): Promise<Buffer | null> {
   return null;
 }
 
+/** A product's own catalog photo, for products whose photos are all staged scenes. */
+export async function fetchReferencePhoto(url: string): Promise<Buffer> {
+  const b = await fetchPhoto(url);
+  if (!b) throw new Error("a product photo could not be downloaded");
+  return b;
+}
+
 const cacheKey = (url: string, variant: string) => createHash("sha1").update(`${url}|${variant}|v${REF_VERSION}`).digest("hex");
 
 /**

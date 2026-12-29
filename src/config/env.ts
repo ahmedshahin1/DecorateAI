@@ -40,6 +40,8 @@ const schema = z.object({
   FREE_PLAN_MONTHLY_CREDITS: z.coerce.number().int().min(0).default(30),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   AI_TIMEOUT_MS: z.coerce.number().int().default(300000),
+  /** AI pictures per render at most: the first one plus corrections (each uses the free daily quota). */
+  AI_MAX_GENERATIONS: z.coerce.number().int().min(1).max(4).default(2),
   /** Comma-separated emails that become platform admins when they sign up. */
   ADMIN_EMAILS: z.string().optional().default(""),
 });

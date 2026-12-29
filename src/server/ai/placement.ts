@@ -156,7 +156,9 @@ export function wallBusyShare(g: RoomGeometry, r: { x: number; y: number; w: num
   return hit / (r.w * r.h);
 }
 
-export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[] } = {}): PlacementPlan {
+export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { reserved?: Footprint[]; variant?: number } = {}): PlacementPlan {
+  // "Try another look": odd variants mirror the arrangement (all products and sizes stay the same).
+  const start: 1 | -1 = (opts.variant ?? 0) % 2 ? 1 : -1;
   const warnings: string[] = [];
   const placed: Placed[] = [];
   const span = g.wallZ - g.nearZ;
@@ -241,7 +243,7 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
     let fit: ItemPlan["fit"] = "height";
     let conflict: string | null = null;
     for (let i = 0; i < n; i++) {
-      const cands = candidatesFor(input.role, i, { g, anchor, aW, aD, w, d, h, placed, input, isAnchor: input.key === anchorItem?.key });
+      const cands = candidatesFor(input.role, i, { g, anchor, aW, aD, w, d, h, placed, input, isAnchor: input.key === anchorItem?.key, start });
       let best: Instance | null = null;
       for (const c of cands) {
         const inst = buildInstance(g, input, c, i);
@@ -266,10 +268,11 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
           // Hidden behind a nearer piece already placed (e.g. a floor lamp behind a side table): readable
           // groups need every product visible, so heavy occlusion costs like a collision.
           const hidden = placed.filter((p) => p.inst.mount === "floor" && p.inst.Z < inst.Z).reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect)), 0) / Math.max(1, inst.rect.w * inst.rect.h);
-          if (hidden > 0.35) pen += 60 * hidden;
+          // A seat behind its own low table is normally partly hidden by it; any other product should be readable.
+          if (hidden > (input.role === "seating" ? 0.35 : 0.08)) pen += 20 + 60 * hidden;
           // …and the reverse: this piece standing in front of one placed earlier (every selected product must stay visible).
           const covers = placed.filter((p) => p.inst.mount === "floor" && p.inst.Z > inst.Z).reduce((m, p) => Math.max(m, rectOverlap(inst.rect, p.inst.rect) / Math.max(1, p.inst.rect.w * p.inst.rect.h)), 0);
-          if (covers > 0.25) pen += 80 * covers;
+          if (covers > 0.08) pen += 20 + 80 * covers;
           if (doorZones.some((z) => overlaps(inst.footprint!, z))) pen += 40;
           if (!onFloor(inst.X, inst.footprint.z0) || !onFloor(inst.footprint.x0, inst.footprint.z0) || !onFloor(inst.footprint.x1, inst.footprint.z0)) pen += 50;
           if (inst.footprint.z1 > g.wallZ + 2) pen += 50;
@@ -309,12 +312,17 @@ export function planPlacement(g: RoomGeometry, inputs: PlanInput[], opts: { rese
 type Cand = { mount: Instance["mount"]; X: number; Z: number; elev: number; zone: string; pref: number; orient?: Instance["orientation"]; supportKey?: string; supportRect?: Rect };
 
 /** Role-specific candidate positions in preference order (pref = small penalty for less ideal spots). */
-function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { X: number; Z: number }; aW: number; aD: number; w: number; d: number; h: number; placed: Placed[]; input: PlanInput; isAnchor: boolean }): Cand[] {
+function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { X: number; Z: number }; aW: number; aD: number; w: number; d: number; h: number; placed: Placed[]; input: PlanInput; isAnchor: boolean; start: 1 | -1 }): Cand[] {
   const { g, anchor, aW, aD, w, d } = c;
   const out: Cand[] = [];
   const ext = (Z: number) => floorExtentAt(g, Z) ?? { Xl: -g.backWallWidthCm / 2, Xr: g.backWallWidthCm / 2 };
   const backZ = g.wallZ - d / 2 - 12;
-  const side = i % 2 === 0 ? -1 : 1;
+  // Balance: the first unit of a piece goes to the visually lighter side of the group (footprint width × height of
+  // what already stands there), the next unit mirrors it. Otherwise every product ends up on the left.
+  const weight = c.placed.filter((p) => p.key !== c.input.key && p.inst.mount === "floor" && Math.abs(p.inst.X - anchor.X) > 15).reduce((s, p) => s + Math.sign(p.inst.X - anchor.X) * p.w * Math.max(30, p.h), 0);
+  const first = weight < 0 ? 1 : weight > 0 ? -1 : c.start;
+  const own = c.placed.filter((p) => p.key === c.input.key);
+  const side = i === 0 ? first : i % 2 === 1 ? -Math.sign((own[own.length - 1]?.inst.X ?? 0) - anchor.X) || -first : first;
   const orient: Instance["orientation"] = side > 0 ? "mirrored" : "front";
   const floor = (X: number, Z: number, zone: string, pref: number, o: Instance["orientation"] = "front") => out.push({ mount: "floor", X, Z, elev: 0, zone, pref, orient: o });
   const nudges = (X: number, Z: number, zone: string, base: number, o: Instance["orientation"]) => {
@@ -366,8 +374,8 @@ function candidatesFor(role: string, i: number, c: { g: RoomGeometry; anchor: { 
     }
     case "floor_lamp": {
       const pair = Math.floor(i / 2);
-      for (const s of [...sides].sort((a, b) => side * (a.inst.X - b.inst.X)).slice(0, 1)) nudges(s.inst.X + side * (s.w / 2 + 20 + w / 2), s.inst.Z + 10, "beside side table", 0, orient);
-      if (aW) nudges(anchor.X + side * (aW / 2 + 70 + w / 2 + pair * 60), anchor.Z + 20, "framing table", 4, orient);
+      if (aW) nudges(anchor.X + side * (aW / 2 + 45 + w / 2 + pair * 60), anchor.Z + 30, "framing table", 0, orient);
+      for (const s of [...sides].sort((a, b) => side * (a.inst.X - b.inst.X)).slice(0, 1)) nudges(s.inst.X + side * (s.w / 2 + 20 + w / 2), s.inst.Z + 10, "beside side table", 5, orient);
       const e = ext(backZ);
       nudges(side < 0 ? e.Xl + w / 2 + 30 : e.Xr - w / 2 - 30, backZ, "corner", 8, orient);
       break;

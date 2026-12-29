@@ -113,6 +113,7 @@ export async function startRuntime(opts: RuntimeOptions): Promise<RuntimeHandle>
     })(),
     ...(existsSync(join(opts.appDir, "render3d", "renderer.js")) ? { RENDER3D_DIR: join(opts.appDir, "render3d") } : {}),
     CATALOG_REFS_DIR: join(opts.appDir, "catalog-data", "shaheen-farouk-designs", "refs"),
+    VISION_DIR: join(opts.appDir, "vision"),
     NODE_ENV: "production",
   };
   Object.assign(process.env, env);

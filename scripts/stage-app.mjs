@@ -61,6 +61,7 @@ copy("dist/web-entry.cjs", "runtime/web-entry.cjs");
 copy("supabase/migrations", "supabase/migrations");
 copy("supabase/seed.sql", "supabase/seed.sql");
 copy("catalog-data", "catalog-data");
+copy("vision", "vision");
 // Local AI engine: sources, vendored TripoSR, hash-locked package lists, the one bundled wheel, the model manifest.
 for (const f of ["server.py", "reconstruct3d.py", "mesh_strategies.py", "requirements.txt", "download_models.py", "models-manifest.json", "locks", "wheels"]) copy(`local-ai/${f}`, `local-ai/${f}`);
 cpSync(join(root, "local-ai", "triposr"), join(stage, "local-ai", "triposr"), { recursive: true, filter: (src) => !/__pycache__|\.pyc$/.test(src) });

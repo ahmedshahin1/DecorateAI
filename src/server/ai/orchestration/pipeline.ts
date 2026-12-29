@@ -32,9 +32,9 @@ import { addMessage } from "@/server/services/conversations";
 import { createVersion, getItems, getVersion, selectionToItem, type ItemRow } from "@/server/services/designs";
 import { reportProgress, type JobRow } from "@/server/jobs/queue";
 import { describeServices, getImageProvider, getPhotoEditProvider, getReferenceRenderProvider, getTextProvider, onlineAIAllowed, syncOnlineConsent } from "../registry";
-import { promptLayout, referenceRender, RoomNotPreservedError, type RefProduct } from "../reference-render";
-import { KLEIN_MAX_REFS } from "../providers/free-image";
-import { getProductRef, refOnWhite, type ProductRef } from "../product-refs";
+import { guidedRender, type GuidedProduct, type GuidedResult } from "../guided-render";
+import type { VerifyInstance } from "../verify-render";
+import { fetchReferencePhoto, getProductRef, refOnWhite, type ProductRef } from "../product-refs";
 import { DEFAULT_ROLES, rulesBrief } from "../rules";
 import { DesignBriefSchema, RoomAnalysisSchema, type DesignBrief, type RoomAnalysis } from "../schemas";
 import { enforceBudget, planDeterministic, planWithLLM, type PlanResult } from "./planner";
@@ -286,9 +286,9 @@ export type RenderStyle = "products";
 export type RenderErrorKind =
   | "engine_not_running" | "engine_outdated" | "renderer_unavailable" | "disabled" | "no_room_photo" | "no_products"
   | "no_product_photos" | "no_valid_meshes" | "render_failed" | "empty_scene" | "persist_failed"
-  | "online_ai_off" | "ai_service_unavailable";
+  | "online_ai_off" | "ai_service_unavailable" | "not_verified";
 /** One selected product's fate in a render: shown in the picture, approximate, or left out with the exact reason. */
-export type ProductOutcome = { item_id: string; product_id: string | null; name: string; quantity: number; placed: number; status: "rendered" | "approximate" | "excluded"; stage: string; reason?: string };
+export type ProductOutcome = { item_id: string; product_id: string | null; name: string; quantity: number; placed: number; status: "rendered" | "approximate" | "excluded" | "missing" | "wrong" | "unchecked"; stage: string; reason?: string };
 export class RenderFailure extends Error {
   constructor(readonly kind: RenderErrorKind, message: string, readonly stage: string, readonly action: string, readonly products?: ProductOutcome[]) {
     super(message);
@@ -964,7 +964,8 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     await reportProgress(job.id, 84, "Placing every product at its real size");
     const room = await sharp(await getFile(image.storage_path)).rotate().jpeg().toBuffer();
     const geometry = await analyzeRoomGeometry(room, size, { detectObjects: false });
-    const plan = planPlacement(geometry, inputs);
+    const variant = Math.floor(Math.random() * 2); // "Try another look": the arrangement may be mirrored
+    const plan = planPlacement(geometry, inputs, { variant });
     for (const pi of plan.items) {
       const it = items.find((x) => x.id === pi.key)!;
       const o = outcomes.find((x) => x.item_id === pi.key);
@@ -998,38 +999,39 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
       `Keep everything else in the image exactly the same: the same empty floor, walls, windows, doors, ceiling and camera framing. ` +
       `Do not add any furniture, sofa, table, chair, rug, plant, cushion, artwork or decoration, and do not remove anything.`;
     let finalImage = guide.image;
-    // 4a. Founder-approved default (PoC D1): the room photo + the authentic product photos → multi-reference model,
-    //     which renders every product as a real object in the room (volume, perspective, light, shadows).
-    let reference: { status: "applied" | "failed" | "off"; reason: string; provider?: string; model?: string; ms?: number; passes?: { keys: string[]; ms: number; room_change: number; prompt: string }[] } =
-      { status: "off", reason: "online AI is off" };
+    // 4a. The plan is drawn into the room photo (guide) and the image model turns the drawn products into real objects
+    //     (guided-render.ts). The result is checked against the plan and corrected at most AI_MAX_GENERATIONS − 1 times.
+    let reference: { status: "applied" | "off"; reason: string; provider?: string; model?: string; ms?: number; generations?: number; attempts?: GuidedResult["attempts"] } = { status: "off", reason: "online AI is off" };
+    let verification: GuidedResult["verification"] = null;
     if (refEditor && placedItems.length) {
-      await reportProgress(job.id, 86, "Rendering a realistic photo with your real products (online AI)");
       const t0 = Date.now();
+      const layerOf = new Map(guide.instances.map((i) => [`${i.key}#${i.index}`, i.layer]));
+      const vi: (VerifyInstance & { z: number })[] = placedItems.flatMap((p) => p.instances.map((inst) => ({
+        key: p.key, index: inst.index, name: p.name, role: p.role, rect: inst.rect, layer: layerOf.get(`${p.key}#${inst.index}`) ?? null, z: inst.mount === "wall" ? 1e6 : inst.Z })));
+      vi.sort((x, y) => y.z - x.z);
+      const products: GuidedProduct[] = await Promise.all([...placedItems].sort((x, y) => photoPriority(x.role) - photoPriority(y.role)).map(async (p) => {
+        const ref = refs.get(p.key);
+        const d = inputs.find((x) => x.key === p.key)!.dims;
+        const reference = ref ? await refOnWhite(ref) : await sharp(await fetchReferencePhoto(photoUrls.get(p.key)!)).rotate().resize(512, 512, { fit: "inside" }).flatten({ background: "#fff" }).jpeg({ quality: 92 }).toBuffer();
+        return { key: p.key, name: p.name, role: p.role, quantity: p.quantityPlaced, reference, drawn: cutouts.has(p.key), size: [d.widthCm && `${Math.round(d.widthCm)} cm wide`, d.heightCm && `${Math.round(d.heightCm)} cm tall`].filter(Boolean).join(", ") };
+      }));
+      let r: GuidedResult;
+      let pct = 86;
       try {
-        const inPhoto = [...placedItems].sort((a, b) => photoPriority(a.role) - photoPriority(b.role)).slice(0, KLEIN_MAX_REFS);
-        for (const p of placedItems.filter((x) => !inPhoto.includes(x))) {
-          const o = outcomes.find((x) => x.item_id === p.key);
-          if (o) Object.assign(o, { status: "excluded", stage: "AI photo", placed: 0, reason: `not in this photo — the free AI photo shows up to ${KLEIN_MAX_REFS} products; it stays in your list` });
-        }
-        const layout = promptLayout(inPhoto.map((p) => ({ key: p.key, role: p.role, mount: p.instances[0]!.mount })), Math.floor(Math.random() * 8)); // a new arrangement on every render ("Try another look")
-        const rp: RefProduct[] = inPhoto.map((p) => {
-          const a = attrs.find((x) => x.id === p.productId);
-          return { key: p.key, name: p.name, role: p.role, quantity: p.quantityPlaced, dims: inputs.find((x) => x.key === p.key)!.dims,
-            look: [...(a?.colors ?? []), ...(a?.materials ?? [])].slice(0, 3).join(", "),
-            where: layout.get(p.key)!, photoUrl: photoUrls.get(p.key)! };
-        });
-        const r = await referenceRender(refEditor, room, rp, { roomType, width: size.width, height: size.height, seed: Math.floor(Math.random() * 1_000_000), maxRefs: KLEIN_MAX_REFS });
-        finalImage = r.image;
-        reference = { status: "applied", reason: "rendered from the room photo and the authentic product photos", provider: r.provider, model: r.model, ms: Date.now() - t0, passes: r.passes };
+        r = await guidedRender(refEditor, { room, guide: guide.image, instances: vi, products, width: size.width, height: size.height, seed: Math.floor(Math.random() * 1_000_000), maxGenerations: env().AI_MAX_GENERATIONS, onProgress: (m) => reportProgress(job.id, (pct = Math.min(97, pct + 2)), m) });
       } catch (e) {
         const msg = (e as Error).message;
-        reference = { status: "failed", ms: Date.now() - t0,
-          reason: e instanceof RoomNotPreservedError ? "the AI changed your room, so its picture was not used" : /quota|limit|429|402/i.test(msg) ? "the free AI photo service has reached today's usage limit" : "the AI photo service did not answer" };
         if (diag.renderer) diag.renderer.reason = msg.slice(0, 300);
+        const limit = /quota|limit|429|402/i.test(msg);
+        throw new RenderFailure("ai_service_unavailable", `the AI photo could not be made: ${limit ? "the free AI photo service has reached today's usage limit" : "the AI photo service did not answer"}`, "AI photo",
+          limit ? "Try again later (the free quota refills within a day)." : "Press “Try again”.", outcomes);
       }
-      if (reference.status === "failed")
-        throw new RenderFailure("ai_service_unavailable", `the AI photo could not be made: ${reference.reason}`, "AI photo",
-          /limit/.test(reference.reason) ? "Try again later (the free quota refills within a day), or add a free Hugging Face token in Settings for more photos." : "Press “Try again”.", outcomes);
+      finalImage = r.image;
+      verification = r.verification;
+      reference = { status: "applied", reason: "rendered from the layout plan and the authentic product photos", provider: r.provider, model: r.model, ms: Date.now() - t0, generations: r.generations, attempts: r.attempts };
+      applyVerification(outcomes, verification);
+      const problem = verification && unacceptable(verification);
+      if (problem) throw new RenderFailure("not_verified", problem, "checking the picture", "Press “Try again” for a new picture, or choose fewer products.", outcomes);
     }
     let light: { status: "applied" | "rejected" | "unavailable" | "off"; reason: string; provider?: string; model?: string; drift?: number; room_change?: number; ms?: number } =
       { status: "off", reason: "online AI is off — the picture uses local shading only" };
@@ -1057,22 +1059,22 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     }
     const guidePath = await putFile("renders", guide.image, "jpg").catch(() => null);
     const warnings: string[] = [];
-    if (reference.status === "failed") warnings.push(`AI photo: ${reference.reason}. Showing the exact placement preview instead (flat product photos, not the realistic render).`);
-    else if (reference.status !== "applied" && light.status !== "applied") warnings.push(`AI photo: ${light.reason}. The products and your room are shown exactly; shadows are approximate.`);
+    if (reference.status !== "applied" && light.status !== "applied") warnings.push(`AI photo: ${light.reason}. The products and your room are shown exactly; shadows are approximate.`);
     for (const o of outcomes) {
       if (o.status === "excluded") warnings.push(`${o.name} — not placed in the picture: ${o.reason}.`);
       else if (o.status === "approximate") warnings.push(`${o.name}: ${o.reason}.`);
+      else if (o.status === "missing" || o.status === "wrong") warnings.push(`AI photo: ${o.name} — ${o.reason}.`);
     }
     const meta = {
       ...(reference.status === "applied"
         ? { provider: reference.provider, model: reference.model, fidelity: "reference_edit", exact_products: false }
         : { provider: light.status === "applied" ? light.provider : "local", model: light.status === "applied" ? light.model : "exact placement", fidelity: "exact_composite", exact_products: true }),
-      render_quality: "ai_photo", reference_render: reference, light_pass: light,
-      products_placed: guide.drawn, ms: Date.now() - started, guide_path: guidePath,
+      render_quality: "ai_photo", reference_render: reference, light_pass: light, verification,
+      products_placed: verification ? verification.correct : guide.drawn, products_missing: outcomes.filter((o) => o.status === "missing" || o.status === "excluded").map((o) => o.name), ms: Date.now() - started, guide_path: guidePath,
       product_refs: [...refs.entries()].map(([k, r]) => ({ item_id: k, method: r.method, source: r.sourceUrl, note: r.note })),
       geometry: { method: geometry.method, confidence: geometry.confidence, floor_y: geometry.floorY },
       placement: plan.items.map((p) => ({ name: p.name, role: p.role, rects: p.instances.map((i) => ({ ...i.rect, mount: i.mount, penalty: Math.round(i.penalty ?? 0) })) })),
-      partial: outcomes.some((o) => o.status === "excluded" || o.placed < o.quantity),
+      partial: outcomes.some((o) => ["excluded", "missing", "wrong"].includes(o.status) || o.placed < o.quantity),
       render_products: outcomes,
       render_diagnostics: publicDiag(Object.assign(diag, { stage: "done", rejected: outcomes.filter((o) => o.status === "excluded").length })),
     };
@@ -1081,11 +1083,41 @@ async function renderAiPhoto(job: JobRow, versionId: string): Promise<Record<str
     await q("update design_versions set image_status='current', image_path=$2, image_meta=$3, warnings=$4::jsonb where id=$1", [versionId, path, JSON.stringify(meta), JSON.stringify([...kept, ...warnings])]);
     return meta;
   } catch (e) {
+    // "Try another look" on a version that already has a good picture: a failed attempt never replaces it.
+    const old = version.image_meta as { render_quality?: string; reference_render?: { status?: string } } | null;
+    if (version.image_status === "current" && version.image_path && old?.render_quality === "ai_photo" && old.reference_render?.status === "applied") {
+      const reason = e instanceof RenderFailure ? e.message : `unexpected error: ${((e as Error)?.message ?? String(e)).slice(0, 200)}`;
+      await q(`update design_versions set image_status='current', image_path=$2, image_meta = ${META_OBJ} || $3::jsonb where id=$1`, [versionId, version.image_path, JSON.stringify({ last_attempt: { ok: false, kind: e instanceof RenderFailure ? e.kind : "render_failed", reason, action: e instanceof RenderFailure ? e.action : "Try again.", at: new Date().toISOString() } })]);
+      return { image: "kept_previous", reason, render3d: false, refund: true };
+    }
     return saveRenderFailure(versionId, diag, e);
   }
 }
 
-/** Which products go into the AI photo first when more are selected than it can show (main pieces first). */
+/** Turns the per-instance verdicts into one state per selected product. */
+export function applyVerification(outcomes: ProductOutcome[], v: GuidedResult["verification"]) {
+  for (const o of outcomes) {
+    if (o.status === "excluded" || !o.placed) continue;
+    if (!v) { Object.assign(o, { status: "unchecked", stage: "checking the picture", reason: "this picture was not checked automatically" }); continue; }
+    const own = v.instances.filter((i) => i.key === o.item_id);
+    const bad = own.filter((i) => i.verdict === "missing"), wrong = own.filter((i) => i.verdict === "wrong_product"), unsure = own.filter((i) => i.verdict === "uncertain");
+    o.placed = own.length - bad.length - wrong.length;
+    if (bad.length) Object.assign(o, { status: "missing", stage: "checking the picture", reason: own.length > 1 ? `${bad.length} of ${own.length} missing in the AI picture` : "missing in the AI picture" });
+    else if (wrong.length) Object.assign(o, { status: "wrong", stage: "checking the picture", reason: wrong[0]!.note });
+    else if (unsure.length) Object.assign(o, { status: "unchecked", stage: "checking the picture", reason: unsure[0]!.note });
+  }
+}
+
+/** Why a checked picture must not be shown as a result; null = it may be shown (with the state of every product). */
+export function unacceptable(v: NonNullable<GuidedResult["verification"]>): string | null {
+  if (!v.room.kept) return "the AI changed your room, so its picture was not used";
+  if (v.extras.length) return "the AI added something that is not in your list, so its picture was not used";
+  const usable = v.instances.filter((i) => i.verdict === "ok" || i.verdict === "uncertain").length;
+  if (usable * 2 < v.requested) return `only ${usable} of ${v.requested} products came out right, so the picture was not used`;
+  return null;
+}
+
+/** Which products get their own reference photo first when the service takes fewer photos than there are products (main pieces first). */
 const PHOTO_ORDER = ["coffee_table", "dining_table", "seating", "console", "side_table", "floor_lamp", "planter", "pendant_light", "lighting", "wall_light", "mirror", "wall_art", "fountain", "fireplace", "table_lamp", "decor"];
 const photoPriority = (role: string) => { const i = PHOTO_ORDER.indexOf(role); return i < 0 ? PHOTO_ORDER.length : i; };
 

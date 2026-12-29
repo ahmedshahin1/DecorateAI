@@ -7,9 +7,9 @@ import { useState } from "react";
 import { engineAction } from "@/lib/engine-api";
 import type { Locale } from "@/lib/i18n";
 
-type Outcome = { item_id: string; product_id: string | null; name: string; quantity: number; placed: number; status: "rendered" | "approximate" | "excluded"; stage: string; reason?: string };
+type Outcome = { item_id: string; product_id: string | null; name: string; quantity: number; placed: number; status: "rendered" | "approximate" | "excluded" | "missing" | "wrong" | "unchecked"; stage: string; reason?: string };
 type RenderError = { kind?: string; reason?: string; action?: string; stage?: string; products?: Outcome[]; at?: string };
-type Meta = { render_error?: RenderError; render_diagnostics?: Record<string, unknown>; partial?: boolean; render_products?: Outcome[] } | null;
+type Meta = { render_error?: RenderError; render_diagnostics?: Record<string, unknown>; partial?: boolean; render_products?: Outcome[]; last_attempt?: { ok: boolean; reason?: string; action?: string } } | null;
 
 const EN = {
   headline: {
@@ -27,6 +27,7 @@ const EN = {
     "3d_unavailable": "3-D render not available.",
     online_ai_off: "The AI photo needs an online AI service, and online AI is turned off.",
     ai_service_unavailable: "The online AI image service could not make the photo right now.",
+    not_verified: "The AI picture was not right, so it is not shown.",
   } as Record<string, string>,
   generic: "The render did not complete.",
   why: "Reason:",
@@ -45,6 +46,10 @@ const EN = {
   partialTitle: "Partial render — not every selected product is in the picture.",
   excluded: "not shown",
   approx: "approximate model",
+  missing: "missing in the picture",
+  wrong: "does not look like the product",
+  unchecked: "in the picture, please check it",
+  keptPrevious: "The new picture was not good enough. Your previous picture is kept.",
   placedOf: (p: number, q: number) => `${p} of ${q} placed`,
   diag: "Render diagnostics",
   copy: "Copy diagnostics",
@@ -67,6 +72,7 @@ const AR: typeof EN = {
     "3d_unavailable": "العرض ثلاثي الأبعاد غير متاح.",
     online_ai_off: "صورة الذكاء الاصطناعي تحتاج خدمة ذكاء اصطناعي عبر الإنترنت، وهي مغلقة حاليًا.",
     ai_service_unavailable: "خدمة الصور بالذكاء الاصطناعي عبر الإنترنت لم تستطع إنشاء الصورة الآن.",
+    not_verified: "صورة الذكاء الاصطناعي لم تكن صحيحة، لذلك لا نعرضها.",
   },
   generic: "لم يكتمل العرض.",
   why: "السبب:",
@@ -85,6 +91,10 @@ const AR: typeof EN = {
   partialTitle: "عرض جزئي — ليست كل المنتجات المختارة ظاهرة في الصورة.",
   excluded: "غير ظاهر",
   approx: "نموذج تقريبي",
+  missing: "غير موجود في الصورة",
+  wrong: "لا يشبه المنتج",
+  unchecked: "موجود في الصورة، يُرجى التأكد منه",
+  keptPrevious: "الصورة الجديدة لم تكن جيدة بما يكفي. تم الاحتفاظ بصورتك السابقة.",
   placedOf: (p, q) => `تم وضع ${p} من ${q}`,
   diag: "تشخيص العرض",
   copy: "نسخ التشخيص",
@@ -108,7 +118,10 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
   const [pending, setPending] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  if (!failed && !partial && !diag) return null;
+  const kept = !failed && meta?.last_attempt?.ok === false ? meta.last_attempt : null;
+  const unchecked = !failed ? products.filter((p) => p.status === "unchecked") : [];
+  const stateWord = (p: Outcome) => p.status === "approximate" ? t.approx : p.status === "missing" ? t.missing : p.status === "wrong" ? t.wrong : p.placed > 0 ? t.placedOf(p.placed, p.quantity) : t.excluded;
+  if (!failed && !partial && !diag && !kept) return null;
   const kind = err?.kind ?? "";
   const engineKinds = ["engine_not_running", "engine_outdated", "3d_unavailable"];
   const run = async (a: "start" | "restart" | "repair") => {
@@ -123,7 +136,7 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
       setPending(null);
     }
   };
-  const excluded = products.filter((p) => p.status === "excluded" || p.placed < p.quantity || p.status === "approximate");
+  const excluded = products.filter((p) => ["excluded", "approximate", "missing", "wrong"].includes(p.status) || p.placed < p.quantity);
   return (
     <div className="space-y-2">
       {failed && (
@@ -175,7 +188,7 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
           <ul className="mt-1 list-disc ps-4">
             {excluded.map((p) => (
               <li key={p.item_id}>
-                {p.name} — {p.status === "approximate" ? t.approx : p.placed > 0 ? t.placedOf(p.placed, p.quantity) : t.excluded}
+                {p.name} — {stateWord(p)}
                 {p.reason ? `: ${p.reason}` : ""}
                 {onReplace && p.status === "excluded" && (
                   <button className="ms-2 underline" disabled={busy} onClick={() => onReplace(p.item_id)} data-testid="replace-excluded">{t.replace}</button>
@@ -184,6 +197,15 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
             ))}
           </ul>
         </div>
+      )}
+      {kept && (
+        <div className="rounded bg-warn/10 px-3 py-2 text-warn" data-testid="render-kept-previous">
+          <p className="font-medium">{t.keptPrevious}</p>
+          {kept.reason && <p>{t.why} {kept.reason}</p>}
+        </div>
+      )}
+      {unchecked.length > 0 && (
+        <p className="text-muted" data-testid="render-unchecked">{unchecked.map((p) => p.name).join(", ")} — {t.unchecked}</p>
       )}
       {diag && (
         <details className="rounded border border-line px-3 py-2 text-muted" data-testid="render-diagnostics">

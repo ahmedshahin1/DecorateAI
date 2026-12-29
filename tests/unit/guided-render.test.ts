@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import sharp, { type OverlayOptions } from "sharp";
+import { buildGuidedPrompt, guidedRender, type GuidedProduct } from "@/server/ai/guided-render";
+import { verifyRender, type VerifyInstance } from "@/server/ai/verify-render";
+import { applyVerification, unacceptable, type ProductOutcome } from "@/server/ai/orchestration/pipeline";
+import type { ImageProvider, ImageRequest } from "@/server/ai/types";
+
+const W = 640, H = 480;
+const svg = (b: string, w = W, h = H) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${b}</svg>`);
+/** A plain room: wall, window, floor boards. */
+const room = () => sharp(svg(`<rect width="640" height="480" fill="#dedbd4"/><rect x="60" y="70" width="130" height="160" fill="#a9c4dd" stroke="#fff" stroke-width="8"/><rect y="320" width="640" height="160" fill="#b98a5e"/>${[...Array(9)].map((_, i) => `<line x1="${i * 80}" y1="320" x2="${i * 120 - 160}" y2="480" stroke="#8f6844" stroke-width="2"/>`).join("")}`)).jpeg({ quality: 95 }).toBuffer();
+const shapes = {
+  table: { svg: `<ellipse cx="60" cy="18" rx="58" ry="16" fill="#1c1a1a"/><path d="M40 22 L80 22 L88 110 L32 110 Z" fill="#2b2727"/>`, w: 120, h: 120 },
+  lamp: { svg: `<circle cx="35" cy="34" r="32" fill="#f7e7c4"/><path d="M35 66 L60 190 L10 190 Z" fill="#c8482f"/>`, w: 70, h: 200 },
+};
+const png = (k: keyof typeof shapes) => sharp(svg(shapes[k].svg, shapes[k].w, shapes[k].h)).png().toBuffer();
+async function scene() {
+  const r = await room();
+  const instances: VerifyInstance[] = [
+    { key: "lamp", index: 0, name: "Red Lamp", role: "floor_lamp", rect: { x: 470, y: 190, w: 70, h: 200 }, layer: { input: await png("lamp"), left: 470, top: 190 } },
+    { key: "table", index: 0, name: "Black Table", role: "side_table", rect: { x: 260, y: 300, w: 120, h: 120 }, layer: { input: await png("table"), left: 260, top: 300 } },
+  ];
+  const draw = (list: VerifyInstance[], extra: OverlayOptions[] = []) => sharp(r).composite([...list.map((i) => i.layer!), ...extra]).jpeg({ quality: 95 }).toBuffer();
+  const products: GuidedProduct[] = instances.map((i) => ({ key: i.key, name: i.name, role: i.role, quantity: 1, reference: Buffer.from("x"), drawn: true }));
+  return { room: r, guide: await draw(instances), instances, products, draw };
+}
+const editor = (outputs: (Buffer | Error)[], refs = 5): ImageProvider & { calls: ImageRequest[] } => {
+  const calls: ImageRequest[] = [];
+  return { calls, info: { id: "fake", label: "fake", model: "fake", isMock: true, capabilities: { imageInput: true, imageOutput: true, imageEditing: true, multipleReferenceImages: refs, structuredOutput: false } } as unknown as ImageProvider["info"],
+    async render(req) { calls.push(req); const o = outputs[Math.min(calls.length - 1, outputs.length - 1)]!; if (o instanceof Error) throw o; return { bytes: o, mime: "image/jpeg", fidelity: "reference_edit", provider: "fake", model: "fake", referencesUsed: req.referenceImages?.length ?? 0 }; } };
+};
+const base = { width: W, height: H, seed: 1, maxGenerations: 2 };
+
+describe("checking a picture against the plan", () => {
+  it("passes a correct picture and names missing, swapped and extra objects", async () => {
+    const s = await scene();
+    const v = (result: Buffer) => verifyRender({ room: s.room, guide: s.guide, result, width: W, height: H, instances: s.instances });
+    expect(await v(s.guide)).toMatchObject({ available: true, passed: true, correct: 2, requested: 2, extras: [] });
+    const missing = await v(await s.draw([s.instances[0]!]));
+    expect(missing.passed).toBe(false);
+    expect(missing.instances.find((i) => i.key === "table")!.verdict).toBe("missing");
+    const swapped = await v(await s.draw([s.instances[0]!], [{ input: await sharp(await png("lamp")).resize(120, 120, { fit: "fill" }).png().toBuffer(), left: 260, top: 300 }]));
+    expect(swapped.instances.find((i) => i.key === "table")!.verdict).toBe("wrong_product");
+    const extra = await v(await s.draw(s.instances, [{ input: await png("table"), left: 40, top: 330 }]));
+    expect(extra.extras.length).toBeGreaterThan(0);
+    expect(extra.passed).toBe(false);
+  }, 60_000);
+});
+
+describe("guided render", () => {
+  it("draws every product in the guide, so more products than reference photos still go through", async () => {
+    const s = await scene();
+    const e = editor([s.guide], 1);
+    const r = await guidedRender(e, { ...base, ...s });
+    expect(r.verification!.passed).toBe(true);
+    expect(r.generations).toBe(1);
+    expect(e.calls[0]!.referenceImages).toHaveLength(1);
+    expect(e.calls[0]!.prompt).toContain("exactly 2 products");
+    expect(e.calls[0]!.prompt).toContain("Black Table");
+  }, 60_000);
+  it("repairs only the missing product, then stops at the limit", async () => {
+    const s = await scene();
+    const e = editor([await s.draw([s.instances[0]!]), s.guide]);
+    const r = await guidedRender(e, { ...base, ...s });
+    expect(r.attempts.map((a) => a.step)).toEqual(["generate", "repair"]);
+    expect(r.attempts[1]!.products).toEqual(["Black Table"]);
+    expect(e.calls[1]!.prompt).not.toContain("Red Lamp");
+    expect(r.verification!.passed).toBe(true);
+    const never = editor([await s.draw([s.instances[0]!])]);
+    const r2 = await guidedRender(never, { ...base, ...s });
+    expect(never.calls).toHaveLength(2);
+    expect(r2.verification!.passed).toBe(false);
+  }, 60_000);
+  it("puts the client's own room back where the AI added an object, without another AI call", async () => {
+    const s = await scene();
+    const e = editor([await s.draw(s.instances, [{ input: await png("table"), left: 40, top: 330 }])]);
+    const r = await guidedRender(e, { ...base, ...s });
+    expect(e.calls).toHaveLength(1);
+    expect(r.attempts.map((a) => a.step)).toEqual(["generate", "restore_room"]);
+    expect(r.verification!.extras).toEqual([]);
+  }, 60_000);
+  it("keeps the first picture when a correction fails, and reports the error when nothing was made", async () => {
+    const s = await scene();
+    const r = await guidedRender(editor([await s.draw([s.instances[0]!]), new Error("quota")]), { ...base, ...s });
+    expect(r.generations).toBe(1);
+    expect(r.verification!.correct).toBe(1);
+    await expect(guidedRender(editor([new Error("quota")]), { ...base, ...s })).rejects.toThrow("quota");
+  }, 60_000);
+  it("describes products that have only a staged photo", () => {
+    const p: GuidedProduct = { key: "k", name: "Kanop", role: "coffee_table", quantity: 1, reference: Buffer.alloc(0), drawn: false, size: "110 cm wide" };
+    const text = buildGuidedPrompt({ products: [p], instances: [{ key: "k", index: 0, name: "Kanop", role: "coffee_table", rect: { x: 0, y: 0, w: 10, h: 10 }, layer: null }], width: 640, references: ["k"] });
+    expect(text).toContain("Also place, as real objects: 1 Kanop (coffee table, on the left) = image 2, 110 cm wide");
+  });
+});
+
+describe("item states", () => {
+  const inst = (key: string, verdict: "ok" | "missing" | "wrong_product" | "uncertain", index = 0) => ({ key, index, name: key, verdict, likeProduct: 0, likeRoom: 0, colourShift: 0, note: "n" });
+  const v = (instances: ReturnType<typeof inst>[], more = {}) => ({ available: true, passed: false, requested: instances.length, correct: instances.filter((i) => i.verdict === "ok").length, instances, extras: [], room: { kept: true, similarity: 0.9 }, ms: 1, ...more });
+  const row = (item_id: string, placed = 1): ProductOutcome => ({ item_id, product_id: item_id, name: item_id, quantity: placed, placed, status: "rendered", stage: "" });
+  it("reports missing, wrong and unchecked products separately", () => {
+    const o = [row("a"), row("b", 2), row("c"), row("d")];
+    applyVerification(o, v([inst("a", "ok"), inst("b", "ok"), inst("b", "missing", 1), inst("c", "wrong_product"), inst("d", "uncertain")]));
+    expect(o.map((x) => [x.status, x.placed])).toEqual([["rendered", 1], ["missing", 1], ["wrong", 0], ["unchecked", 1]]);
+    const u = [row("a")];
+    applyVerification(u, null);
+    expect(u[0]!.status).toBe("unchecked");
+  });
+  it("never shows a changed room, an unplanned object or a mostly wrong picture", () => {
+    expect(unacceptable(v([inst("a", "ok"), inst("b", "missing")]))).toBeNull();
+    expect(unacceptable(v([inst("a", "ok"), inst("b", "missing"), inst("c", "missing")]))).toMatch(/1 of 3/);
+    expect(unacceptable(v([inst("a", "ok")], { room: { kept: false, similarity: 0.2 } }))).toMatch(/room/);
+    expect(unacceptable(v([inst("a", "ok")], { extras: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, area: 9, note: "" }] }))).toMatch(/not in your list/);
+  });
+});
