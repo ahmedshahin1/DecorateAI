@@ -34,7 +34,7 @@ export type RenderVerification = {
 };
 
 /** Thresholds (cosine similarity 0–1, Lab distance). See docs/BENCHMARKS.md → "Verifier calibration". */
-export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
+export const LIMITS = { presentMargin: 0.05, emptyRoom: 0.6, sameProduct: 0.55, sameUnsure: 0.7, colourWrong: 34, colourUnsure: 24, lampHue: 10, partColour: 35, partShare: 0.1, cutOff: 0.15, extraRoomSim: 0.45, extraMinPatches: 7, sizeLike: 0.62, outline: 14, tooBig: 1.4, tooBigBoth: 1.3, tooSmall: 0.6, shadowEdge: 0.07, shadowColour: 9, shadowTint: 14, shadowPattern: 0.6, besideMinPatches: 16, newEdge: 0.14, newEdgeColour: 5, newEdgePatches: 3, roomKept: 0.7 };
 
 type Grid = { cols: number; rows: number };
 const tilesFor = (W: number, H: number) => (W >= H ? { x: 5, y: Math.max(2, Math.round((5 * H) / W)) } : { x: Math.max(2, Math.round((5 * W) / H)), y: 5 });
@@ -228,6 +228,50 @@ export function objectInLight(a: Buffer, b: Buffer, comp: number[], g: Grid): nu
   return hit.length >= LIMITS.newEdgePatches ? hit : [];
 }
 
+/**
+ * How much of a planned piece's height is missing at its top or bottom, because the picture shows the bare room there: a lamp
+ * that is too short, a pendant without its upper part. Only places where the piece differs clearly from the room behind it
+ * count, and not its rim (small shifts are allowed). null = the piece looks too much like the room to tell.
+ */
+export function cutOff(room: Buffer, plan: Buffer, got: Buffer, on: (i: number) => boolean, free: (i: number) => boolean, r: Rect, W: number, H: number): number | null {
+  const lab = (b: Buffer, i: number, gain: number[]) => toLab(...([0, 1, 2].map((c) => Math.min(255, Math.max(0, (b[i * 3 + c]! + 8) * gain[c]! - 8))) as [number, number, number]));
+  // Light around the piece, in the plan and in the picture, compared with the room photo.
+  const m = Math.max(12, Math.round(Math.max(r.w, r.h) * 0.4)), x0 = Math.max(0, r.x - m), x1 = Math.min(W, r.x + r.w + m), y0 = Math.max(0, r.y - m), y1 = Math.min(H, r.y + r.h + m);
+  const gainOf = (b: Buffer) => [0, 1, 2].map((c) => { const l: number[] = []; for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const i = y * W + x; if (free(i)) l.push((b[i * 3 + c]! + 8) / (room[i * 3 + c]! + 8)); } return l.length > 20 ? l.sort((p, q) => p - q)[l.length >> 1]! : 1; });
+  const gp = gainOf(plan), gg = gainOf(got), none = [1, 1, 1], rim = Math.max(2, Math.round(Math.min(r.w, r.h) * 0.08));
+  const far = (p: number[], q: number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
+  // A pale piece in front of a pale wall has the wall's colour, but it still has an outline on both sides that the empty room
+  // does not have. (On one side only: the cord of a lamp.)
+  const step = (b: Buffer, x: number, y: number) => far(lab(b, y * W + x - 3, none), lab(b, y * W + x + 3, none));
+  const outlined = (y: number) => {
+    let left = false, right = false;
+    for (let x = Math.max(6, r.x - 4); x < Math.min(W - 6, r.x + r.w + 4); x++) {
+      if (free(y * W + x - 3) === free(y * W + x + 3) || step(got, x, y) <= 4 + Math.max(step(room, x - 2, y), step(room, x, y), step(room, x + 2, y))) continue;
+      if (x < r.x + r.w / 2) left = true; else right = true;
+    }
+    return left && right;
+  };
+  let all = 0, seen = 0;
+  const rows: (number | null)[] = []; // share of bare places per row; null = nothing to see in this row
+  for (let y = Math.max(rim, r.y); y < Math.min(H - rim, r.y + r.h); y += 2) {
+    let n = 0, bare = 0, here = 0;
+    for (let x = Math.max(rim, r.x); x < Math.min(W - rim, r.x + r.w); x += 2) {
+      const i = y * W + x;
+      if (!on(i) || !on(i - rim) || !on(i + rim) || !on(i - rim * W) || !on(i + rim * W)) continue;
+      here++;
+      if (far(lab(plan, i, none), lab(room, i, gp)) < 16) continue;
+      n++;
+      if (far(lab(got, i, none), lab(room, i, gg)) < 8) bare++;
+    }
+    all += here; seen += n;
+    if (here) rows.push(n >= 2 && n >= here * 0.4 ? (outlined(y) ? 0 : bare / n) : null);
+  }
+  if (seen < 20 || seen < all * 0.3) return null;
+  // Rows that cannot be judged do not end the run, but they do not count as missing either.
+  const run = (l: (number | null)[]) => { let bare = 0; for (const v of l) { if (v !== null && v < 0.8) break; if (v !== null) bare++; } return bare / l.length; };
+  return Math.max(run(rows), run([...rows].reverse()));
+}
+
 /** Groups of neighbouring flagged patches. */
 export function components(flag: Uint8Array, g: Grid): number[][] {
   const seen = new Uint8Array(flag.length), out: number[][] = [];
@@ -318,9 +362,11 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
 
   // Mirrors are left out: they show the room.
   const pixels = (b: Buffer) => sharp(b).resize(W, H, { fit: "fill" }).removeAlpha().blur(1).raw().toBuffer();
-  const [planPx, gotPx] = await Promise.all([pixels(o.guide), pixels(o.result)]);
+  const [planPx, gotPx, roomPx] = await Promise.all([pixels(o.guide), pixels(o.result), pixels(o.room)]);
   const masks = await Promise.all(o.instances.map(async (inst) => inst.layer ? sharp(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([inst.layer]).png().toBuffer()).extractChannel(3).raw().toBuffer() : null));
-  const parts = o.instances.map((inst, k) => masks[k] && inst.role !== "mirror" ? wrongPart(planPx, gotPx, (i) => masks[k]![i]! > 200 && !masks.some((m, j) => j > k && m && m[i]! > 60), inst.rect, W, H, /lamp|light|chandelier/.test(inst.role)) : 0);
+  const visible = (k: number) => (i: number) => masks[k]![i]! > 200 && !masks.some((m, j) => j > k && m && m[i]! > 60);
+  const parts = o.instances.map((inst, k) => masks[k] && inst.role !== "mirror" ? wrongPart(planPx, gotPx, visible(k), inst.rect, W, H, /lamp|light|chandelier/.test(inst.role)) : 0);
+  const missing = o.instances.map((inst, k) => (masks[k] ? cutOff(roomPx, planPx, gotPx, visible(k), (i) => !masks.some((m) => m && m[i]! > 20), inst.rect, W, H) : null));
 
   const checks: InstanceCheck[] = o.instances.map((inst, k) => {
     const cov = covs[k]!.map((v, i) => (owner[i] === k ? v : 0));
@@ -350,6 +396,8 @@ export async function verifyRender(o: { room: Buffer; guide: Buffer; result: Buf
     if (scale.some((x) => x > (HANGING.test(inst.role) ? LIMITS.tooBig : Math.max(LIMITS.tooBig, 1 + 1.7 / wide)))) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.max(...scale).toFixed(1)}× its real size` };
     // Too large in both directions is hardly a measuring error: right pieces reach 1.26 together (220 checked), a table drawn 1.4× had 1.34.
     if (scale.length === 2 && Math.sqrt(scale[0]! * scale[1]!) > LIMITS.tooBigBoth) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.sqrt(scale[0]! * scale[1]!).toFixed(1)}× its real size` };
+    // Right pieces lack at most 8 % of their height (300 checked), a lamp drawn too short 22 %, a pendant without its upper part 31 %.
+    if (missing[k] !== null && missing[k]! > LIMITS.cutOff) return { ...r, verdict: "wrong_size", note: `about ${Math.round(missing[k]! * 100)} % of its height is missing` };
     if (scale.some((x) => x < LIMITS.tooSmall)) return { ...r, verdict: "wrong_size", note: `drawn about ${Math.min(...scale).toFixed(1)}× its real size` };
     // Small wall lights of another shape reached 0.58, 0.63 and 0.64; right products 0.71 and more (one tiny pendant 0.66).
     if (sg < LIMITS.sameUnsure) return { ...r, verdict: "uncertain", note: "too small or too different to be sure that it is the same product" };

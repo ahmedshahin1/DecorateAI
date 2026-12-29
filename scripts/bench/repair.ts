@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { applyLocalEdit, buildGuidedPrompt, NEEDS_REPAIR, repairEdit, withoutExtras, scoreOf, type LocalEdit } from "@/server/ai/guided-render";
+import { applyLocalEdit, buildGuidedPrompt, NEEDS_REPAIR, onSheet, repairEdit, sheetWord, withoutExtras, scoreOf, type LocalEdit, type Tile } from "@/server/ai/guided-render";
 import { colourWord } from "@/server/ai/colour-words";
 import { verifyRender } from "@/server/ai/verify-render";
 import { loadInstances } from "./case";
@@ -25,19 +25,20 @@ if (!bad) { if (cleaned) writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), 
 const e = await repairEdit(image, guide, instances, v, W, H, room);
 if (existsSync(answer)) {
   // second call, after the model ran: put the answer back into the picture
-  const saw = JSON.parse(readFileSync(saved, "utf8")) as Pick<LocalEdit, "crop" | "areas">;
-  if (JSON.stringify([saw.crop, saw.areas]) !== JSON.stringify([e.crop, e.areas])) console.log("note: the area is not the one the model saw; the saved one is used");
-  const done = await clean(await applyLocalEdit(image, readFileSync(answer), { ...e, crop: saw.crop, areas: saw.areas }, W, H));
+  const old = JSON.parse(readFileSync(saved, "utf8")) as Pick<LocalEdit, "tiles" | "areas"> & { crop?: Tile["crop"] };
+  const saw = { areas: old.areas, tiles: old.tiles ?? [{ crop: old.crop!, at: { x: 0, y: 0, w: W, h: H }, areas: old.areas }] };
+  if (JSON.stringify(saw.areas) !== JSON.stringify(e.areas)) console.log("note: the area is not the one the model saw; the saved one is used");
+  const done = await clean(await applyLocalEdit(image, readFileSync(answer), { ...e, ...saw }, W, H));
   writeFileSync(join(d, file.replace(".jpg", "-r.jpg")), done.image);
   console.log("applied");
   process.exit(0);
 }
 const input = join(d, file.replace("out-", "repair-in-"));
 writeFileSync(input, e.input);
-writeFileSync(saved, JSON.stringify({ crop: e.crop, areas: e.areas }));
+writeFileSync(saved, JSON.stringify({ tiles: e.tiles, areas: e.areas }));
 const products = await Promise.all(e.keys.map(async (key) => { const p = c.products.find((x: { key: string }) => x.key === key); return { key, name: p.name, role: p.role, quantity: p.quantity, reference: Buffer.alloc(0), drawn: true, colour: await colourWord(readFileSync(join(d, `cut-${key}.png`))) }; }));
-const local = e.instances.map((i) => ({ ...i, rect: { ...i.rect, x: ((i.rect.x - e.crop.x) * W) / e.crop.w, w: (i.rect.w * W) / e.crop.w } }));
-const prompt = buildGuidedPrompt({ products, instances: local, width: W, references: e.keys.slice(0, 5), repair: true });
+const local = onSheet(e.tiles, e.instances);
+const prompt = buildGuidedPrompt({ products, instances: local, width: W, references: e.keys.slice(0, 5), repair: true, two: sheetWord(e.tiles), height: H });
 const jobs = existsSync(jobsFile) ? JSON.parse(readFileSync(jobsFile, "utf8")) : [];
 jobs.push({ id: `${arg("case")}-${file}-repair`, images: [input, ...e.keys.slice(0, 5).map((k) => join(d, `ref-${k}-384.jpg`))], prompt, width: W, height: H, seed: 102, out: answer });
 writeFileSync(jobsFile, JSON.stringify(jobs, null, 1));

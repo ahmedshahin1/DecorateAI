@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { applyLocalEdit, localEdit, withoutExtras } from "@/server/ai/guided-render";
+import { applyLocalEdit, localEdit, onSheet, tilesFor, withoutExtras } from "@/server/ai/guided-render";
 import type { RenderVerification, VerifyInstance } from "@/server/ai/verify-render";
 
 const W = 400, H = 300;
@@ -25,7 +25,7 @@ describe("putting a correction back into the picture", () => {
   it("keeps the client's wall, although the model changed its light", async () => {
     const e = await localEdit(room, room, [{ rect: lamp, grow: 0.3 }], W, H, null, room);
     const full = await picture((x, y) => (box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : (wall(x).map((v, c) => v + (x < 200 ? 3 : -3) + (c === 2 ? 2 : 0)) as Px)));
-    const out = await applyLocalEdit(room, await answerOf(full, e.crop), e, W, H);
+    const out = await applyLocalEdit(room, await answerOf(full, e.tiles[0]!.crop), e, W, H);
     expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12); // the piece is there
     for (const x of [172, 228]) expect(off(await pixel(out, x, 135), wall(x))).toBeLessThanOrEqual(3);
   });
@@ -33,7 +33,7 @@ describe("putting a correction back into the picture", () => {
   it("a hanging lamp: the thin pale cord stays, a shadow in the air below it goes", async () => {
     const e = await localEdit(room, room, [{ rect: lamp, grow: 0.8, hanging: true }], W, H, null, room);
     const full = await picture((x, y) => box(x, y, lamp.x, lamp.y, lamp.w, lamp.h) ? red : x >= 199 && x <= 200 && y < lamp.y ? [205, 205, 200] : box(x, y, 184, 158, 32, 10) ? [90, 90, 90] : wall(x));
-    const out = await applyLocalEdit(room, await answerOf(full, e.crop), e, W, H);
+    const out = await applyLocalEdit(room, await answerOf(full, e.tiles[0]!.crop), e, W, H);
     expect((await pixel(out, 200, 60))[0]).toBeGreaterThan(wall(200)[0] + 6);
     expect(off(await pixel(out, 200, 162), wall(200))).toBeLessThan(10);
     expect(off(await pixel(out, 200, 135), red)).toBeLessThan(12);
@@ -46,5 +46,22 @@ describe("putting a correction back into the picture", () => {
     const out = await withoutExtras(image, room, v, at(lamp), W, H);
     expect(off(await pixel(out!, 75, 75), wall(75))).toBeLessThanOrEqual(4);
     expect(await withoutExtras(image, room, v, at({ x: 80, y: 60, w: 40, h: 40 }), W, H)).toBeNull();
+  });
+
+  it("changes far apart become two zoomed parts of one sheet, each put back in its own place", async () => {
+    const a = { x: 20, y: 200, w: 30, h: 30 }, b = { x: 350, y: 40, w: 30, h: 30 }, blue: Px = [40, 60, 190];
+    const e = await localEdit(room, room, [{ rect: a, grow: 0.3 }, { rect: b, grow: 0.3 }], W, H, null, room);
+    expect(e.tiles).toHaveLength(2);
+    expect(Math.min(...e.tiles.map((t) => t.at.w / t.crop.w))).toBeGreaterThan(1.5);
+    const on = onSheet(e.tiles, [a, b].map((rect, index) => ({ key: "k", index, name: "k", role: "decor", rect }) as VerifyInstance)).map((i) => i.rect);
+    const answer = await picture((x, y) => (box(x, y, on[0]!.x, on[0]!.y, on[0]!.w, on[0]!.h) ? red : box(x, y, on[1]!.x, on[1]!.y, on[1]!.w, on[1]!.h) ? blue : wall(200)));
+    const out = await applyLocalEdit(room, answer, e, W, H);
+    expect(off(await pixel(out, 35, 215), red)).toBeLessThan(25);
+    expect(off(await pixel(out, 365, 55), blue)).toBeLessThan(25);
+    expect(off(await pixel(out, 200, 150), wall(200))).toBeLessThanOrEqual(2);
+  });
+  it("one change, or changes close together, stay one part", () => {
+    expect(tilesFor([{ x: 20, y: 200, w: 60, h: 60 }], W, H)).toHaveLength(1);
+    expect(tilesFor([{ x: 20, y: 200, w: 60, h: 60 }, { x: 90, y: 200, w: 60, h: 60 }], W, H)).toHaveLength(1);
   });
 });

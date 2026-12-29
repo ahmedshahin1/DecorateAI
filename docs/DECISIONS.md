@@ -158,3 +158,10 @@
     lamp, or a floor shadow in the air. Now the light is matched along all four sides of the area, walls and floor inside it come
     from the client's own photo, an old lamp that hangs beside its place is cleared as well, and a shadow below a hanging lamp is
     removed. No extra AI call. The thin cord is kept (the first version of this rule erased it).
+61. **Two far-apart mistakes are corrected in one zoomed request** (2026-12-29): a correction used to send one crop around all
+    wrong pieces, so with two far-apart small pieces the model saw them tiny and drew them wrong again. Now it gets two zoomed
+    parts next to each other with a white line between them. Still one AI call. Very small pieces are zoomed up to 3.5× (was
+    2.5×). Where the answer does not differ, the picture's own pixels stay, so there is no visible edge.
+62. **A piece with a missing top or foot is wrong** (2026-12-29): a floor lamp drawn 22 % too short and a pendant without its
+    upper part (31 %) passed. The check now compares the top and bottom rows of the planned piece with the client's empty room.
+    Pieces that look right lack at most 8 %; the limit is 15 %. On 49 labelled pictures it changed no verdict on a right piece.

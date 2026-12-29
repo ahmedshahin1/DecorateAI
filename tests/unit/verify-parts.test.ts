@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { LIMITS, objectInLight, outlineScale, wrongPart } from "@/server/ai/verify-render";
+import { cutOff, LIMITS, objectInLight, outlineScale, wrongPart } from "@/server/ai/verify-render";
 
 // A 100×100 picture of a product: a top (upper third), a dark body, and a lighter strip on its left side.
 const W = 100, H = 100, rect = { x: 0, y: 0, w: W, h: H };
@@ -68,5 +68,27 @@ describe("a small object inside a patch of light", () => {
     expect(objectInLight(plain, wall((x, y) => { const v = 215 - 90 * Math.exp(-((x - 72) ** 2 + (y - 72) ** 2) / 900); return [v, v, v - 5]; }), all, g)).toEqual([]);
     const boards = (dim: number) => wall((x) => (Math.floor(x / 14) % 2 ? [170 * dim, 120 * dim, 80 * dim] : [120 * dim, 80 * dim, 50 * dim]));
     expect(objectInLight(boards(1), boards(0.8), all, g)).toEqual([]);
+  });
+});
+
+describe("a piece that is cut off", () => {
+  // A 60 × 80 piece in the middle of a 160 × 120 picture, in front of a wall.
+  const PW = 160, PH = 120, at = { x: 50, y: 20, w: 60, h: 80 };
+  const pic = (colour: (x: number, y: number) => number) => { const b = Buffer.alloc(PW * PH * 3); for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) b.fill(colour(x, y), (y * PW + x) * 3, (y * PW + x) * 3 + 3); return b; };
+  const on = (i: number) => { const x = i % PW, y = (i / PW) | 0; return x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h; };
+  const wall = (x: number) => 190 + Math.round(x / 16);
+  const missing = (piece: number, result: (x: number, y: number) => number) => cutOff(pic(wall), pic((x, y) => (on(y * PW + x) ? piece : wall(x))), pic(result), on, (i) => !on(i), at, PW, PH);
+  it("a complete piece lacks nothing, also in another light", () => {
+    expect(missing(60, (x, y) => (on(y * PW + x) ? 60 : wall(x)))).toBe(0);
+    expect(missing(60, (x, y) => (on(y * PW + x) ? 50 : wall(x) * 0.85))).toBe(0);
+  });
+  it("finds a missing top and a missing foot", () => {
+    expect(missing(60, (x, y) => (on(y * PW + x) && y >= at.y + 24 ? 60 : wall(x)))).toBeGreaterThan(LIMITS.cutOff);
+    expect(missing(60, (x, y) => (on(y * PW + x) && y < at.y + 56 ? 60 : wall(x)))).toBeGreaterThan(LIMITS.cutOff);
+  });
+  it("a pale piece that got the colour of the wall still has its outline", () => {
+    const rim = (x: number) => Math.abs(x - at.x) < 2 || Math.abs(x - at.x - at.w) < 2;
+    expect(missing(245, (x, y) => (y >= at.y && y < at.y + at.h && rim(x) ? 160 : wall(x)))).toBeLessThan(LIMITS.cutOff);
+    expect(missing(200, (x) => wall(x))).toBeNull(); // the piece itself looks like the wall
   });
 });
