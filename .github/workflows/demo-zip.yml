@@ -24,8 +24,11 @@ jobs:
         run: |
           git archive --format=zip --prefix=DecorateAI/ -o "$env:RUNNER_TEMP\demo.zip" HEAD
           Expand-Archive "$env:RUNNER_TEMP\demo.zip" "$env:RUNNER_TEMP\my demo"
-      - name: Start it with the .cmd file and wait for the first page
+      # One step: GitHub stops programs that a step started when the step ends.
+      - name: Start it with the .cmd file and use it like a client
         shell: pwsh
+        env:
+          BROWSER_CHANNEL: msedge
         run: |
           $dir = "$env:RUNNER_TEMP\my demo\DecorateAI"
           $t = Get-Date
@@ -36,12 +39,9 @@ jobs:
           }
           "Ready after {0:n0} s: {1}" -f ((Get-Date) - $t).TotalSeconds, $ok
           if (-not $ok) { throw "the app did not start" }
-      - name: Use it like a client
-        shell: pwsh
-        working-directory: ${{ runner.temp }}\my demo\DecorateAI
-        run: node scripts/demo-zip-test.mjs http://127.0.0.1:3000 tests/e2e/fixtures/room.jpg "$env:RUNNER_TEMP\shots"
-        env:
-          BROWSER_CHANNEL: msedge
+          Set-Location $dir
+          node scripts/demo-zip-test.mjs http://127.0.0.1:3000 tests/e2e/fixtures/room.jpg "$env:RUNNER_TEMP\shots"
+          exit $LASTEXITCODE
       - name: App log
         if: always()
         shell: pwsh
