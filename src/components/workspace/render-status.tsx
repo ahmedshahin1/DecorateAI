@@ -114,14 +114,12 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
   const err = failed ? meta?.render_error : undefined;
   const products = (err?.products ?? meta?.render_products ?? []) as Outcome[];
   const partial = !failed && meta?.partial;
-  const diag = meta?.render_diagnostics;
   const [pending, setPending] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const kept = !failed && meta?.last_attempt?.ok === false ? meta.last_attempt : null;
   const unchecked = !failed ? products.filter((p) => p.status === "unchecked") : [];
   const stateWord = (p: Outcome) => p.status === "approximate" ? t.approx : p.status === "missing" ? t.missing : p.status === "wrong" ? t.wrong : p.placed > 0 ? t.placedOf(p.placed, p.quantity) : t.excluded;
-  if (!failed && !partial && !diag && !kept) return null;
+  if (!failed && !partial && !kept && !unchecked.length) return null;
   const kind = err?.kind ?? "";
   const engineKinds = ["engine_not_running", "engine_outdated", "3d_unavailable"];
   const run = async (a: "start" | "restart" | "repair") => {
@@ -207,26 +205,34 @@ export function RenderStatus({ meta: raw, failed, locale, busy, onRetry, onRepla
       {unchecked.length > 0 && (
         <p className="text-muted" data-testid="render-unchecked">{unchecked.map((p) => p.name).join(", ")} — {t.unchecked}</p>
       )}
-      {diag && (
-        <details className="rounded border border-line px-3 py-2 text-muted" data-testid="render-diagnostics">
-          <summary className="cursor-pointer">{t.diag}</summary>
-          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-            {diagRows(diag).map(([k, v]) => (
-              <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd className="break-all">{v}</dd></div>
-            ))}
-          </dl>
-          <button
-            className="btn btn-ghost btn-sm mt-2"
-            data-testid="copy-diagnostics"
-            onClick={() => {
-              navigator.clipboard?.writeText(JSON.stringify(diag, null, 2)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
-            }}
-          >
-            {copied ? t.copied : t.copy}
-          </button>
-        </details>
-      )}
     </div>
+  );
+}
+
+/** Technical details of the last render, for support. */
+export function RenderDiagnostics({ meta: raw, locale }: { meta: unknown; locale: Locale }) {
+  const t = locale === "ar" ? AR : EN;
+  const diag = metaObject(raw)?.render_diagnostics;
+  const [copied, setCopied] = useState(false);
+  if (!diag) return null;
+  return (
+    <details className="rounded border border-line px-3 py-2 text-muted" data-testid="render-diagnostics">
+      <summary className="cursor-pointer">{t.diag}</summary>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        {diagRows(diag).map(([k, v]) => (
+          <div key={k} className="contents"><dt className="font-medium">{k}</dt><dd className="break-all">{v}</dd></div>
+        ))}
+      </dl>
+      <button
+        className="btn btn-ghost btn-sm mt-2"
+        data-testid="copy-diagnostics"
+        onClick={() => {
+          navigator.clipboard?.writeText(JSON.stringify(diag, null, 2)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
+        }}
+      >
+        {copied ? t.copied : t.copy}
+      </button>
+    </details>
   );
 }
 

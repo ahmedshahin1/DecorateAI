@@ -27,6 +27,6 @@ await page.getByTestId("engine-note").waitFor({ timeout: 300_000 }); log(`note: 
 await page.getByTestId("render-retry").click(); log("retry clicked");
 await waitIdle(3_600_000); log("render done");
 for (const id of ["render-error", "render-partial", "fidelity"]) { const l = page.getByTestId(id).first(); if (await l.count()) log(`${id}: ${(await l.innerText()).replace(/\s+/g, " ").slice(0, 300)}`); }
-const d = page.getByTestId("render-diagnostics"); if (await d.count()) { await d.locator("summary").click(); log(`diagnostics: ${(await d.innerText()).replace(/\s+/g, " ").slice(0, 600)}`); }
+await page.getByTestId("advanced").evaluate((x) => { x.open = true; }).catch(() => {}); const d = page.getByTestId("render-diagnostics"); if (await d.count()) { await d.locator("summary").click(); log(`diagnostics: ${(await d.innerText()).replace(/\s+/g, " ").slice(0, 600)}`); }
 await page.screenshot({ path: `${out}-after.png`, fullPage: true });
 console.log("URL", page.url()); await b.close();

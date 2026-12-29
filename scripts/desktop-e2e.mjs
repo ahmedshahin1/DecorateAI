@@ -32,6 +32,10 @@ const report = () => writeFileSync(join(out, "report.json"), JSON.stringify({ ex
 // report as a test-harness note, and the fill is retried without that pre-check (the field itself is still checked).
 // Narrow windows (below 1024 px, e.g. the Windows runner's 1024×768 screen) show the room workspace as tabs
 // (Design · Assistant · Products). Open whichever tab holds the element; a wide window has no tabs.
+/** The 3-D tools are in the closed "Advanced" part under the picture. */
+async function openAdvanced() {
+  await page.getByTestId("advanced").evaluate((d) => { d.open = true; });
+}
 async function reveal(selector) {
   const el = page.locator(selector).first();
   await el.waitFor({ state: "attached", timeout: 60_000 });
@@ -269,6 +273,7 @@ try {
     if (!fid?.includes("3-D render")) {
       const failedKind = await page.getByTestId("render-error").getAttribute("data-kind").catch(() => null);
       if (!failedKind || ["online_ai_off", "ai_service_unavailable"].includes(failedKind)) {
+        await openAdvanced();
         await reveal('[data-testid="render-products-btn"]');
         await page.getByTestId("render-products-btn").click();
         await page.getByTestId("job-status").waitFor({ state: "attached", timeout: 30_000 }).catch(() => {});
@@ -285,6 +290,7 @@ try {
   });
 
   await step("interactive 3-D editor: select, rotate, duplicate, undo, save", async () => {
+    await openAdvanced();
     await reveal('[data-testid="edit-3d-btn"]');
     await page.getByTestId("edit-3d-btn").click();
     await page.getByTestId("room-editor").waitFor();

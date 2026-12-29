@@ -6,7 +6,7 @@
  * a job runs). Every edit calls the API, which returns a NEW version id.
  */
 import { RoomSize, type Measurements } from "./room-size";
-import { RenderStatus, metaObject } from "./render-status";
+import { RenderDiagnostics, RenderStatus, metaObject } from "./render-status";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ExternalLink, Heart, ImageUp, Loader2, Minus, Plus, RefreshCw, Search, Send, Share2, Trash2, X } from "lucide-react";
 import type { RoomState } from "@/server/services/room-state";
@@ -346,20 +346,14 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
         {after && meta?.render_quality === "ai_photo" && <p className="text-muted" data-testid="fidelity-note">{meta.fidelity === "reference_edit" ? t.aiRenderedNote : t.aiPhotoNote}</p>}
         {after && meta?.render_quality !== "ai_photo" && (meta?.fidelity === "room_edit" || meta?.fidelity === "reference_edit") && <p className="font-medium text-sage" data-testid="fidelity">{t.roomEdit} · {meta.model}</p>}
         {after && meta?.render_quality !== "ai_photo" && <p className="text-muted">{isProducts ? (meta?.fidelity === "render_3d" ? t.render3dNote : meta?.fidelity === "scene_refined" ? t.sceneNote : t.productsNote) : t.conceptNote}</p>}
-        {after && isProducts && cur && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
         <div className="flex flex-wrap gap-2">
           {cur && ["stale", "failed", "none"].includes(cur.image_status) && !job && (
             <button className="btn btn-primary btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-btn"><RefreshCw size={14} aria-hidden /> {t.updateVisual}</button>
           )}
           {cur && cur.items.length > 0 && !job && cur.image_status !== "generating" && (
-            <>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-ai-btn">{meta?.fidelity === "reference_edit" ? t.tryAnother : t.aiPhotoBtn}</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => onRender("3d")} disabled={busy} title={t.render3dTitle} data-testid="render-products-btn">{t.render3dBtn}</button>
-            </>
+            <button className="btn btn-ghost btn-sm" onClick={() => onRender("ai_photo")} disabled={busy} data-testid="render-ai-btn">{meta?.fidelity === "reference_edit" ? t.tryAnother : t.aiPhotoBtn}</button>
           )}
-          {cur && !job && (
-            <button className="btn btn-ghost btn-sm" onClick={() => setEditing((e) => !e)} disabled={!editorInput} title={editorInput ? undefined : t.edUnavailable} data-testid="edit-3d-btn">{t.editIn3d}</button>
-          )}
+          {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
           {cur && (
             <select
               className="input w-auto py-1 text-xs"
@@ -379,8 +373,21 @@ function Canvas({ state, t, locale, busy, onRender, onReplace, onSaveScene, onEx
               <option value="quote">{t.exportQuote}</option>
             </select>
           )}
-          {before && after && <button className="btn btn-ghost btn-sm" onClick={() => setCompare((c) => !c)}><ArrowLeftRight size={14} aria-hidden /> {t.compare}</button>}
         </div>
+        {cur && cur.items.length > 0 && !job && (
+          <details data-testid="advanced" open={editing || undefined}>
+            <summary className="cursor-pointer text-muted">{t.advanced}</summary>
+            <div className="mt-2 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {cur.image_status !== "generating" && <button className="btn btn-ghost btn-sm" onClick={() => onRender("3d")} disabled={busy} title={t.render3dTitle} data-testid="render-products-btn">{t.render3dBtn}</button>}
+                <button className="btn btn-ghost btn-sm" onClick={() => setEditing((e) => !e)} disabled={!editorInput} title={editorInput ? undefined : t.edUnavailable} data-testid="edit-3d-btn">{t.editIn3d}</button>
+                <span className="text-muted">{t.render3dTitle}</span>
+              </div>
+              {after && isProducts && <PlacementDetails meta={cur.image_meta} versionId={cur.id} t={t} />}
+              <RenderDiagnostics meta={cur.image_meta} locale={locale} />
+            </div>
+          </details>
+        )}
       </div>
     </section>
   );

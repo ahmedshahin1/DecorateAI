@@ -56,6 +56,7 @@ const t6 = Date.now(); await render(); log(`TEST 6 render took ${((Date.now() - 
 await page.screenshot({ path: `${out}-t6.png` });
 
 // TEST 7 — Arrange in 3-D: rotate a piece, save, regenerate.
+await page.getByTestId("advanced").evaluate((d) => { d.open = true; });
 log(`edit btn disabled=${await page.getByTestId("edit-3d-btn").isDisabled()}`);
 await page.getByTestId("edit-3d-btn").click();
 const edOk = await page.getByTestId("room-editor").waitFor({ timeout: 180_000 }).then(() => true, async () => { await page.screenshot({ path: `${out}-t7-fail.png` }); return false; });

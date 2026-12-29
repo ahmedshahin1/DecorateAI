@@ -15,6 +15,7 @@ await page.fill("[data-testid=chat-input]", "A modern minimalist living room"); 
 await page.getByTestId("product-item").first().waitFor({ timeout: 600_000 }); await page.waitForTimeout(3000); await page.getByTestId("job-status").waitFor({ state: "hidden", timeout: 1_800_000 });
 log(`new room ${page.url()}`);
 let s = await state(); log(`before: v${s.current.version_number} scene_edits=${JSON.stringify(s.current.scene_edits ?? null).slice(0, 100)}`);
+await page.getByTestId("advanced").evaluate((d) => { d.open = true; });
 await page.getByTestId("edit-3d-btn").click();
 await page.getByTestId("room-editor").waitFor({ timeout: 180_000 });
 await page.waitForFunction(() => !!document.querySelector('[data-testid=room-editor] canvas'), null, { timeout: 180_000 });
